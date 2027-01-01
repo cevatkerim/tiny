@@ -54,13 +54,15 @@ The following walkthrough uses Chrome. Firefox and Safari run local search in a 
 
 ### Try Kev in Safari
 
-Choose **Tiny Assistant · Kev** instead of running both editions on the same site. Use `Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) from the [release assets](https://github.com/cevatkerim/tiny/releases) or build it with `npm run package:safari-kev`. Follow the temporary installation steps above.
+Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.3 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
 
 1. Enable Tiny on [Meridian without the embedded bar](https://tiny-guide-reading-room.k-324.workers.dev/). Leave OpenRouter disconnected and **Search by meaning** off for this test.
-2. Open **Debug → Commands**. Confirm **Use Kev** is checked, then type or say **“I want to look up keywords.”** Look for a highlight on **Search**.
-3. Expand the command. **Kev evaluated** and the **Kev shortlist** show the model’s decision. A request like **“Search”** can match the label directly and skip the model.
+2. Open **Debug → Commands**. With **Use Kev** checked, type **“Search”**. The direct match should highlight Search without loading Kev.
+3. Type **“I want to look up keywords”** twice. Both should highlight Search without opening it. Look for **Kev evaluated** and the **Kev shortlist**. Check for zero provider calls. Use **Talk to Tiny → Start speaking** to repeat the test by voice.
+4. Record the Mac model, macOS and Safari versions. Compare **Load Kev**, **Kev · on device** and total latency between the first and second requests. For voice, also record the silence delay and ASR finish time. Check microphone prompts, cancellation and memory use.
+5. Close Debug and retry after idle. Turn off **Use Kev**, close Debug and verify it stays off after background suspension in the same browser session. Try the [web app toolbar checks](#test-a-web-app-toolbar) by voice and keyboard without refreshing. Share timings and outcomes only, omitting private labels and screenshots.
 
-The bundled Kev 0.6B model runs in a local WebAssembly worker. Without cross-origin isolation it uses one thread. The first decision can take tens of seconds, including after Safari suspends the background page. Turn off **Use Kev** to release the worker. Safari remembers that choice for the browser session. WebKit tests use simulated extension APIs. Native macOS testing is pending.
+The bundled Kev 0.6B model runs in a local WebAssembly worker. Without cross-origin isolation it uses one thread. The first decision can take tens of seconds, including after Safari suspends the background page. Turn off **Use Kev** to release the worker. [WebKit measurements](../engine/jev-options.md#what-we-measured) use simulated extension APIs. Native macOS testing is pending.
 
 ## Web app navigation
 
@@ -138,7 +140,7 @@ The service worker follows the active tab in the focused window. Switching tabs 
 - **Type.** Use this on trusted sites. The host page may observe keystrokes, so keep secrets out of typed commands. Select the keyboard icon, enter a command and press **Enter**. Try “Highlight search” or “Where is pricing?” With the bar focused, **Esc** closes the current view, cancels a command, dismisses a result or minimizes the bar.
 - **Navigate.** Try “Find an article about cars.” Use the arrows or say “Next article” to review matches. Confirm with **Open article**, **Open page** or **Open link**. An explicit command such as “Open Products” can go directly to a unique, eligible same-site navigation link with that exact name. Model choices alone only highlight results.
 
-Tiny rechecks the page and target before acting. It never submits forms, types into the site or clicks arbitrary buttons. Chrome internal pages, restricted viewers, frames, shadow roots and some scripted controls may be unavailable.
+Tiny rechecks the page and target before acting. If the feed updates while you review a link, Tiny can still open the original, unchanged link. If the site replaces the target, ask again. Tiny never submits forms, types into the site or clicks arbitrary buttons. Chrome internal pages, restricted viewers, frames, shadow roots and some scripted controls may be unavailable.
 
 ## Search inside unopened pages
 
