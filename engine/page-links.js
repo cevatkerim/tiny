@@ -1,4 +1,4 @@
-import { safeHref, visible, words } from './discover.js';
+import { opaque, safeHref, sensitive, visible, words } from './discover.js';
 import { readablePath } from './semantic.js';
 import { namedOperation, operationPath, restrictedContent } from './content-path.js';
 
@@ -24,6 +24,15 @@ const ignored = [
 ].join(',');
 const key = path => path.replace(/\/$/, '');
 const privateArea = /\b(?:admin|private|personal|confidential|accounts?|profiles?|dashboard|workspace|billing|settings|orders?|inbox|messages?|contacts?|customers?|users?|members?|chat|forum|threads?|replies|reply|comments?|discussion|feedback|ugc|user generated)\b/i;
+
+function privateRegion(element) {
+  for (let node = element; node; node = node.parentElement) {
+    const classes = node.getAttribute('class')?.replace(/\border-(?:[1-9]|1[0-2]|first|last|none)\b/g, '');
+    const region = [node.id, classes, node.getAttribute('data-testid')].join(' ');
+    if (privateArea.test(words(region))) return true;
+  }
+  return false;
+}
 
 function liveName(element, article) {
   if (!article) {
@@ -61,42 +70,49 @@ function actionLabel(value) {
 }
 
 function actionNode(node) {
-  if (node.matches(control) || node.onclick || node.onmousedown || node.onpointerdown || node.onsubmit) return true;
+  if (node.matches(control)) return 'The link is part of a button or form control.';
+  if (node.onclick || node.onmousedown || node.onpointerdown || node.onsubmit) return 'A click or submit handler can trigger an action.';
   for (const attr of node.getAttributeNames()) {
-    if (trigger.test(attr) || (attr.startsWith('data-') && controls.test(normalized(attr)))) return true;
-    if (/^(?:aria-label|aria-description|title|alt)$/.test(attr) && actionLabel(node.getAttribute(attr))) return true;
+    if (trigger.test(attr) || (attr.startsWith('data-') && controls.test(normalized(attr)))) return 'An event handler or action attribute can trigger a change.';
+    if (/^(?:aria-label|aria-description|title|alt)$/.test(attr) && actionLabel(node.getAttribute(attr))) return 'The title, accessible label or icon describes an action.';
     if (attr === 'aria-labelledby' || attr === 'aria-describedby') {
       for (const id of node.getAttribute(attr).split(/\s+/)) {
         const label = document.getElementById(id);
-        if (label && actionLabel(label.textContent)) return true;
+        if (label && actionLabel(label.textContent)) return 'The accessible description indicates an action.';
       }
     }
     if (/^(?:class|id|name|data-(?:testid|test|name|icon|role|event|type|controller|handler|operation|task|verb|intent|url)|xlink:href)$/.test(attr) ||
         (attr === 'href' && node.localName === 'use')) {
       const marker = normalized(node.getAttribute(attr).replace(/\border-(?:\d+|first|last|none)\b/g, ''));
-      if (controls.test(marker) || namedOperation.test(marker)) return true;
+      if (controls.test(marker) || namedOperation.test(marker)) return 'The link or its container is marked as an action control.';
     }
   }
-  return node.localName === 'title' && actionLabel(node.textContent);
+  if (node.localName === 'title' && actionLabel(node.textContent)) return 'The icon title indicates an action.';
 }
 
-export function actionLink(item) {
+function actionReason(item) {
   const anchor = item?.element?.closest('a[href]');
-  if (!(anchor instanceof HTMLAnchorElement) || !item.href) return true;
+  if (!(anchor instanceof HTMLAnchorElement) || !item.href) return 'The destination is unavailable.';
   try {
     for (const href of new Set([item.href, anchor.href])) {
       const url = new URL(href);
-      if (!/^https?:$/.test(url.protocol) || operationPath(decodeURIComponent(url.pathname + url.search + url.hash))) return true;
+      if (!/^https?:$/.test(url.protocol)) return 'Only HTTP and HTTPS pages are supported.';
+      if (operationPath(decodeURIComponent(url.pathname + url.search + url.hash))) return 'The destination looks like an operation that can change data.';
     }
-  } catch { return true; }
-  if (actionLabel(item.name) || actionLabel(anchor.innerText)) return true;
+  } catch { return 'The destination is not a valid URL.'; }
+  if (actionLabel(item.name) || actionLabel(anchor.innerText)) return 'The link label asks you to take an action.';
   for (let node = anchor; node; node = node.parentElement) {
-    if (actionNode(node)) return true;
+    const reason = actionNode(node);
+    if (reason) return reason;
   }
   for (const node of anchor.querySelectorAll('*')) {
-    if (actionNode(node)) return true;
+    const reason = actionNode(node);
+    if (reason) return reason;
   }
-  return false;
+}
+
+export function actionLink(item) {
+  return !!actionReason(item);
 }
 
 // Recheck the actual anchor immediately before reading, even if the same
@@ -113,11 +129,7 @@ export function validLink(item, path) {
       safeHref(anchor, name, article) !== item.href || actionLink(item)) return false;
   const raw = anchor.getAttribute('href');
   if (/^\/\/|[?#%\\@\s]|(?:^|\/)\.\.(?:\/|$)/.test(raw)) return false;
-  for (let node = element; node; node = node.parentElement) {
-    const classes = node.getAttribute('class')?.replace(/\border-(?:[1-9]|1[0-2]|first|last|none)\b/g, '');
-    const region = [node.id, classes, node.getAttribute('data-testid')].join(' ');
-    if (privateArea.test(words(region))) return false;
-  }
+  if (privateRegion(element)) return false;
   if (!article && /^(?:my |account$|register\b|subscribe\b|checkout\b|preferences$|settings$|unsubscribe\b)/i.test(name)) return false;
   return liveName(element, article)?.replace(/\s+/g, ' ').trim() === name;
 }
@@ -135,4 +147,80 @@ export function linkedPages(items) {
     }
   }
   return pages;
+}
+
+// Keep the audit separate from the fetch candidates. Never expose a raw
+// address, page excerpt or an unvetted label from outside discovery.
+export function auditTitle(title) {
+  if (typeof title !== 'string' || !title.trim() || title.length > 200 ||
+      opaque(title) || sensitive.test(words(title)) ||
+      /[/#=]|\?\S|\b(?:bearer|authorization|apikey|session|signature|secret|sk-|token|www\.)/i.test(title)) {
+    return 'Label hidden';
+  }
+  return title;
+}
+
+function blockedAnchor(anchor, item, selected) {
+  const hidden = (title, reason) => ({ title, path: '', status: 'skipped', stage: 'rules', reason });
+  if (anchor.closest('form,[role="form"]')) return hidden('Form link', 'Links in a form can submit or change data.');
+  if (privateRegion(anchor) || anchor.closest('[data-private],[data-sensitive],[data-nosnippet],[data-user-id],table,[role="grid"]')) {
+    return hidden('Private link', 'This area may contain private information.');
+  }
+  if (!visible(anchor)) return null;
+  let url;
+  try { url = new URL(anchor.href); }
+  catch { return hidden('Invalid link', 'The address could not be verified.'); }
+  if (url.protocol === 'javascript:') return hidden('JavaScript link', 'This link runs code instead of opening a page.');
+  if (!/^https?:$/.test(url.protocol)) return hidden('Non-web link', 'Only HTTP and HTTPS pages are supported.');
+  if (url.origin !== location.origin) return hidden('External link', 'The destination is on another site.');
+  if (url.username || url.password) return hidden('Private link', 'The URL contains credentials.');
+  if (/[?#]/.test(anchor.href)) return hidden('URL hidden', 'Links with query strings or fragments are excluded.');
+  const path = url.pathname;
+  if (restrictedContent(path) && !operationPath(path)) return hidden('Private link', 'The path may contain account or personal information.');
+  if (anchor.matches('[download]')) return hidden('Download link', 'This link downloads a file.');
+  if (anchor.matches('[rel~="nofollow" i],[rel~="sponsored" i],[rel~="ugc" i]')) {
+    return hidden('Restricted link', 'The page marks this link as nofollow, sponsored or user-generated.');
+  }
+  if (anchor.matches('[aria-current]:not([aria-current="false" i])') || key(path) === key(location.pathname)) {
+    return hidden('Current page', 'This page is already open.');
+  }
+  // Recover a small set of generic action names only, never raw page text.
+  const text = anchor.innerText.trim();
+  const generic = /^(?:delete|remove|submit|cancel|check ?out|add to (?:cart|basket)|place (?:an? )?order|buy now|pay now|sign (?:in|up|out)|log (?:in|out)|register|subscribe|unsubscribe|download)$/i;
+  const title = generic.test(text) ? text : item ? auditTitle(item.name) : 'Link';
+  const action = actionReason({ element: anchor, href: anchor.href, name: item?.name || text });
+  if (action) return { ...hidden(title, action), action: true };
+  if (!eligiblePath(path, location.origin)) return hidden('URL hidden', 'The path is not a readable public page or contains an identifier.');
+  if (selected.has(key(path))) return hidden(title, 'Another link points to the same page.');
+  if (anchor.matches('[target]:not([target="_self" i]),[ping],[rel~="external" i]')) {
+    return hidden(title, 'The link opens elsewhere or sends a tracking request.');
+  }
+  return hidden(title, 'No visible, non-sensitive label could be verified for this destination.');
+}
+
+export function skippedLinks(items, links) {
+  const rows = [];
+  const selected = new Set(links.map(link => key(link.path)));
+  const ids = new Set(links.map(link => link.id));
+  const anchors = new Map();
+  for (const item of items) {
+    const anchor = item.element?.closest('a[href]');
+    if (anchor && (!anchors.has(anchor) || ids.has(item.id))) anchors.set(anchor, item);
+  }
+  // Bound both the DOM scan and the diagnostic payload on very large feeds.
+  for (let i = 0; i < Math.min(document.links.length, 800) && rows.length < 160; i++) {
+    const anchor = document.links[i];
+    const item = anchors.get(anchor);
+    if (!(anchor instanceof HTMLAnchorElement) || ids.has(item?.id)) continue;
+    const row = blockedAnchor(anchor, item, selected);
+    if (row) rows.push(row);
+  }
+  for (let i = 0; i < Math.min(document.forms.length, 20) && rows.length < 160; i++) {
+    const form = document.forms[i];
+    if (form.hasAttribute('action') && visible(form) && !form.querySelector('a[href]')) {
+      rows.push({ title: 'Form submission', path: '', status: 'skipped', stage: 'rules', action: true,
+        reason: 'Forms can change data. The form was not submitted.' });
+    }
+  }
+  return rows;
 }

@@ -93,6 +93,8 @@ test('a topic request cannot select Search when there are no headlines', async (
   assert.equal(contentQuery('Show me something about space walks?', {}, false), 'spacewalk');
   assert.equal(contentQuery('Click Search', { local: search }, false), '');
   assert.equal(contentQuery('How do I recover a deleted file?', { local: search }, false), 'How do I recover a deleted file');
+  const topic = 'review deadlines in different time zones';
+  assert.equal(contentQuery(topic, { local: {name: 'Review rounds'} }, false), topic);
 });
 
 test('local search timing separates index waits from embedding work without charging twice', () => {

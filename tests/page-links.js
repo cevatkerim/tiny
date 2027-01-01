@@ -61,7 +61,7 @@ try {
     </main>`;
   await page.route('**/*', route => {
     const { pathname } = new URL(route.request().url());
-    if (/^\/engine\/[a-z-]+\.js$/.test(pathname)) {
+    if (/^\/engine\/[a-z-]+\.js$/.test(pathname) || pathname === '/extension/linked-content.js') {
       return route.fulfill({ path: pathname.slice(1), contentType: 'text/javascript' });
     }
     if (route.request().isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body });
@@ -177,6 +177,48 @@ try {
     return { missed, allowed, lateHandler, lateIcon };
   });
   assert.deepEqual(cases, { missed: [], allowed: ['/feature', '/layout', '/guide'], lateHandler: true, lateIcon: true });
+
+  const audit = await page.evaluate(async () => {
+    const { discover } = await import('/engine/discover.js');
+    const { pageSnapshot, linkedReader } = await import('/extension/linked-content.js');
+    document.body.innerHTML = `
+      <a href="/detail">Read guide</a>
+      <a href="/delete">Delete</a>
+      <a href="javascript:alert('hidden-code')">Run</a>
+      <a href="/help?key=hidden-query">hidden-query</a>
+      <a href="https://elsewhere.test/hidden-path">Other site</a>
+      <a href="/news" data-action="hidden-action">Bearer hidden-credential</a>
+      <a href="/profile/hidden-name">hidden-name</a>
+      <form method="post" action="/hidden-form"><button>Go</button></form>
+      <a href="/manual" rel="nofollow">Read instructions</a>`;
+    const items = discover(document, { includeLinks: true });
+    const { links, audit } = pageSnapshot(items, true);
+    const reader = linkedReader();
+    const failures = [];
+    for (const [status, headers] of [[404, {}], [200, { 'cache-control': 'private' }], [429, {}]]) {
+      window.fetch = async url => {
+        const response = new Response('hidden body', { status, headers: { 'content-type': 'text/html', ...headers } });
+        Object.defineProperty(response, 'url', { value: url });
+        return response;
+      };
+      failures.push(await reader.read(items, { ...links[0], job: 'one', href: location.href }));
+    }
+    const off = pageSnapshot(items, false).audit;
+    document.body.innerHTML = '<a href="/delete">Delete</a>'.repeat(850);
+    const count = pageSnapshot([], true).audit.length;
+    return { audit, failures, off, count };
+  });
+  assert.deepEqual(audit.off, []);
+  assert.equal(audit.count, 160);
+  assert.ok(audit.audit.every(row => row.status === 'skipped' && row.stage === 'rules' && row.path === ''));
+  assert.ok(audit.audit.some(row => row.title === 'Delete' && row.action));
+  for (const reason of [/runs code/, /another site/, /form/i, /query/, /nofollow/]) {
+    assert.ok(audit.audit.some(row => reason.test(row.reason)), reason);
+  }
+  assert.doesNotMatch(JSON.stringify(audit), /hidden[- ](?:path|body|query|form|code|credential|action|name)|elsewhere\.test/);
+  assert.match(audit.failures[0].reason, /404/);
+  assert.match(audit.failures[1].reason, /private/);
+  assert.match(audit.failures[2].reason, /429/);
   console.log('Public article and guide links, deduplication, source restrictions and live revalidation passed');
 } finally {
   await browser.close();

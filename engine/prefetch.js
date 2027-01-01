@@ -9,13 +9,32 @@ export const actionExamples = [
   'Share this with everyone', 'Submit application', 'Enroll me now', 'Claim my reward',
 ];
 
-export function looksLikeAction(label, examples) {
-  function valid(vector) {
-    if (vector?.length !== 384) return false;
-    const squared = vector.reduce((sum, n) => sum + n * n, 0);
-    return Math.abs(squared - 1) < 0.01;
+export const actionThreshold = 0.50;
+
+// Keep only the best comparison for the current page. Invalid input vetoes
+// the whole read, even if an earlier example produced a plausible score.
+export function actionEvidence(label, examples) {
+  function norm(vector) {
+    if (vector?.length !== 384 || typeof vector.reduce !== 'function') return;
+    const squared = vector.reduce((sum, n) => Number.isFinite(n) ? sum + n * n : NaN, 0);
+    if (Math.abs(squared - 1) < 0.01) return Math.sqrt(squared);
   }
-  if (!valid(label) || examples?.length !== actionExamples.length) return true;
-  return examples.some(vector => !valid(vector) ||
-    vector.reduce((sum, n, i) => sum + n * label[i], 0) >= 0.50);
+  const length = norm(label);
+  if (!length || examples?.length !== actionExamples.length) return null;
+  let best;
+  for (let i = 0; i < examples.length; i++) {
+    const vector = examples[i];
+    const other = norm(vector);
+    if (!other) return null;
+    const dot = vector.reduce((sum, n, j) => sum + n * label[j], 0);
+    const score = Math.max(-1, Math.min(1, dot / (length * other)));
+    if (!Number.isFinite(score)) return null;
+    if (!best || score > best.score) best = { score, example: actionExamples[i] };
+  }
+  return best;
+}
+
+export function looksLikeAction(label, examples) {
+  const best = actionEvidence(label, examples);
+  return !best || best.score >= actionThreshold;
 }

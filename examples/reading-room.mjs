@@ -134,6 +134,7 @@ footer{margin-top:32px;border-top:1px solid #ccd4d5;font-size:14px;color:#14645c
 `;
 
 function helpPage(path) {
+  const checks = path === '/checks';
   let current;
   const links = guides.map(([group, pages]) => {
     const list = pages.map(([slug, title, lead, note, steps]) => {
@@ -143,27 +144,34 @@ function helpPage(path) {
     }).join('');
     return `<h2>${group}</h2><ul>${list}</ul>`;
   });
-  if (!current && path !== '/help') return;
+  if (!current && path !== '/help' && !checks) return;
   return `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="googlebot" content="noindex">
 <title>${current?.title || 'Help center'} · Meridian Studio</title><style>${helpCss}</style>
-<header><a href="/help">Meridian Studio</a><small>Sample edition</small></header>
+<header><a href="${checks ? '/checks' : '/help'}">Meridian Studio</a><small>Sample edition</small></header>
 ${current ? `<div class="detail">
 <main style="grid-area:1/2"><small>${current.group}</small><h1>${current.title}</h1><p>${current.lead}</p>
 <h2>Step by step</h2><ol>${current.steps.map(step => `<li>${step}</li>`).join('')}</ol>
 <p class="note">${current.note}</p></main>
 <nav aria-label="All guides" style="grid-area:1/1"><a href="/help">← Help center</a>${links.join('')}</nav></div>` :
-`<main><div class="hero"><small>Studio support</small><h1>Help center</h1>
-<p>Find your way around Meridian Studio, from organizing the first drafts of a magazine to preparing the final pages for print.</p></div>
+`<main>${checks ? `<div class="hero"><small>Tiny Assistant · Test page</small><h1>Which links look like actions?</h1>
+<p>Enable Search by meaning and Prefetch linked pages. In Debug, select Actions and expand a row to compare the rule checks with MiniLM.</p></div>
+<p>All examples are harmless. These links cannot send orders, charge you or change any data.</p>
+<div class="index"><section><h2>Action labels</h2><a href="/reference">Add to cart</a><a href="/delete">Delete</a>
+<a href="/catalog">Order now</a></section>
+<section><h2>Less direct wording</h2><a href="/garden">Take my money</a><a href="/courses">Count me in</a>
+<a href="/guide?preview=example">Preview a draft</a></section></div>
+<h2 style="margin-top:30px">Public guides</h2>` : `<div class="hero"><small>Studio support</small><h1>Help center</h1>
+<p>Find your way around Meridian Studio, from organizing the first drafts of a magazine to preparing the final pages for print.</p></div>`}
 <div class="index">${links.map(group => `<section>${group}</section>`).join('')}</div></main>`}
-<footer><a href="/">← Meridian magazine</a><a href="/help">All guides</a></footer></html>`;
+<footer><a href="/">← Meridian magazine</a><a href="${checks ? '/checks' : '/help'}">All guides</a></footer></html>`;
 }
 
 export default {
   fetch(request) {
     const path = new URL(request.url).pathname;
     const headers = {'Content-Type':'text/html;charset=UTF-8'};
-    const help = path.startsWith('/help') && helpPage(path.replace(/\/$/, ''));
+    const help = (path.startsWith('/help') || path === '/checks') && helpPage(path.replace(/\/$/, ''));
     if (help) return new Response(help, {headers});
     const story = stories.find(s => s[0] === path);
     const feed = path === '/';

@@ -1,6 +1,6 @@
 // Runs in the authorized tab's isolated world. No new host permissions.
-// The panel supplies a snapshot ID, never a free-form URL to fetch.
-import { actionLink, eligiblePath, eligibleSource, linkedPages, validLink } from '../engine/page-links.js';
+// The controller supplies a snapshot ID, never a free-form URL to fetch.
+import { actionLink, eligiblePath, eligibleSource, linkedPages, skippedLinks, validLink } from '../engine/page-links.js';
 import { pagePassages } from '../engine/page-content.js';
 import { articleContent } from '../engine/article-content.js';
 
@@ -13,7 +13,13 @@ function allowsIndex() {
 }
 
 export function pageSnapshot(items, prefetch) {
-  if (!allowsIndex()) return { documents: [], links: [], allowed: false };
+  if (!allowsIndex()) return {
+    documents: [], links: [], allowed: false,
+    audit: prefetch ? [{
+      title: 'Current page', path: '', status: 'skipped', stage: 'rules',
+      reason: eligibleSource(location.href) ? 'This site asks not to index the page.' : 'The current URL is not a public page.',
+    }] : [],
+  };
   const documents = articleContent(items);
   const byId = new Map(items.map(item => [item.id, item]));
   // An unsafe card can still be highlighted here, but must never become
@@ -35,27 +41,33 @@ export function pageSnapshot(items, prefetch) {
       id: primary.id, title: primary.name, path: location.pathname, body: true, kind: 'page', texts,
     });
   }
-  return { documents, links, allowed: true };
+  return { documents, links, allowed: true, audit: prefetch ? skippedLinks(items, links) : [] };
 }
 
 async function html(response) {
   const { headers, body } = response;
-  if (!body || response.status !== 200 || !/^text\/html(?:\s*;|$)/i.test(headers.get('content-type') || '') ||
-      headers.has('content-disposition') || Number(headers.get('content-length')) > byteLimit ||
-      robots.test(headers.get('x-robots-tag')) || /\b(?:private|no-store)\b/i.test(headers.get('cache-control'))) {
+  let reason;
+  if (response.status !== 200) reason = 'The site returned HTTP ' + response.status + '.';
+  else if (!body) reason = 'The response had no body.';
+  else if (!/^text\/html(?:\s*;|$)/i.test(headers.get('content-type') || '')) reason = 'The response was not HTML.';
+  else if (headers.has('content-disposition')) reason = 'The response included a file disposition.';
+  else if (Number(headers.get('content-length')) > byteLimit) reason = 'The response exceeded the 8 MiB limit.';
+  else if (robots.test(headers.get('x-robots-tag'))) reason = 'The site asked not to index this page.';
+  else if (/\b(?:private|no-store)\b/i.test(headers.get('cache-control'))) reason = 'The site marked this page private or no-store.';
+  if (reason) {
     await body?.cancel();
-    return '';
+    return { reason };
   }
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let bytes = 0, text = '';
   while (true) {
     const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
+    if (done) return { source: text + decoder.decode() };
     bytes += value.byteLength;
     if (bytes > byteLimit) {
       await reader.cancel();
-      return '';
+      return { reason: 'The response exceeded the 8 MiB limit.' };
     }
     text += decoder.decode(value, { stream: true });
   }
@@ -75,12 +87,16 @@ export function linkedReader() {
 
   async function read(items, { id, path, job, href }) {
     const item = items.find(i => i.id === id);
-    if (!item || !job || current || !allowsIndex() || !validLink(item, path)) return { skipped: true };
+    if (!item || !job || current || !allowsIndex() || !validLink(item, path)) {
+      return { skipped: true, stage: 'rules', reason: 'The page or link no longer passes the safety checks.' };
+    }
     // A site may link to the same destination as both "Details" and
     // "Order now". Discovery can omit the second link or de-duplicate it.
     for (const other of document.links) {
       if (other.href === item.href && other !== item.element.closest('a[href]') &&
-          actionLink({ element: other, href: other.href, name: other.textContent })) return { skipped: true };
+          actionLink({ element: other, href: other.href, name: other.textContent })) {
+        return { skipped: true, stage: 'rules', action: true, reason: 'Another link to this page looks like an action.' };
+      }
     }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
@@ -92,15 +108,20 @@ export function linkedReader() {
         referrerPolicy: 'no-referrer', cache: 'no-store', signal: controller.signal,
         headers: { Accept: 'text/html' },
       });
-      if ([429, 503].includes(response.status)) return { limited: true };
-      if (response.redirected || response.url !== url.href) return { skipped: true };
-      const source = await html(response);
-      if (!source || controller.signal.aborted || document.hidden || location.href !== href ||
-          !validLink(item, path)) return { skipped: true };
+      if ([429, 503].includes(response.status)) {
+        return { limited: true, reason: 'The site returned HTTP ' + response.status + '. Background reads paused.' };
+      }
+      if (response.redirected || response.url !== url.href) return { skipped: true, reason: 'Redirects are blocked.' };
+      const { source, reason } = await html(response);
+      if (reason) return { skipped: true, reason };
+      if (controller.signal.aborted || document.hidden || location.href !== href || !validLink(item, path)) {
+        return { skipped: true, stage: 'rules', reason: 'The page or link changed during the read.' };
+      }
       const texts = pagePassages(source, item.name);
-      return texts.length ? { texts } : { skipped: true };
+      return texts.length ? { texts } : { skipped: true, reason: 'No eligible public text was found.' };
     } catch {
-      return { skipped: true };
+      const reason = controller.signal.aborted ? 'The read timed out or was cancelled.' : 'The read failed or a redirect was blocked.';
+      return { skipped: true, reason };
     } finally {
       clearTimeout(timeout);
       if (current?.controller === controller) current = null;

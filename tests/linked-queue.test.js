@@ -55,7 +55,7 @@ test('prefetch requires opt-in before inference and after it, and fails closed o
   globalThis.document = { hidden: false };
   globalThis.chrome = {
     storage: { session: { get: async key => ({ [key]: consent }) } },
-    scripting: { executeScript: async () => { requests++; return []; } },
+    runtime: { sendMessage: async () => { requests++; return { ok: true }; } },
   };
   index.epoch = consent.epoch;
   const queue = index.queue = new LinkedQueue(index, page);
@@ -91,9 +91,9 @@ test('prefetch requires opt-in before inference and after it, and fails closed o
 test('a document scan has a finite request budget, skips cached paths and only expands on request', async t => {
   const calls = [];
   globalThis.document = { hidden: false };
-  globalThis.chrome = { scripting: { executeScript: async ({ args: [request] }) => {
+  globalThis.chrome = { runtime: { sendMessage: async ({ request }) => {
     calls.push(request.path);
-    return [{ result: request.path === '/missing' ? { skipped: true } : { texts: ['Content'] } }];
+    return { ok: true, result: request.path === '/missing' ? { skipped: true } : { texts: ['Content'] } };
   } } };
   const page = { href: 'https://news.test/', tabId: 1, documentId: 'one', token: 'initial' };
   const records = new Map([['/stored', { body: true }]]);

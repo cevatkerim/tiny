@@ -1,13 +1,13 @@
 import { maxPassages, maxStories, packVector, readablePath, searchStories, storedStories } from '../engine/semantic.js';
-import { send } from './bridge.js';
+import { send, session } from './bridge.js';
 import { LinkedQueue } from './linked-queue.js';
+import { loadCache, saveCache, setCache } from './page-cache.js';
 import { eligiblePath } from '../engine/page-links.js';
-import { actionExamples, looksLikeAction } from '../engine/prefetch.js';
+import { actionExamples, actionEvidence, actionThreshold } from '../engine/prefetch.js';
 
 const prefix = 'tiny:content:v2:';
 const maxSites = 6;
 const lock = fn => navigator.locks.request('tiny-content-index', fn);
-const store = () => chrome.storage.session;
 
 // Keep articles the user actually opened ahead of feed previews. A large
 // feed remains searchable in full until the user moves to another page.
@@ -29,10 +29,11 @@ async function fingerprint(texts) {
 }
 
 // One session index per opted-in origin. The queue keeps inference off the
-// panel thread and finishes already captured articles during same-site visits.
+// extension thread and finishes already captured articles during same-site visits.
 export class SiteIndex {
-  constructor(origin, notify) {
+  constructor(origin, notify, incognito = false) {
     this.origin = origin;
+    this.persistent = !incognito && typeof indexedDB !== 'undefined';
     this.key = prefix + origin;
     this.notify = notify;
     this.reset();
@@ -42,6 +43,8 @@ export class SiteIndex {
     this.stopQueue();
     this.linkId = null;
     this.page = null;
+    this.cached = false;
+    this.cacheError = '';
     this.epoch = null;
     this.visible = new Map();
     this.records = new Map();
@@ -56,6 +59,7 @@ export class SiteIndex {
   }
 
   get enabled() { return !!this.epoch; }
+  get audit() { return this.linkId && this.queue ? this.queue.audit : []; }
 
   stopQueue() {
     this.queue?.stop();
@@ -64,26 +68,37 @@ export class SiteIndex {
 
   async load() {
     try {
-      const current = (await store().get(this.key))[this.key];
+      const current = (await session().get(this.key))[this.key];
+      let saved;
+      if (this.persistent) {
+        try { saved = await loadCache(this.origin); }
+        catch { this.cacheError = 'Could not load the saved index.'; }
+      }
       if (current?.epoch) {
         this.records = storedStories(current.stories, this.origin);
         this.epoch = current.epoch;
         this.linkId = current.linkId || null;
+        this.cached = !!saved?.enabled;
+      } else if (saved?.enabled) {
+        // Restore searchable embeddings, never the prefetch grant.
+        await this.enable(saved.stories);
       }
     } catch { this.error = 'Session storage unavailable'; }
   }
 
-  async enable() {
+  async enable(restored) {
     this.reset();
+    this.cached = !!restored;
+    if (restored) this.records = storedStories(restored, this.origin);
     const epoch = this.epoch = crypto.randomUUID();
     try {
       await lock(async () => {
         if (epoch !== this.epoch) return;
-        const sites = Object.entries(await store().get(null))
+        const sites = Object.entries(await session().get(null))
           .filter(([key]) => key.startsWith(prefix) && key !== this.key)
           .sort((a,b) => b[1].updated - a[1].updated);
-        if (sites.length >= maxSites) await store().remove(sites.slice(maxSites - 1).map(([key]) => key));
-        await store().set({ [this.key]: { epoch, updated: Date.now(), stories: [] } });
+        if (sites.length >= maxSites) await session().remove(sites.slice(maxSites - 1).map(([key]) => key));
+        await session().set({ [this.key]: { epoch, updated: Date.now(), stories: retained(this.records) } });
       });
     } catch {
       this.reset();
@@ -94,15 +109,39 @@ export class SiteIndex {
 
   async clear() {
     this.reset();
-    try { await lock(() => store().remove(this.key)); }
+    try { await lock(async () => {
+      await session().remove(this.key);
+      if (this.persistent) await setCache(this.origin, false);
+    }); }
     catch { this.error = 'Could not clear index'; }
     this.notify();
+  }
+
+  async keep(on) {
+    if (!this.persistent || !this.enabled) return;
+    const { epoch } = this;
+    this.cacheError = '';
+    try {
+      await lock(async () => {
+        if (on && this.epoch !== epoch) return;
+        const current = (await session().get(this.key))[this.key];
+        if (current?.epoch !== epoch) return;
+        const saved = await setCache(this.origin, on, current.stories);
+        if (this.epoch === epoch) this.cached = saved.enabled;
+      });
+    } catch { this.cacheError = 'Could not change saved index. Try again.'; }
+    this.notify();
+  }
+
+  async persist(stories) {
+    try { this.cached = (await saveCache(this.origin, stories)).enabled; }
+    catch { this.cacheError = 'Could not update saved index. Turn off and clear to retry.'; }
   }
 
   // Session-specific consent. A fresh token on every opt-in prevents a
   // delayed response from an earlier run being saved after opt-out.
   async setLinked(on) {
-    const { epoch, linkId } = this;
+    const { epoch, linkId, cached } = this;
     if (!epoch) return;
     this.stopQueue();
     const token = on ? crypto.randomUUID() : null;
@@ -111,7 +150,7 @@ export class SiteIndex {
     if (!on) for (const [key, r] of this.records) if (r.linked) this.records.delete(key);
     try {
       await lock(async () => {
-        const previous = (await store().get(this.key))[this.key];
+        const previous = (await session().get(this.key))[this.key];
         // A tab switch may reset this instance while storage is busy. Still
         // finish a revocation, but only for the exact consent it revoked.
         if (on && epoch !== this.epoch) return;
@@ -120,7 +159,8 @@ export class SiteIndex {
           return;
         }
         const stories = [...storedStories(previous.stories, this.origin).values()].filter(r => on || !r.linked);
-        await store().set({ [this.key]: { epoch, linkId: token, updated: Date.now(), stories } });
+        await session().set({ [this.key]: { epoch, linkId: token, updated: Date.now(), stories } });
+        if (!on && cached) await this.persist(stories);
       });
     } catch {
       this.linkId = null;
@@ -134,7 +174,7 @@ export class SiteIndex {
   async save(epoch, updates, queue = null) {
     return lock(async () => {
       if (epoch !== this.epoch) return;
-      const previous = (await store().get(this.key))[this.key];
+      const previous = (await session().get(this.key))[this.key];
       if (epoch !== this.epoch) return;
       if (previous?.epoch !== epoch) {
         this.reset();
@@ -149,7 +189,8 @@ export class SiteIndex {
         stories.set(record.path, record);
       }
       const data = { epoch, linkId: previous.linkId || null, updated: Date.now(), stories: retained(stories) };
-      await store().set({ [this.key]: data });
+      await session().set({ [this.key]: data });
+      if (this.cached) await this.persist(data.stories);
       return true;
     });
   }
@@ -157,11 +198,11 @@ export class SiteIndex {
   // Only after the site opt-in and hard URL/DOM exclusions. MiniLM is a
   // local veto, never an authority to open a URL. Check consent again
   // after inference in case another panel just disabled it.
-  async mayRead(queue, { title, path }) {
+  async mayRead(queue, { title, path }, report = () => {}) {
     const active = () => this.enabled && this.queue === queue && queue.allowed &&
       !!this.linkId && this.linkId === queue.linkId;
     const optedIn = async () => {
-      const current = (await store().get(this.key))[this.key];
+      const current = (await session().get(this.key))[this.key];
       return active() && current?.epoch === this.epoch && current.linkId === this.linkId;
     };
     if (!active() || !eligiblePath(path, this.origin) || !await optedIn()) return false;
@@ -174,7 +215,10 @@ export class SiteIndex {
       this.actions = examples;
     }
     const [label] = await this.embed([title]);
-    if (!active() || looksLikeAction(label, this.actions)) return false;
+    if (!active()) return false;
+    const evidence = actionEvidence(label, this.actions);
+    report(evidence);
+    if (!evidence || evidence.score >= actionThreshold) return false;
     return optedIn();
   }
 
@@ -291,7 +335,7 @@ export class SiteIndex {
       this.progress = null;
       if (this.page === page && this.linkId) {
         this.queue ??= new LinkedQueue(this, page);
-        this.queue.update(page, links, scan.allowed);
+        this.queue.update(page, links, scan.allowed, scan.audit);
       }
       this.notify();
     }).catch(() => {

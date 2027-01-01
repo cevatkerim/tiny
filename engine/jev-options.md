@@ -6,7 +6,7 @@ The closest open-source alternative I found is [open-jev](https://github.com/nic
 
 ## What the optional Chrome edition runs
 
-[Tiny Guide · Kev](../extension/README.md) includes [Kev Browser Use](https://github.com/arbazsiddiqui/kev-browser-use), an Apache-2.0 browser-control fine-tune of Kev 0.6B. The [pinned ONNX export](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX/tree/e5a27a360cc42c8bebce3bfd62a8c15edf48c324) is about 348 MB before the tokenizer and runtime. All code and weights ship in the ZIP.
+[Tiny Assistant · Kev](../extension/README.md) includes [Kev Browser Use](https://github.com/arbazsiddiqui/kev-browser-use), an Apache-2.0 browser-control fine-tune of Kev 0.6B. The [pinned ONNX export](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX/tree/e5a27a360cc42c8bebce3bfd62a8c15edf48c324) is about 348 MB before the tokenizer and runtime. All code and weights ship in the ZIP.
 
 [The page selector](selection.js) removes duplicate labels and ranks candidates. The [extension adapter](../extension/local.js) passes the first ten to the local worker. [The decision function](kev.js) adds a “none” option, keeps roles where needed for disambiguation and declines scores below 0.60. This is an experimental cutoff. The score is relative to the options, and is not an estimate of overall accuracy. When Kev abstains, local word matching can still select a control. A model choice alone never triggers navigation or a button click.
 

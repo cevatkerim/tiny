@@ -1,0 +1,512 @@
+// One extension-owned engine for the active tab. The on-page bar gets only
+// display state. Logs, provider settings and the index stay inside Chrome.
+import { createVoice } from '../engine/voice.js';
+import { normalizeSilenceMs } from '../engine/endpoint.js';
+import { createLedger } from '../engine/ledger.js';
+import { matchWithAI } from '../engine/match.js';
+import { pickTarget, requestedLink } from '../engine/selection.js';
+import { rank } from '../engine/ranking.js';
+import { contentQuery } from '../engine/semantic.js';
+import { eligiblePath } from '../engine/page-links.js';
+import { findPage, safeRoute } from '../engine/site-map.js';
+import { inspect, activeSite, send, session, broker } from './bridge.js';
+import { updateMap } from './memory.js';
+import { SiteIndex } from './search.js';
+import { matchLocally, unload } from './local.js';
+import { defaults, preferences } from './preferences.js';
+
+let page, map, voice, operation, landing, syncTimer, results, library, onFollow;
+let mode = 'idle', revision = 0, selected = '', toggling = false;
+let message = '', follow = '', call = '', progress = 0, level = 0;
+let prefs = defaults, silenceMs = normalizeSilenceMs(), kev = !!import.meta.env.KEV;
+let provider, frame, lastDraw;
+const ports = new Map();
+const ledger = createLedger(publish);
+const prefKey = origin => 'tiny:display:' + origin;
+const resolver = (query, { signal, choices, onModel, command }) => matchWithAI({
+  ...provider.connection, query, signal, choices, onModel, ledger: command,
+});
+
+function suggestions() {
+  if (!prefs.suggestions || !page) return [];
+  const result = [];
+  const queue = library?.queue;
+  const blocked = new Set(queue?.links.filter(link => queue.decisions.get(link.path)?.action).map(link => link.id));
+  for (const kind of ['article', 'link', 'nav', 'heading', 'button']) {
+    for (const { id, name, kind: type, current, canOpen } of page.items) {
+      if (type !== kind || current || id === selected || !name || name.length < 3 ||
+          (['article','link','nav'].includes(kind) && !canOpen) ||
+          blocked.has(id) || /\b(?:me|my|now|delete|remove|buy|order|pay|subscribe|sign in|logout|add to|submit|cancel|checkout)\b/i.test(name) ||
+          result.some(r => r.title === name)) continue;
+      result.push({ id, title: name, kind });
+      if (result.length === 3) return result;
+    }
+  }
+  return result;
+}
+
+function overlayState() {
+  const pager = results?.matches.length > 1 ? (results.index + 1) + ' of ' + results.matches.length : '';
+  return { mode, progress, call, level, ready: !!page, host: page?.host,
+    message, follow, pager, suggestions: suggestions() };
+}
+function draw(reveal = false) {
+  if (!page) return;
+  const { tabId, documentId } = page;
+  const update = { state: overlayState(), prefs };
+  const stamp = JSON.stringify([documentId, update]);
+  if (stamp === lastDraw && !reveal) return;
+  lastDraw = stamp;
+  broker('draw', { tabId, documentId, update: { ...update, reveal } }).catch(() => { lastDraw = ''; });
+}
+
+function notify(port) {
+  const client = ports.get(port);
+  if (!client) return;
+  if (!page || page.windowId !== client.windowId) return port.postMessage({ active: false });
+  const state = {
+    active: true, host: page.host, origin: page.origin, tabId: page.tabId, token: page.token,
+    mode, prefs, toggling, enabled: !!library?.enabled, linked: !!library?.linkId,
+    count: library?.records.size || 0, progress: library?.progress, error: library?.error || library?.cacheError,
+    cache: !!library?.cached, persistent: library?.persistent,
+    status: library?.queue?.status, model: provider?.label || (kev ? 'Kev 0.6B' : 'Local mode'),
+  };
+  if (client.debug) Object.assign(state, {
+    online: !!provider, kev, silenceMs, map, selected, items: page.items, audit: library?.audit || [],
+    stories: library?.stories.map(({ item, body, linked, kind }) => ({ item, body, linked, kind })) || [],
+    commands: ledger.snapshot(),
+  });
+  port.postMessage(state);
+}
+
+function publish() {
+  if (frame) return;
+  frame = setTimeout(() => {
+    frame = null;
+    draw();
+    for (const port of ports.keys()) notify(port);
+  }, 0);
+}
+function response(text, action, callback) {
+  message = text || '';
+  follow = callback ? action : '';
+  onFollow = callback;
+  if (!text) results = null;
+  publish();
+}
+function state(next) {
+  mode = next;
+  call = '';
+  if (next === 'idle') progress = level = 0;
+  publish();
+}
+function cancel() {
+  operation?.abort();
+  operation = null;
+  if (mode !== 'idle' && mode !== 'looking') {
+    voice?.destroy();
+    voice = null;
+  }
+  response('');
+  state('idle');
+}
+function forgetTab() {
+  if (page) send(page, 'release').catch(() => {});
+  cancel();
+  voice?.destroy();
+  voice = landing = page = map = provider = null;
+  lastDraw = selected = '';
+  unload();
+  ledger.clear();
+  library?.reset();
+  library = null;
+  publish();
+}
+
+async function listen() {
+  if (!page) return;
+  if (mode === 'listening') return voice.stop();
+  if (mode !== 'idle') return;
+  const turn = ++revision;
+  landing = null;
+  response('');
+  // Chrome cannot show a first-use permission prompt inside an offscreen
+  // document. Ask in a visible extension tab before loading the voice model.
+  const mic = await navigator.permissions.query({ name: 'microphone' }).catch(() => null);
+  if (turn !== revision || !page || mode !== 'idle') return;
+  if (mic && mic.state !== 'granted') return broker('microphone');
+  voice ??= createVoice({
+    onState: state,
+    onLevel: n => { level = n; draw(); },
+    onProgress: n => { progress = n; draw(); },
+    onDraft: draft => { if (mode === 'listening') response(draft); },
+    onError(text, name) {
+      if (name === 'NotAllowedError') {
+        response('Allow Tiny Assistant to use your microphone.', 'Set up mic', () => broker('microphone'));
+      } else response(text);
+    },
+    onText: (text, timing) => run(text, timing),
+  }, { workerUrl: chrome.runtime.getURL('recognizer.js'), workletUrl: chrome.runtime.getURL('capture.js') });
+  voice.start(silenceMs);
+}
+
+async function setIndex(enabled, linksOnly = false) {
+  if (!page || !library || toggling || mode !== 'idle') return;
+  const current = library;
+  toggling = true;
+  publish();
+  try {
+    if (!enabled) send(page, 'pauseIndex').catch(() => {});
+    if (linksOnly) await current.setLinked(enabled);
+    else if (enabled) await current.enable();
+    else await current.clear();
+    if (current !== library) return;
+    response('');
+    selected = '';
+    send(page, 'clear').catch(() => {});
+    if (current.enabled && !current.error) current.capture(page);
+  } finally {
+    toggling = false;
+    publish();
+  }
+}
+
+async function sync(reveal = false) {
+  const version = ++revision;
+  const active = await activeSite().catch(() => null);
+  if (version !== revision) return;
+  const previous = page;
+  const switched = !active || !previous || active.tabId !== previous.tabId || active.origin !== previous.origin;
+  const changed = switched || active.href !== previous.href;
+  if (switched) forgetTab();
+  else if (changed) {
+    library?.stopQueue();
+    cancel();
+    selected = '';
+  }
+  if (!active || mode !== 'idle') return;
+  try {
+    const current = await inspect(active);
+    if (version !== revision || mode !== 'idle') return;
+    const nextMap = await updateMap(current);
+    if (version !== revision || mode !== 'idle') return;
+    if (!library) {
+      const local = new SiteIndex(current.origin, publish, current.incognito);
+      const key = prefKey(current.origin);
+      const [saved] = await Promise.all([session().get([key, 'tiny:delay']), local.load()]);
+      if (version !== revision || mode !== 'idle') return;
+      prefs = preferences(saved[key]);
+      silenceMs = normalizeSilenceMs(saved['tiny:delay']);
+      library = local;
+    }
+    if (changed || current.documentId !== previous?.documentId) response('');
+    page = current;
+    map = nextMap;
+    library.capture(current);
+    state('idle');
+    draw(reveal);
+    await arrive(current);
+  } catch {
+    if (version === revision) forgetTab();
+  }
+}
+
+async function remember(operation) {
+  const current = page;
+  if (!current) return;
+  const next = await updateMap(current, operation);
+  if (page !== current) return;
+  map = next;
+  publish();
+}
+async function visit(entry, target) {
+  if (!page || !entry || mode !== 'idle' || !map.pages.includes(entry) ||
+      safeRoute(entry.path, page.origin) !== entry.path) return;
+  const current = page;
+  landing = target ? {
+    path: entry.path, target, origin: page.origin, tabId: page.tabId, until: Date.now() + 12000,
+  } : null;
+  response('Opening ' + entry.title + '…');
+  try {
+    if (!await send(current, 'visit', { path: entry.path })) throw new Error();
+  } catch {
+    // A native navigation may discard the old script before it returns.
+    if ((await activeSite())?.href === current.href) {
+      landing = null;
+      response('Page changed. Rescan and try again.');
+    }
+  }
+}
+
+// A cached match has no live element. Only an explicit press can revisit
+// its path. Never accept addresses from a model.
+async function openSaved(current, item) {
+  const path = item.savedPath;
+  const active = await activeSite().catch(() => null);
+  const record = library?.records.get(path);
+  if (page !== current || active?.tabId !== current.tabId || active.href !== current.href ||
+      record?.title !== item.name || !eligiblePath(path, current.origin)) return response('Rescan this page and try again.');
+  response('Opening “' + item.name + '”…');
+  if (!await send(current, 'openIndexed', { path }).catch(() => false) && current === page) {
+    response('Rescan this page and try again.');
+  }
+}
+
+async function arrive(current) {
+  if (!landing) return;
+  const pending = landing;
+  if (pending.until < Date.now() || pending.tabId !== current.tabId || pending.origin !== current.origin) {
+    landing = null;
+    return;
+  }
+  if (pending.path !== map.path) return;
+  const matches = current.items.filter(it => it.name === pending.target.name && it.kind === pending.target.kind);
+  if (!matches.length && Date.now() + 500 < pending.until) {
+    // Frameworks often render the controls after Chrome's load event.
+    response('Waiting for “' + pending.target.name + '”…');
+    schedule(500);
+    return;
+  }
+  landing = null;
+  if (matches.length !== 1 || !await send(current, 'highlight', { id: matches[0].id })) {
+    response('That control has changed. Rescan this page to look again.');
+    return;
+  }
+  if (current === page) {
+    publish();
+    selected = matches[0].id;
+    response('Highlighted “' + matches[0].name + '”');
+  }
+}
+
+async function run(value, timing, shortcut) {
+  const submittedAt = performance.now();
+  const text = value.trim().slice(0, 500);
+  if (!text || mode !== 'idle' || !page || !library) return;
+  if (/sk-or-|\bbearer\s/i.test(text)) return response('Use the settings button to enter a key.');
+  if (/\b(?:do not|don['’]?t|never|cancel)\b/i.test(text)) return response('Cancelled.');
+  const current = page;
+  const turn = results && !shortcut &&
+    text.match(/^(?:show me (?:the )?)?(next|previous|another)(?: (?:one|article|story|result|match))?[.!?]*$/i);
+  const previous = turn && results;
+  results = null;
+  if (previous) {
+    const step = /^previous$/i.test(turn[1]) ? -1 : 1;
+    const { matches, index } = previous;
+    shortcut = matches[(index + step + matches.length) % matches.length];
+  }
+  ++revision;
+  landing = null;
+  const command = ledger.beginCommand({
+    text, timing, submittedAt, source: timing ? 'voice' : shortcut ? 'shortcut' : 'typed',
+  });
+  const control = operation = new AbortController();
+  const { signal } = control;
+  signal.addEventListener('abort', () => command.end('Cancelled', 'cancelled'), { once: true });
+  const finish = (message, type = 'result', action, callback) => {
+    if (operation !== control) return;
+    command.end(message, type);
+    operation = null;
+    state('idle');
+    response(message, action, callback);
+  };
+  state('looking');
+  response(text);
+  try {
+    const active = await activeSite();
+    signal.throwIfAborted();
+    if (active?.tabId !== current.tabId || active.href !== current.href) throw new Error();
+    // Refresh on every spoken/typed command. For row clicks retain the old
+    // snapshot so stale controls fail revalidation instead of being retargeted.
+    const live = shortcut ? current : await inspect(active);
+    signal.throwIfAborted();
+    if (live.documentId !== current.documentId) throw new Error();
+    if (!shortcut) {
+      page = live;
+      library.capture(live);
+      await remember('scan');
+      signal.throwIfAborted();
+    }
+    const explicit = !shortcut && requestedLink(text, live.items);
+    const ranked = !shortcut && !explicit && rank(text, live.items);
+    const topic = ranked && library.enabled && contentQuery(text, ranked, false);
+    const found = ranked && !topic && !ranked.matches && findPage(map.pages, text, map.path);
+    if (found) {
+      return finish('“' + found.target.name + '” was on ' + found.page.title + '.', 'result',
+        'Open and highlight', () => visit(map.pages.find(p => p.path === found.page.path), found.target));
+    }
+    let item = shortcut || explicit, matches = previous?.matches, failed;
+    if (topic) {
+      call = 'Searching…'; publish();
+      matches = await library.search(topic, ranked.matches || [], command, signal);
+      item = matches[0];
+    } else if (!item) {
+      ({ item, failed, matches } = await pickTarget(text, live.items, { resolve: provider ? resolver : kev ? matchLocally : null, signal, command, ranked,
+        onModel: name => {
+          call = name + '…'; publish();
+          if (name === 'Loading Kev') response('Starting Kev on this device. The first command can take several seconds.');
+          if (name === 'Kev') response(text);
+        },
+      }));
+    }
+    signal.throwIfAborted();
+    if (!item || item.savedPath) {
+      await send(live, 'clear').catch(() => {});
+      signal.throwIfAborted();
+      selected = '';
+
+    }
+    if (!item && topic) return finish(library.error || (library.queue?.status.pending && !library.queue.status.message
+      ? 'No close match yet. More linked pages are being indexed.'
+      : 'No close match on this site yet. Try another topic or visit more pages.'));
+    if (!item && ranked.matches) return finish('No matching headline on this page. Try another topic or load more stories.');
+    if (!item) return finish(failed ? 'AI unavailable. Try a label on this page.' : 'No clear match. Try a label on this page.');
+    if (explicit) {
+      if (!await send(live, 'follow', { id: item.id })) throw new Error();
+      return finish('Opening ' + item.name + '…', 'action');
+    }
+    if (item.savedPath) {
+      finish((item.possible ? 'Possible match' : 'From this site') + ' · “' + item.name + '”', 'result',
+        item.kind === 'article' ? 'Open article' : 'Open page', () => openSaved(live, item));
+    } else {
+      if (!await send(live, 'highlight', { id: item.id })) throw new Error();
+      signal.throwIfAborted();
+      selected = item.id;
+      const follow = item.canOpen ? async () => {
+        if (!await send(live, 'follow', { id: item.id }).catch(() => false)) response('Rescan the page and try again.');
+      } : null;
+      finish((item.possible ? 'Possible match · ' : 'Highlighted ') + '“' + item.name + '”', 'action',
+        item.kind === 'article' ? 'Open article' : item.indexed ? 'Open page' : 'Open link', follow);
+    }
+    if (matches?.length > 1) {
+      const index = matches.indexOf(item);
+      results = { matches, index };
+      publish();
+    }
+  } catch {
+    if (signal.aborted) return;
+    finish('The page changed. Try again after rescanning.');
+    schedule();
+  }
+}
+
+function command(action, value) {
+  if (!page) return;
+  if (action === 'cancel') return cancel();
+  if (action === 'talk') return listen();
+  if (action === 'rescan') return schedule(900);
+  if (mode !== 'idle') return;
+  switch (action) {
+    case 'dismiss':
+      selected = '';
+      landing = null;
+      response('');
+      return send(page, 'clear').catch(() => {});
+    case 'type': if (typeof value === 'string') return run(value); break;
+    case 'previous': case 'next': if (results) return run(action + ' result'); break;
+    case 'suggest': {
+      if (!suggestions().some(row => row.id === value)) return;
+      const item = page.items.find(row => row.id === value);
+      if (item) return run(item.name, null, item);
+      break;
+    }
+    case 'follow': return onFollow?.();
+    case 'preferences':
+      prefs = preferences({ ...prefs, ...value });
+      publish();
+      return session().set({ [prefKey(page.origin)]: prefs });
+  }
+}
+
+function schedule(delay = 120) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => sync(), delay);
+}
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (sender.id !== chrome.runtime.id || sender.tab || msg?.to !== 'controller') return;
+  if (msg.op === 'refresh') {
+    sync(msg.reveal).then(() => reply(true), () => reply(false));
+    return true;
+  }
+  if (msg.op === 'disable' && msg.origin === page?.origin) {
+    const current = library;
+    ++revision;
+    const revoke = current?.linkId ? current.setLinked(false) : Promise.resolve();
+    forgetTab();
+    revoke.then(() => reply(true), () => reply(false));
+    return true;
+  }
+  if (msg.op === 'overlay' && msg.tabId === page?.tabId && msg.documentId === page?.documentId) {
+    Promise.resolve(command(msg.action, msg.value)).catch(() => response('Try refreshing the page.'));
+  }
+  reply(true);
+});
+
+function control(port, { action, value, tabId, origin, token }) {
+  const client = ports.get(port);
+  if (action === 'subscribe') {
+    client.windowId = value;
+    return notify(port);
+  }
+  if (!page || page.windowId !== client.windowId || page.tabId !== tabId || origin !== page.origin) return;
+  if (action === 'preferences') return command(action, value);
+  if (action === 'semantic' || action === 'linked') return setIndex(value === true, action === 'linked');
+  if (action === 'cache' && mode === 'idle' && !toggling) return library?.keep(value === true);
+  if (action === 'show') return draw(true);
+  if (!client.debug) return;
+  switch (action) {
+    case 'silence':
+      silenceMs = normalizeSilenceMs(value);
+      return session().set({ 'tiny:delay': silenceMs });
+    case 'clearLog': return ledger.clear();
+    case 'provider':
+      if (provider && !value) cancel();
+      provider = value ? { ...value, port } : null;
+      if (provider) unload();
+      return publish();
+    case 'kev':
+      kev = !!import.meta.env.KEV && !!value;
+      if (!kev) unload();
+      return publish();
+    case 'refresh': return sync();
+    case 'more': return library?.queue?.more();
+    case 'remember': return remember(value ? 'resume' : 'pause');
+    case 'forget': return remember('forget');
+  }
+  if (token !== page.token) return;
+  if (action === 'inspect') {
+    const row = value.indexed ? library?.stories[value.index]?.item : page.items[value.index];
+    if (row && row.name === value.name) return run(row.name, null, row);
+  }
+  if (action === 'visit') {
+    const entry = map.pages.find(row => row.path === value.path);
+    if (!entry) return;
+    if (!value.name) return visit(entry);
+    const target = entry.labels.find(row => row.name === value.name && row.kind === value.kind);
+    if (!target) return;
+    if (map.path !== entry.path) return visit(entry, target);
+    const matches = page.items.filter(row => row.name === target.name && row.kind === target.kind);
+    if (matches.length === 1) return run(target.name, null, matches[0]);
+    response('No unique match here. Rescan this page to look again.');
+  }
+}
+
+// Only trusted extension views can configure prefetch, inspect requests
+// or connect a provider. The key lives no longer than its owning port.
+chrome.runtime.onConnect.addListener(port => {
+  const sender = port.sender;
+  const debug = sender?.url === chrome.runtime.getURL('panel.html');
+  if (port.name !== 'tiny-view' || sender?.id !== chrome.runtime.id ||
+      (!debug && sender?.url !== chrome.runtime.getURL('popup.html'))) return;
+  ports.set(port, { debug });
+  port.onMessage.addListener(msg => {
+    Promise.resolve(control(port, msg)).catch(() => notify(port));
+  });
+  port.onDisconnect.addListener(() => {
+    ports.delete(port);
+    if (provider?.port === port) {
+      provider = null;
+      cancel();
+    }
+  });
+});

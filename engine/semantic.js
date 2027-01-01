@@ -60,10 +60,15 @@ export function storedStories(records, origin) {
 export function contentQuery(text, ranked, indexTab) {
   const explicit = /\b(?:articles?|headlines?|story|stories|posts?|news|something about|read about|pages? (?:about|on|with)|guide to)\b/i.test(text);
   const question = /^(?:how (?:do|can|to|would|should)|what |when |why |which |where can|can i )/i.test(text);
+  // A single overlapping word in a longer topic is weak evidence that
+  // the user meant a control. The open debug tab never changes intent.
+  const terms = text.toLowerCase().match(/[a-z]{3,}/g) || [];
+  const label = new Set(ranked.local?.name?.toLowerCase().match(/[a-z]{3,}/g));
+  const detailed = terms.length >= 4 && terms.filter(term => label.has(term)).length < 2;
   if (!indexTab && !explicit && !ranked.matches && (
       /\b(?:button|field|menu|input|navigation|control)\b/i.test(text) ||
       /^(?:please )?(?:open|go to|click|highlight|navigate|scroll|download|login|sign in)\b/i.test(text) ||
-      (!question && ranked.local))) return '';
+      (!question && !detailed && ranked.local))) return '';
   const subject = text.match(/\b(?:about|regarding|related to|dealing with|on the subject of)\s+(.+)/i)?.[1] ||
     text.replace(/^(?:(?:can|could|would) you |please |i (?:want|need) (?:to )?|show |help |me |find |look for |search for |read |the |an? |some |article |story |stories |posts? |news |on )+/i, '');
   return subject.trim().replace(/[.?!]+$/, '').replace(/\b(?:space[ -]walks?|extravehicular activity)\b/gi, 'spacewalk').slice(0, 360);

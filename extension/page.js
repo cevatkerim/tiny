@@ -4,9 +4,27 @@ import { discover } from '../engine/discover.js';
 import { safeRoute } from '../engine/site-map.js';
 import { actionLink, eligiblePath, validLink } from '../engine/page-links.js';
 import { linkedReader, pageSnapshot } from './linked-content.js';
+import { mountOverlay } from './overlay.js';
 
 function install() {
-  let snapshot, remove, updates;
+  let snapshot, remove, updates, overlay, appearance;
+  chrome.runtime.onMessage?.addListener((msg, sender, reply) => {
+    if (msg?.to !== 'overlay' || sender.id !== chrome.runtime.id || sender.tab) return;
+    if (!document.hidden && snapshot && snapshot.href === location.href) {
+      if (!overlay) {
+        overlay = mountOverlay((action, value) => {
+          const op = ['debug','disable'].includes(action) ? action : 'overlay';
+          chrome.runtime.sendMessage({ to: 'broker', op, action, value }).catch(() => {});
+        }, msg.prefs);
+      }
+      const current = JSON.stringify(msg.prefs);
+      if (current !== appearance) overlay.configure(msg.prefs);
+      appearance = current;
+      overlay.update(msg.state);
+      if (msg.reveal) overlay.reveal();
+    }
+    reply(true);
+  });
   const reader = linkedReader();
   const scan = () => discover(document, { includeLinks: true });
   const canOpen = item => !!item.href && !item.current && item.href !== location.href && !actionLink(item) &&
@@ -14,7 +32,7 @@ function install() {
       validLink(item, new URL(item.href).pathname));
 
   // Infinite feeds can append a whole section without a tab event. Notify
-  // the authorized panel once, with no text. A new capture rearms the watch.
+  // the authorized controller once, with no text. A new capture rearms the watch.
   function watchStories() {
     if (updates || !chrome.runtime?.sendMessage) return;
     const story = 'article,[role="article"],h1,h2,h3,h4,[role="heading"],a[href],[itemprop~="headline"],article p';
@@ -38,7 +56,7 @@ function install() {
     ring.setAttribute('aria-hidden', 'true');
     ring.setAttribute('data-tiny-guide-highlight', '');
     ring.style.cssText = 'all: initial; position: fixed; pointer-events: none; z-index: 2147483647; box-sizing: border-box;' +
-      'border: 3px solid #6845ff; border-radius: 10px; background: #8e6cff0d; box-shadow: 0 0 0 2px #fff,0 0 0 7px #7552ff38,0 0 22px #7956ff66;';
+      'border: 3px solid #ffc23d; border-radius: 10px; background: #ffc23d12; box-shadow: 0 0 0 1px #392305a8,0 0 0 6px #ffc23d48,0 0 24px #ffae2566;';
     document.documentElement.append(ring);
     const events = new AbortController();
     const timer = setTimeout(clear, 20000);
@@ -81,7 +99,10 @@ function install() {
     if (request.op === 'pauseIndex') return true;
     if (request.op === 'clear' || request.op === 'release') {
       remove?.();
-      if (request.op === 'release') snapshot = null;
+      if (request.op === 'release') {
+        overlay?.destroy();
+        overlay = snapshot = null;
+      }
       return true;
     }
     if (location.href !== request.href || document.hidden) return null;

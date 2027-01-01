@@ -1,9 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Tiny Assistant</title>
   <defs>
-    <linearGradient id="p" x1="0%" y1="0%" x2="90%" y2="100%">
-      <stop stop-color="#8872FF"/><stop offset="1" stop-color="#4b32ce"/>
+    <linearGradient id="sun" x1="0" x2="0.55" y1="0" y2="1">
+      <stop stop-color="#ffe48e"/><stop offset="0.58" stop-color="#ffc23d"/><stop offset="1" stop-color="#ffad20"/>
     </linearGradient>
   </defs>
-  <rect x="3" y="3" width="122" height="122" rx="38" fill="url(#p)"/>
-  <path d="M27 58v12M45 42v44M64 28v72M83 47v34M101 58v12" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/>
+  <rect x="3" y="3" width="122" height="122" rx="36" fill="url(#sun)" stroke="#ffbf35" stroke-width="2"/>
+  <g stroke="#19191a" stroke-width="12.5" stroke-linecap="round">
+    <path d="M27 60v14M46 43v49M65 32v68M84 62v20M103 65v6"/>
+  </g>
+  <path d="M94 17c3 15 6 18 21 21-15 3-18 6-21 21-3-15-6-18-21-21 15-3 18-6 21-21" fill="#19191a"/>
 </svg>

@@ -1,62 +1,37 @@
 <header>
   <img src="icon48.png" width="32" height="32" alt="">
-  <div class="brand">Tiny Guide <span class="release"></span></div>
+  <div class="brand"><h1>Tiny Assistant</h1><div class="site"><strong>No site connected</strong></div></div>
+  <span class="badge">Debug</span>
+  <button id="refresh" title="Rescan page" aria-label="Rescan page"></button>
   <button class="settings" title="AI matching settings" aria-label="AI matching settings"></button>
 </header>
-<section class="controls">
-  <div class="site"><span class="dot"></span><strong>Checking tab…</strong><span class="model">Local mode</span></div>
-  <label class="kev" hidden><input type="checkbox" checked> Use Kev on device <span>Experimental</span></label>
-  <div class="bar" data-state="idle">
-    <button class="talk" disabled><span class="mic"></span><span class="call">Talk to Tiny</span><canvas aria-hidden="true"></canvas></button>
-    <button class="cancel" aria-label="Cancel" title="Cancel" hidden></button>
-    <progress max="1" aria-label="Preparing voice" hidden></progress>
-  </div>
-  <form class="type">
-    <input aria-label="Type a command" placeholder="Find a topic, control or page…" maxlength="500" spellcheck="false" autocomplete="off" disabled>
-    <button type="submit" class="submit" aria-label="Run command" disabled></button>
-  </form>
-  <div class="semantic" hidden>
-    <label title="Index content on this site until Chrome restarts. Turn off to clear.">
-      <input id="semantic" type="checkbox" role="switch" aria-describedby="index-help">
-      Search by meaning
-    </label>
-    <button id="index-state" title="View this site’s index"></button>
-    <progress id="index-progress" aria-label="Indexing this page" hidden></progress>
+<nav aria-label="Diagnostics">
+  <button id="prefetch">Prefetch</button><button id="commands">Commands</button>
+  <button id="now">Page <span></span></button><button id="index">Index <span></span></button><button id="map" title="Site map">Map <span></span></button>
+</nav>
+<div class="empty disconnected"><strong>Connect a site</strong>Open a regular website and enable Tiny Assistant from the toolbar.</div>
+<section class="prefetch">
+  <div class="options">
+    <label class="line">Search by meaning <span id="index-state"></span><input type="checkbox" role="switch" id="semantic"></label>
     <div class="linked" hidden>
-      <label><input id="linked" type="checkbox" role="switch" aria-describedby="linked-help"> Prefetch linked pages</label>
-      <button id="linked-state" title="Show background indexing details"></button>
-      <progress id="linked-progress" aria-label="Checking direct links" hidden></progress>
-      <div id="linked-help">Fetch public pages on this site without cookies.</div>
-      <button id="next-links" hidden></button>
+      <label class="line">Prefetch linked pages <span id="linked-state"></span><input type="checkbox" id="linked" role="switch"></label>
+      <progress id="linked-progress" max="1" value="0" aria-label="Checking direct links" hidden></progress>
+      <div class="read-status"><span id="linked-help"></span><button id="next-links" hidden></button></div>
     </div>
+    <p class="error" hidden></p>
   </div>
-  <div class="response" hidden>
-    <div role="status"></div>
-    <button class="dismiss" aria-label="Dismiss result" title="Dismiss result"></button>
-    <div class="pager" role="group" aria-label="Matching results" hidden>
-      <button class="previous" aria-label="Previous result" title="Previous result"></button>
-      <span aria-live="polite"></span>
-      <button class="next" aria-label="Next result" title="Next result"></button>
-    </div>
-    <button class="follow" hidden></button>
-  </div>
+  <section id="audit"></section>
 </section>
-<section class="browse">
-  <nav>
-    <button id="now" aria-pressed="true">Page <span></span></button>
-    <button id="index" aria-pressed="false">Index <span></span></button>
-    <button id="map" aria-pressed="false">Site map <span></span></button>
-    <button id="refresh" title="Rescan page" aria-label="Rescan page"></button>
-  </nav>
+<section class="browse" hidden>
   <section class="index-info" hidden>
-    <p id="index-help">Search the pages you visit on this site. The index stays on this device until Chrome restarts.</p>
+    <label class="line">Keep index for 7 days<input id="cache" role="switch" type="checkbox"></label>
+    <p>Save titles, paths and embeddings on this device. Turn this off to erase the saved copy.</p>
     <button id="clear-index">Turn off &amp; clear</button>
   </section>
   <div class="list"></div>
   <div class="memory" hidden>
-    <label><input id="remember" type="checkbox"> Remember controls</label>
+    <label class="line">Remember controls<input type="checkbox" role="switch" id="remember"></label>
     <button id="forget">Forget map</button>
-    <p>Page paths and short labels stay in Chrome until restart. Manage the search index separately under Index.</p>
   </div>
-  <footer></footer>
 </section>
+<footer><span class="model"></span><label class="kev" hidden>Use Kev<input type="checkbox"></label><span class="release"></span></footer>

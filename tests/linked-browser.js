@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { assistantUI } from './assistant-ui.js';
 import { fixture } from './extension-fixture.js';
 import demo from '../examples/reading-room.mjs';
 
@@ -8,7 +9,7 @@ import demo from '../examples/reading-room.mjs';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
 const { panel, site, close, activate, storage, requests, otherOrigin } = await fixture(browser);
 try {
-  const ui = sel => panel.locator('#tiny').locator(sel);
+  const { ui, bar, ask } = assistantUI(panel, site);
   const errors = [], reads = [];
   const home = site.url(), origin = new URL(home).origin, key = 'tiny:content:v2:' + origin;
   for (const p of [site, panel]) p.on('pageerror', err => { errors.push(err); console.error(err); });
@@ -23,17 +24,8 @@ try {
     const response = demo.fetch(new Request(req.url()));
     await route.fulfill({ contentType: 'text/html;charset=UTF-8', body: await response.text() });
   });
-  const result = ui('[role=status]');
-  async function ask(text, expected) {
-    await ui('.type input').fill(text);
-    await ui('.type input').press('Enter');
-    await ui('.bar[data-state=idle]').waitFor({ timeout: 35000 });
-    const note = await ui('.debug-command').first().locator('.command-note').textContent();
-    console.log(text, await result.textContent(), note);
-    assert.match(await result.textContent(), expected);
-    assert.equal(await ui('.debug-calls').textContent(), '0');
-  }
   async function ready() {
+    await ui('#prefetch').click();
     await ui('#linked-state').filter({ hasText: /\d+ ready/ }).waitFor({timeout: 50000});
     console.log('Read', reads.map(r => r.path), await ui('#linked-state').innerText());
   }
@@ -48,8 +40,8 @@ try {
   assert.equal(await ui('#linked').isChecked(), false);
   await ask('Find the story about torn gloves', /No close match/);
   assert.equal(reads.length, 0);
+  await ui('#prefetch').click();
   await ui('#linked').check();
-  await ui('#index').click();
   await ui('#linked-progress').waitFor();
   await screenshot('scanning');
   await ask('Find the article on dental insurance', /What dental insurance really covers/);
@@ -59,7 +51,7 @@ try {
   assert.equal(new Set(reads.map(r => r.path)).size, reads.length);
   assert.equal(storage[key].stories.find(s => s.path === '/orbit')?.linked, true);
   await ask('Find the story about torn gloves', /Two spacewalks/);
-  assert.equal(await ui('.follow').innerText(), 'Open article');
+  assert.equal(await bar('.follow').innerText(), 'Open article');
   assert.equal(site.url(), home);
   assert.equal(await site.locator('[data-tiny-guide-highlight]').count(), 1);
   await screenshot('homepage');
@@ -84,32 +76,38 @@ try {
   await activate(true, 1);
   await ui('.site.connected').filter({ hasText: new URL(home).host }).waitFor();
   assert.equal(await ui('#linked').isChecked(), true);
+  await ui('#now').click();
   await ui('.row').filter({ hasText: 'Version history' }).first().waitFor();
   await ready();
   await ask('How do I recover a deleted file?', /Version history/);
   assert.equal(site.url(), home + 'help');
-  assert.equal(await ui('.follow').innerText(), 'Open page');
+  assert.equal(await bar('.follow').innerText(), 'Open page');
   const link = await site.locator('a[href="/help/library/history"]').boundingBox();
   const ring = await site.locator('[data-tiny-guide-highlight]').boundingBox();
   assert.ok(Math.abs(link.y - 5 - ring.y) < 1);
   await ui('#index').click();
   await screenshot('help');
   await ask('How do I stop white borders after trimming?', /Print proofs/);
-  await ask('review deadlines in different time zones', /Review rounds/);
+  // The overlay is independent of the selected Debug tab. A longer topic
+  // should search bodies even with "review" in a visible control label.
+  const deadlines = await ask('review deadlines in different time zones', /Review rounds/);
+  assert.match(await deadlines.locator('.command-note').textContent(), /Searched \d+ pages locally/);
   assert.doesNotMatch(JSON.stringify(storage), /punctured|glove|recover a deleted|time zones|training pool/i);
   for (const { method, headers } of reads) {
     assert.equal(method, 'GET');
     assert.equal(headers.cookie, undefined);
     assert.equal(headers.referer, undefined);
   }
-  await ui('.follow').click();
+  await bar('.follow').click();
   await site.waitForURL(home + 'help/team/reviews');
+  await ui('#index').click();
   await ui('.row').filter({hasText:'Review rounds'}).filter({hasText:'Page text'}).first().waitFor();
   await ui('#now').click();
   await ask('Find the story about torn gloves', /Two spacewalks/);
   assert.equal(site.url(), home + 'help/team/reviews');
+  await ui('#prefetch').click();
   await ui('#linked').uncheck();
-  await ui('#linked:not(:checked)').waitFor();
+  await ui('#linked-state').filter({ hasText: /^Off$/ }).waitFor();
   await ui('#semantic:enabled').waitFor();
   assert.equal(storage[key].linkId, null);
   assert.ok(!storage[key].stories.some(s => s.linked));

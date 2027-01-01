@@ -1,3 +1,4 @@
+import { session } from './bridge.js';
 import { rememberPage, safeRoute } from '../engine/site-map.js';
 
 const prefix = 'tiny:map:';
@@ -8,7 +9,7 @@ let pending = Promise.resolve();
 export function updateMap(site, operation = 'scan') {
   const update = async () => {
     const key = prefix + site.origin;
-    const store = chrome.storage.session;
+    const store = session();
     const previous = (await store.get(key))[key];
     const enabled = operation === 'resume' || (operation !== 'pause' && previous?.enabled !== false);
     const path = safeRoute(site.href, site.origin);

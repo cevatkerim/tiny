@@ -4,9 +4,9 @@ A browser transcription prototype with an optional, text-only conversational ass
 
 ## Chrome extension
 
-Use [Tiny Guide](extension/README.md) on a site without the widget. Click the extension to connect a tab, speak or type a command, highlight a control and revisit previously seen pages using the session site map. Both editions run speech recognition and MiniLM search locally. The [Kev edition](engine/jev-options.md) also packages an open-source decision model for offline inference. Both use the [shared engine](widget/README.md#how-the-shared-engine-works).
+Use [Tiny Assistant](extension/README.md) on a site without the widget. Enable the site from the toolbar, then speak or type into the floating bar. The side panel shows diagnostics and can be closed while you work. Both editions run speech recognition and MiniLM search locally. The [Kev edition](engine/jev-options.md) also packages an open-source decision model for offline inference. Both use the [shared engine](widget/README.md#how-the-shared-engine-works).
 
-Try [Meridian news](https://tiny-guide-reading-room.k-324.workers.dev/) or [Meridian Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help). Enable **Search by meaning** to index pages you visit. On trusted sites, you can separately enable **Prefetch linked pages** to search inside unopened public pages. [Read about safeguards and try example questions](extension/README.md#search-inside-unopened-pages).
+Try [Meridian news](https://tiny-guide-reading-room.k-324.workers.dev/) or [Meridian Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help). Enable **Search by meaning** to index pages you visit. On trusted sites, you can separately enable **Prefetch linked pages** to search inside unopened public pages. [Inspect action detection](https://tiny-guide-reading-room.k-324.workers.dev/checks) in **Debug → Prefetch → Actions**. [Read about safeguards and try example questions](extension/README.md#search-inside-unopened-pages).
 
 ## Embedded voice guide
 

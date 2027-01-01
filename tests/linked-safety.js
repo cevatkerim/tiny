@@ -45,6 +45,7 @@ try {
   await site.reload();
   await activate(true);
   await ui('.site.connected').waitFor();
+  await ui('#prefetch').click();
   await ui('#semantic').check();
   await ui('#linked:enabled').waitFor();
   assert.equal(await ui('#linked').isChecked(), false);
@@ -73,6 +74,7 @@ try {
   assert.ok(requests.every(url => new URL(url).hostname === '127.0.0.1'));
   await ui('#index').click();
   await ui('#clear-index').click();
+  await ui('#prefetch').click();
   await ui('#semantic:enabled').waitFor();
   assert.equal(storage[key], undefined);
   assert.deepEqual(errors, []);

@@ -1,0 +1,33 @@
+:host {
+  --ink:#19191a;--muted:#706d63;--line:#e4e0d4;--paper:#fffcf0;--gold:#ffc23d;--soft:#f7f4e9;
+  display:flex;flex-direction:column;background:var(--paper);color:var(--ink);
+  font:500 14px/1.45 Albert,system-ui,sans-serif;letter-spacing:-.01em
+}
+* { box-sizing:border-box }
+[hidden] {display:none!important}
+button,select,input{font:inherit;color:inherit;letter-spacing:inherit}
+button,select,.line{cursor:pointer}
+button{background:none;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:disabled,select:disabled,input:disabled{opacity:.52;cursor:default}
+button:hover:enabled{color:#805208}
+:focus-visible {outline:2px solid #98610c;outline-offset:3px}
+svg{width:17px;height:17px;flex-shrink:0}
+header{display:flex;align-items:center;gap:10px;padding:15px 16px}
+h1{font-size:18px;font-weight:750;line-height:1.15;letter-spacing:-.045em;margin:0}
+header div{min-width:0}
+.popup{padding:0 16px 16px}
+.popup header{padding:18px 0}
+#host,.site strong{display:block;color:var(--muted);max-width:225px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;font-size:14px;font-weight:600}
+.line input[role=switch]{flex:none;margin:0;appearance:none;width:32px;height:18px;background:#d3d1c9;border-radius:20px;cursor:pointer;transition:background .16s}
+.line input[role=switch]::before{content:'';display:block;width:14px;height:14px;background:white;border-radius:50%;margin:2px;box-shadow:0 1px 3px #0002;transition:transform .16s}
+.line input[role=switch]:checked{background:var(--gold)}
+.line input[role=switch]:checked::before{transform:translateX(14px);background:#19191a}
+.line select {background:white;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:550;padding:4px 8px}
+.group{padding:10px 0;border-top:1px solid var(--line)}
+.enable{padding:10px 0;border-top:1px solid var(--line)}
+p{font-size:12px;color:var(--muted);margin:3px 0 6px}
+.primary{border-radius:10px;background:var(--ink);color:white;width:100%;padding:11px 14px;font-weight:650;margin-top:8px}
+.primary:hover:enabled{color:#ffda8b;background:#28282b}
+.primary svg:first-child{color:var(--gold)}
+.primary svg:last-child{margin-left:auto}

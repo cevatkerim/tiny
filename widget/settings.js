@@ -80,7 +80,7 @@ export function setupMatching(root, setResolver, signal, ledger) {
     connection = { key, model: model.value };
     setResolver((query, { signal, choices, onModel, command }) => matchWithAI({
       ...connection, query, signal, choices, onModel, ledger: command,
-    }), model.selectedOptions[0].textContent);
+    }), model.selectedOptions[0].textContent, connection);
     input.value = '';
     dialog.close();
   };

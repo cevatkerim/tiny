@@ -370,5 +370,5 @@ export function setupDebug(root, { open, scope, onSettings, signal, reposition }
   signal.addEventListener('abort', () => ledger.clear(), { once: true });
   render(ledger.snapshot());
   display(!!open);
-  return { ledger, setModel, get silenceMs() { return slider.valueAsNumber; } };
+  return { ledger, setModel, render, setDelay, get silenceMs() { return slider.valueAsNumber; } };
 }

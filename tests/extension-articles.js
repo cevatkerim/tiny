@@ -2,12 +2,13 @@
 // destination used to leave the model without even one relevant headline.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { assistantUI } from './assistant-ui.js';
 import { fixture } from './extension-fixture.js';
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
 const { panel, site, close, activate, storage, requests } = await fixture(browser);
 try {
-  const ui = sel => panel.locator('#tiny').locator(sel);
+  const { ui, bar, status, ask } = assistantUI(panel, site);
   const overlay = site.locator('[data-tiny-guide-highlight]');
   const start = site.url();
   const cars = '/cars/2026/12/the-best-cars-ars-technica-drove-in-2026/';
@@ -34,16 +35,12 @@ try {
   `);
   await activate(true);
   await ui('.site.connected').waitFor();
+  await ui('#now').click();
   assert.equal(await ui('.row[data-kind=article]').count(), 5);
   assert.doesNotMatch(await ui('.list').textContent(), /Private|Hidden|External|Opaque|Unrelated|Promotional/);
-  await ui('.debug-toggle').click();
-  async function ask(query, expected) {
-    await ui('.type input').fill(query);
-    await ui('.type input').press('Enter');
-    await ui('.bar[data-state=idle]').waitFor();
-    assert.match(await ui('[role=status]').textContent(), expected);
+  async function lookup(query, expected) {
+    await ask(query, expected);
     assert.equal(site.url(), start);
-    assert.equal(await ui('.debug-calls').textContent(), '0');
     assert.equal(await ui('.command-stages [data-tone=device]').count(), 0);
   }
   async function outlined(selector) {
@@ -51,29 +48,29 @@ try {
     const ring = await overlay.boundingBox();
     assert.ok(ring && Math.abs(ring.y - target.y + 5) < 1 && Math.abs(ring.width - target.width - 10) < 1);
   }
-  await ask('Find a story about cars', /Highlighted.*The best cars/);
+  await lookup('Find a story about cars', /Highlighted.*The best cars/);
   await outlined('article h2 a');
   assert.match(await ui('.command-note').first().textContent(), /Matched 2 of 5 headlines locally/);
-  assert.equal(await ui('.pager span').textContent(), '1 of 2');
-  await ui('.next').click();
-  await ui('[role=status]').filter({ hasText: 'electric truck' }).waitFor();
-  assert.equal(await ui('.pager span').textContent(), '2 of 2');
+  assert.equal(await bar('.pager span').textContent(), '1 of 2');
+  await bar('.next').click();
+  await status('electric truck');
+  assert.equal(await bar('.pager span').textContent(), '2 of 2');
   await outlined('article a h3');
-  await ask('previous article', /The best cars/);
-  await ask('find atmospheres', /two distant planets/);
-  await ask('Research needs action', /Highlighted.*Research/);
-  assert.ok(await ui('.follow').isHidden());
-  await ask('Show me the space walks article', /NASA schedules emergency spacewalks/);
+  await lookup('previous article', /The best cars/);
+  await lookup('find atmospheres', /two distant planets/);
+  await lookup('Research needs action', /Highlighted.*Research/);
+  assert.ok(await bar('.follow').isHidden());
+  await lookup('Show me the space walks article', /NASA schedules emergency spacewalks/);
   await outlined('#nasa');
-  assert.ok(await ui('.pager').isHidden());
-  assert.equal(await ui('.follow').innerText(), 'Open article');
+  assert.ok(await bar('.pager').isHidden());
+  assert.equal(await bar('.follow').innerText(), 'Open article');
   await site.locator('#nasa').evaluate(el => { el.href = '/elsewhere'; });
-  await ui('.follow').click();
-  await ui('[role=status]').filter({ hasText: /Rescan/ }).waitFor();
+  await bar('.follow').click();
+  await status(/Rescan/);
   assert.equal(site.url(), start);
   await site.locator('#nasa').evaluate((el, href) => { el.href = href; }, space);
-  await ask('spacewalks', /NASA/);
-  await ui('.follow').click();
+  await lookup('spacewalks', /NASA/);
+  await bar('.follow').click();
   await site.waitForURL(new URL(space, start).href);
   assert.doesNotMatch(JSON.stringify(storage), /Ars Technica|NASA|truck|planets|Unrelated|2026\/12/);
   assert.ok(requests.every(url => new URL(url).hostname === '127.0.0.1' && !url.includes('kev-worker')));

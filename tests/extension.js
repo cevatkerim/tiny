@@ -4,64 +4,104 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
+import { assistantUI } from './assistant-ui.js';
 import { fixture } from './extension-fixture.js';
 
 const manifest = JSON.parse(readFileSync('dist/extension/manifest.json'));
-assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'scripting', 'sidePanel', 'storage']);
+assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'offscreen', 'scripting', 'sidePanel', 'storage']);
 assert.equal(manifest.manifest_version, 3);
 assert.equal(manifest.host_permissions, undefined);
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
   args: ['--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + resolve('public/sample.wav')],
 });
-const { panel, site, close, activate, storage, requests, otherOrigin } = await fixture(browser);
+const { panel, site, host, close, activate, openPopup, storage, requests, otherOrigin } = await fixture(browser);
 try {
-  const ui = sel => panel.locator('#tiny').locator(sel);
+  const { ui, dock, bar, reveal, type, status } = assistantUI(panel, site);
   const errors = [];
-  for (const p of [site, panel]) {
+  for (const p of [site, panel, host]) {
     p.setDefaultTimeout(7500);
     p.on('pageerror', e => errors.push(e.message));
     p.on('console', m => { if (/content security policy/i.test(m.text())) errors.push(m.text()); });
   }
   await panel.setViewportSize({ width: 360, height: 780 });
   const button = name => ui('.row').filter({ hasText: name });
-  const status = expected => ui('[role=status]').filter({ hasText: expected }).waitFor();
-  const mapSize = n => ui('#map span').filter({ hasText: new RegExp('^' + n + '$') }).waitFor();
+  const mapSize = n => ui('#map span').filter({ hasText: new RegExp('^' + n + '$') }).waitFor({ state: 'attached' });
   const overlay = site.locator('[data-tiny-guide-highlight]');
-  async function ask(text) {
-    await ui('.type input').fill(text);
-    await ui('.type input').press('Enter');
-    await ui('.bar[data-state=idle]').waitFor();
-  }
-  await ui('.empty').waitFor();
-  assert.ok(await ui('.talk').isDisabled());
+  // A toolbar click grants activeTab. Only the explicit switch enables Tiny.
+  const popup = await openPopup();
+  await popup.locator('#enable:enabled').waitFor();
+  assert.ok(!await popup.locator('#enable').isChecked());
+  assert.equal(await popup.locator('#host').innerText(), new URL(site.url()).host);
+  assert.equal(await dock.count(), 0);
   assert.equal(await site.evaluate(() => typeof globalThis.__tinyGuide), 'undefined');
-  await activate(true);
+  await popup.locator('#enable').check();
+  await popup.locator('#options').waitFor();
+  await ui('.site.connected').waitFor();
+  await ui('#now').click();
+  await reveal();
+  assert.equal(await popup.locator('#reveal').inputValue(), 'hover');
+  await popup.locator('#suggestions').uncheck();
+  await bar('.hints').waitFor({ state: 'hidden' });
+  await bar('.gear').click();
+  await bar('.toggle').filter({ hasText: 'Show suggestions' }).click();
+  await popup.locator('#suggestions:checked').waitFor();
+  await bar('.modes button').filter({ hasText: 'Manually' }).click();
+  await popup.waitForFunction(() => document.querySelector('#tiny').shadowRoot.querySelector('#reveal').value === 'manual');
+  await bar('.options .close').click();
+  await bar('.minimize').click();
+  const { width, height } = site.viewportSize();
+  await site.mouse.move(0, 0);
+  await site.mouse.move(width / 2, height - 2);
+  assert.ok(await bar('.handle').isVisible());
+  await reveal();
+  await popup.locator('#reveal').selectOption('hover');
+  await bar('.modes [aria-pressed=true]').filter({ hasText: 'On hover' }).waitFor({ state: 'attached' });
+  await bar('.minimize').click();
+  await site.mouse.move(0, 0);
+  await site.mouse.move(width / 2, height - 2);
+  await bar('.talk').waitFor();
+  await popup.close();
+
+  // Synthetic clicks from the host page must not start recording.
+  const sent = await bar('.talk:enabled').evaluate(el => {
+    const send = chrome.runtime.sendMessage;
+    const actions = [];
+    chrome.runtime.sendMessage = async message => actions.push(message.action);
+    try { el.click(); } finally { chrome.runtime.sendMessage = send; }
+    return actions;
+  });
+  assert.deepEqual(sent, []);
   await button('Search catalog').waitFor();
   await mapSize(1);
   assert.equal(await ui('.row').count(), 5);
-  assert.doesNotMatch(await ui('.browse').textContent(), /Ada|email|password|hidden|disabled|sign out|partner/i);
-  await ask('Highlight search catalog');
+  assert.doesNotMatch(await ui('.list').textContent(), /Ada|email|password|hidden|disabled|sign out|partner/i);
+  await bar('.suggest').filter({ hasText: 'Products' }).click();
+  await status(/Highlighted.*Products/);
+  assert.equal(new URL(site.url()).pathname, '/');
+  await bar('.dismiss').click();
+  await overlay.waitFor({ state: 'detached' });
+  await type('Highlight search catalog');
   await status(/Highlighted.*Search catalog/);
   await overlay.waitFor();
   assert.equal(await site.evaluate(() => window.clicked), undefined);
   const a = await site.locator('main button').first().boundingBox(), b = await overlay.boundingBox();
   assert.equal(b.width, a.width + 10);
-  await ui('.dismiss').click();
+  await bar('.dismiss').click();
   await overlay.waitFor({ state: 'detached' });
   await button('Products').click();
   await status(/Highlighted.*Products/);
   assert.equal(new URL(site.url()).pathname, '/');
-  await ui('.follow').click();
+  await bar('.follow').click();
   await button('Compare prices').waitFor();
   await mapSize(2);
   assert.equal(new URL(site.url()).pathname, '/products');
-  await ask('Go to Home.');
+  await type('Go to Home.');
   await button('Search catalog').waitFor();
-  await ask('Where is compare prices?');
+  await type('Where is compare prices?');
   await status(/Compare prices.*Products/);
   assert.equal(new URL(site.url()).pathname, '/');
-  await ui('.follow').click();
+  await bar('.follow').click();
   await status(/Highlighted.*Compare prices/);
   await overlay.waitFor();
   assert.equal(await site.evaluate(() => window.clicked), undefined);
@@ -74,7 +114,7 @@ try {
   await ui('#forget').click();
   await mapSize(0);
   await ui('#now').click();
-  await ask('Open Help');
+  await type('Open Help');
   await button('Browse tutorials').waitFor();
   await mapSize(0);
   await ui('#map').click();
@@ -90,13 +130,17 @@ try {
   assert.equal(await overlay.count(), 0);
   assert.equal(await site.evaluate(() => window.clicked), undefined);
   await site.goto(otherOrigin + '/products');
-  await ui('.empty').waitFor();
-  assert.ok(await ui('.talk').isDisabled());
+  await ui('.site.connected').waitFor({ state: 'hidden' });
+  assert.equal(await dock.count(), 0);
   await activate(true, 2);
+  await ui('.site.connected').waitFor();
+  await ui('#now').click();
   await button('Compare prices').waitFor();
   await mapSize(1);
-  assert.equal(Object.keys(storage).length, 2);
+  assert.equal(Object.keys(storage).filter(k => k.startsWith('tiny:map:')).length, 2);
   await panel.reload();
+  await ui('.site.connected').waitFor();
+  await ui('#now').click();
   await button('Compare prices').waitFor();
   await mapSize(1);
 
@@ -106,21 +150,21 @@ try {
     el.append(node);
   });
   await panel.context().grantPermissions(['microphone']);
-  await ui('.debug-toggle').click();
+  await ui('#commands').click();
   await ui('#silence-delay').press('End');
-  await ui('.talk').click();
-  await ui('.bar[data-state=listening]').waitFor({ timeout: 60000 });
+  await reveal();
+  await bar('.talk').click();
+  await bar('.bar[data-mode=listening]').waitFor({ timeout: 60000 });
   await status(/early train/i);
-  await ui('.talk').click();
+  await bar('.talk').click();
   await status(/Highlighted.*Early train/);
   await overlay.waitFor();
-  assert.equal(await ui('.debug-command').first().locator('.command-delay').textContent(), '2,000 ms delay');
-  await ui('.debug-close').click();
+  await ui('.debug-command').first().locator('.command-delay').filter({ hasText: /^2,000 ms delay$/ }).waitFor();
   assert.ok(requests.every(url => new URL(url).hostname === '127.0.0.1'));
 
   // Only an explicit opt-in permits a provider request. No real network calls.
   const calls = [];
-  await panel.route('https://openrouter.ai/**', route => {
+  await panel.context().route('https://openrouter.ai/**', route => {
     const path = new URL(route.request().url()).pathname;
     calls.push(path);
     if (path === '/api/v1/key') return route.fulfill({ json: { data: {} } });
@@ -138,13 +182,14 @@ try {
   await ui('#matching input').fill('sk-or-v1-fixture-only');
   await ui('#matching [type=submit]').click();
   await ui('#matching').waitFor({ state: 'hidden' });
-  await ask('Where are the instructions?');
+  await type('Where are the instructions?');
   await status(/Highlighted.*Help/);
   assert.equal(new URL(site.url()).pathname, '/products');
-  assert.equal(await ui('.debug-total').textContent(), '$0.000002');
+  await ui('.debug-total').filter({ hasText: /^\$0\.000002$/ }).waitFor();
   assert.deepEqual(calls, ['/api/v1/key', '/api/v1/decisions']);
   assert.doesNotMatch(JSON.stringify(storage), /sk-or|instructions|Early train.*Early train/i);
   await activate(false, 3);
+  await ui('.site.connected').waitFor({ state: 'hidden' });
   assert.equal(await ui('.model').textContent(), 'Local mode');
   assert.equal(await ui('.debug-command').count(), 0);
   assert.deepEqual(errors, []);
