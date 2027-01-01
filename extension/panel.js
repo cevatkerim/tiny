@@ -17,14 +17,17 @@ const audit = createAudit($('#audit'));
 let view, current, previous, tab = 'prefetch', online = false;
 const send = (action, value) => view?.send(action, value);
 const inspector = setupDebug(root, {
-  scope: 'chrome', signal: lifetime.signal, open: true, reposition() {}, onSettings: () => settings(),
+  scope: 'chrome', signal: lifetime.signal, open: true, reposition() {},
+  onSettings: import.meta.env.FIREFOX ? null : () => settings(),
 });
-const settings = setupMatching(root, (resolve, label, connection) => {
+const settings = import.meta.env.FIREFOX ? null : setupMatching(root, (resolve, label, connection) => {
   online = !!connection;
   send('provider', connection ? { connection, label } : null);
 }, lifetime.signal);
-$('.matching-data').textContent = 'Only your command and visible labels can go to OpenRouter. Indexing and action checks stay local.';
-$('.matching-key').textContent = 'Closing Debug, switching tabs or disconnecting clears your key.';
+if (settings) {
+  $('.matching-data').textContent = 'Only your command and visible labels can go to OpenRouter. Indexing and action checks stay local.';
+  $('.matching-key').textContent = 'Closing Debug, switching tabs or disconnecting clears your key.';
+} else $('.settings').style.display = 'none';
 $('.release').textContent = 'v' + version;
 const style = document.createElement('style');
 style.textContent = common + css;
@@ -103,7 +106,7 @@ function browse(s) {
 function render(s) {
   current = s;
   if (previous && (!s.active || previous.tabId !== s.tabId || previous.origin !== s.origin)) {
-    if (online || $('#matching').open) settings.disconnect();
+    if (settings && (online || $('#matching').open)) settings.disconnect();
     inspector.render(inspector.ledger.snapshot());
     audit.update([], false, false);
     $('.list').replaceChildren();
@@ -154,7 +157,7 @@ for (const button of root.querySelectorAll('nav button')) button.onclick = () =>
   tab = button.id;
   render(current);
 };
-$('.settings').onclick = () => settings();
+$('.settings').onclick = settings;
 $('#refresh').onclick = () => send('refresh');
 for (const id of ['semantic','linked','cache','remember']) $('#' + id).onchange = e => send(id, e.target.checked);
 $('.kev input').onchange = e => send('kev', e.target.checked);

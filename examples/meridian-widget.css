@@ -16,7 +16,7 @@ header { gap: 18px }
 }
 #about-tiny strong { font-weight: 680 }
 #about-tiny div:first-child { font-size: 17px; letter-spacing: -.03em }
-#about-tiny div:last-child { padding-top: 14px; border-top: 1px solid #34290c26; justify-content: space-between; font-size: 13px }
+#about-tiny div:last-child { padding-top: 14px; border-top: 1px solid #34290c26; justify-content: space-between; flex-wrap: wrap; font-size: 13px }
 #about-tiny button { margin-left: auto; width: 32px; height: 32px; font-size: 22px; line-height: 18px }
 #about-tiny #show-models { width: 100%; height: 40px; margin-bottom: 15px; background: #ffc23d; font-size: 14px; font-weight: 650 }
 #about-tiny p { line-height: 1.55; margin: 14px 0 }

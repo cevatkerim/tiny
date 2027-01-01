@@ -4,7 +4,7 @@ import { broker } from './bridge.js';
 // much smaller protocol and cannot read debug data or provider settings.
 export async function connect(update, debug = false) {
   let site = await broker('init');
-  const id = (await chrome.windows.getCurrent()).id;
+  const id = site?.windowId ?? (await chrome.windows.getCurrent()).id;
   let current, port;
   function subscribe() {
     if (port) return;

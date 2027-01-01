@@ -100,8 +100,12 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   }
   document.body.append(host);
   const reveal = autoHide ? setupAutoHide(root, events.signal) : null;
-  if (localModels && page) {
-    models = setupLocalModels(root, { scope, signal: events.signal, options: localModels, run, reveal });
+  if (!import.meta.env.WIDGET_OFFLINE) {
+    models = setupLocalModels(root, {
+      scope, signal: events.signal, options: page && localModels, run, reveal, listen, releaseVoice,
+    });
+  }
+  if (models && localModels && page) {
     const prompt = $('.model-prompt');
     prompt.prepend(icon(Cpu));
     prompt.append(icon(ArrowRight));
@@ -123,7 +127,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     const waiting = !idle && !live && !typing;
     for (const sel of ['.talk', '.divider', '.keyboard']) $(sel).hidden = !idle;
     $('.settings').hidden = !idle || !onSettings;
-    if (models) models.trigger.hidden = !idle;
+    models?.syncTrigger();
     $('.stage').hidden = !waiting;
     $('.type').hidden = !typing;
     $('.live').hidden = !live;
@@ -182,12 +186,16 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     $('.settings').classList.toggle('active', !!fn);
     $('.settings').title = fn ? modelName + ' · AI matching settings' : 'AI matching settings';
   }
+  function releaseVoice() {
+    voice?.destroy();
+    voice = undefined;
+  }
   function close() {
     request?.abort();
     request = undefined;
     if (['loading', 'permission', 'listening', 'finishing'].includes(bar.dataset.state)) {
-      voice?.destroy();
-      voice = undefined;
+      releaseVoice();
+      models?.cancelVoice();
     }
     input.value = '';
     $('.send').disabled = true;
@@ -198,8 +206,18 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     if (!['idle', 'typing'].includes(bar.dataset.state)) return;
     reveal?.();
     close();
+    if (models) models.startVoice();
+    else listen();
+  }
+  function listen(allowed = []) {
+    if (bar.dataset.state !== 'idle') return;
+    reveal?.();
+    hideFeedback();
     voice ??= createVoice({
-      onState: mode,
+      onState(next) {
+        mode(next);
+        models?.voiceState(next);
+      },
       onProgress: progress,
       onLevel(value) {
         wave.level(value);
@@ -212,8 +230,14 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
         draft.scrollTop = draft.scrollHeight;
       },
       onText(text, timing) { run(text, { source: 'voice', timing: { ...timing, listeningAt, firstDraft } }); },
-      onError(message) { show(message); },
-    });
+      onError(message, micError) {
+        if (micError) models?.cancelVoice();
+        if (models?.voiceError()) {
+          releaseVoice();
+          show('Speech files unavailable. Choose Talk to review downloads.');
+        } else show(message);
+      },
+    }, allowed);
     voice.start(inspector?.silenceMs);
   }
 
@@ -403,7 +427,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   }
   function renderPrompts() {
     feedback.classList.add('prompts');
-    $('.model-prompt').hidden = !models || bar.dataset.state !== 'idle';
+    $('.model-prompt').hidden = !models || !localModels || !page || bar.dataset.state !== 'idle';
     const choices = $('.choices');
     choices.replaceChildren();
     for (const prompt of prompts.slice(0, 3)) {

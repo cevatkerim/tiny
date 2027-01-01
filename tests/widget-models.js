@@ -38,8 +38,8 @@ const local = 'http://127.0.0.1:' + server.address().port;
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
-  const context = page.context();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
   await context.grantPermissions(['local-network-access'], { origin });
   const errors = [], downloads = [], navigations = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -72,6 +72,8 @@ try {
   await page.goto(home);
   await ui('.models').click();
   await dialog.waitFor();
+  assert.match(await dialog.locator('[data-model=speech]').textContent(), /36 MB download/);
+  assert.match(await dialog.locator('[data-model=mini]').textContent(), /38 MB download/);
   assert.equal(downloads.length, 0);
   // Cancel in the same task so the worker cannot start any network requests.
   const mini = dialog.locator('[data-model=mini]');
@@ -130,11 +132,21 @@ try {
   assert.ok(await page.locator('#topics').isHidden());
 
   downloads.length = 0;
+  // A new visit can use stored files but doesn't inherit model choices.
+  const visit = await context.newPage();
+  await visit.goto(home);
+  await visit.locator('#tiny-guide .models').click();
+  for (const kind of ['mini', 'kev']) {
+    const row = visit.locator('#tiny-guide [data-model=' + kind + '][data-cached=true][data-state=off]');
+    await row.waitFor();
+    assert.match(await row.innerText(), /Turn on\s+Saved in this browser/);
+  }
+  await visit.close();
   await page.reload();
   await ui('.models').click();
   for (const kind of ['mini', 'kev']) {
     const row = dialog.locator('[data-model=' + kind + ']');
-    await dialog.locator('[data-model=' + kind + ']:not([data-state=loading])').waitFor({ timeout: 95000 });
+    await dialog.locator('[data-model=' + kind + ']:is([data-state=ready],[data-state=failed],[data-state=missing])').waitFor({ timeout: 95000 });
     assert.equal(await row.getAttribute('data-state'), 'ready', await row.textContent());
     await row.locator('.example').waitFor();
   }
@@ -170,7 +182,7 @@ try {
   assert.equal(downloads.length, 0);
   await dialog.locator('.clear-models').click();
   await dialog.locator('.storage-result').filter({ hasText: 'Cleared saved models' }).waitFor();
-  assert.equal(await dialog.locator('[data-model][data-state=off]').count(), 2);
+  assert.equal(await dialog.locator('[data-model][data-state=off]').count(), 3);
   assert.equal(await page.evaluate(() => caches.has('tiny-assistant-models-v1')), false);
   assert.deepEqual(errors, []);
   console.log('MiniLM and Kev highlighted the intended targets locally. Model cache cleared.');

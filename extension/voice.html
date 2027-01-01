@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Talk to Tiny</title>
+  <style>
+    @font-face{font-family:Albert;src:url('albert.woff2');font-weight:100 900;font-display:swap}
+    body{margin:0;background:#fffcf0;display:grid;place-items:center;min-height:100vh;color:#192041;font:15px/1.5 Albert,sans-serif}
+    main{max-width:380px;padding:28px;overflow-wrap:anywhere}
+    h1{font-size:23px;margin:12px 0 0;letter-spacing:-.04em}p{color:#586280}
+    button{padding:10px 15px;font:inherit;font-weight:600;background:#ffc23d;color:#19191a;border:0;border-radius:11px;cursor:pointer}
+    #cancel{background:transparent}button:disabled{opacity:.55}
+  </style>
+</head>
+<body>
+  <main>
+    <img width="44" height="44" alt="Tiny Assistant" src="icon128.png">
+    <h1>Talk to Tiny</h1>
+    <strong></strong>
+    <p role="status">Connecting to your page…</p>
+    <button id="speak" disabled>Start speaking</button>
+    <button id="cancel">Cancel</button>
+  </main>
+  <script src="voice.js"></script>
+</body>
+</html>

@@ -1,19 +1,18 @@
 // Run the packaged broker, controller, views and content script as separate
-// Chromium pages. Chrome APIs, grants and events are simulated. This does not
+// browser pages. Extension APIs, grants and events are simulated. This does not
 // test the native toolbar, service-worker suspension or isolated world.
 import { once } from 'node:events';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 
-const dist = resolve(process.env.EXTENSION_DIR || 'dist/extension');
 const mime = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.wasm': 'application/wasm', '.gz': 'application/gzip',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2',
 };
 
-function extensionFiles(req, res) {
+function extensionFiles(req, res, dist) {
   const file = resolve(dist, '.' + new URL(req.url, 'http://localhost').pathname);
   const info = file.startsWith(dist + sep) && statSync(file, { throwIfNoEntry: false });
   if (req.method !== 'GET' || !info?.isFile()) return res.writeHead(404).end();
@@ -43,7 +42,7 @@ function fixtureSite(req, res) {
 
 // Runs in each document before its packaged scripts. The popup may request
 // site access. An offscreen document has runtime messaging only.
-function installChrome({ role, origin, extensionId, incognito }) {
+function installChrome({ role, origin, extensionId, incognito, portable }) {
   if (self !== top || (role !== 'site' && location.origin !== origin)) return;
   const documentId = window.fixtureDocument = crypto.randomUUID();
   const api = (op, data) => window.fixtureApi(op, data, documentId);
@@ -97,7 +96,7 @@ function installChrome({ role, origin, extensionId, incognito }) {
     }
   };
 
-  const chrome = window.chrome ??= {};
+  const chrome = portable ? (window.browser = {}) : (window.chrome ??= {});
   chrome.runtime = runtime;
   if (role === 'site') {
     // Let Playwright locate real overlay controls inside its closed shadow.
@@ -113,8 +112,11 @@ function installChrome({ role, origin, extensionId, incognito }) {
     return;
   }
   chrome.extension = { inIncognitoContext: incognito };
-  chrome.windows = { getCurrent: async () => ({ id: 1 }), onFocusChanged: event('focus') };
-  chrome.sidePanel = { open: opts => api('debug', opts) };
+  chrome.windows = { getCurrent: async () => ({ id: portable && role === 'panel' ? 2 : 1 }), onFocusChanged: event('focus') };
+  if (portable) {
+    chrome.windows.create = opts => api('newWindow', opts);
+    chrome.windows.onRemoved = event('windowRemoved');
+  } else chrome.sidePanel = { open: opts => api('debug', opts) };
   if (role === 'popup' || role === 'background') {
     chrome.permissions = {
       request: ({ origins }) => api('request', { origins, gesture: navigator.userActivation.isActive }),
@@ -123,15 +125,17 @@ function installChrome({ role, origin, extensionId, incognito }) {
       onRemoved: event('revoked'),
     };
   }
-  if (role === 'popup') window.close = () => api('close');
+  if (role === 'popup' || role === 'voice') window.close = () => api('close');
   if (role !== 'background') return;
   runtime.onStartup = event('startup');
   runtime.onInstalled = event('installed');
-  runtime.getContexts = filter => api('contexts', filter);
-  chrome.offscreen = {
-    createDocument: opts => api('createDocument', opts),
-    closeDocument: () => api('closeDocument'),
-  };
+  if (!portable) {
+    runtime.getContexts = filter => api('contexts', filter);
+    chrome.offscreen = {
+      createDocument: opts => api('createDocument', opts),
+      closeDocument: () => api('closeDocument'),
+    };
+  }
   chrome.tabs = {
     query: opts => api('query', opts), create: opts => api('newTab', opts),
     sendMessage: (tabId, message, opts) => api('draw', { tabId, message, ...opts }),
@@ -150,6 +154,7 @@ function installChrome({ role, origin, extensionId, incognito }) {
 }
 
 export async function fixture(browser, options = {}) {
+  const dist = resolve(options.dist || process.env.EXTENSION_DIR || 'dist/extension');
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const servers = [];
   async function serve(handler) {
@@ -165,6 +170,7 @@ export async function fixture(browser, options = {}) {
 
   try {
     const manifest = JSON.parse(readFileSync(resolve(dist, 'manifest.json'), 'utf8'));
+    const portable = !!manifest.background.scripts;
     const origin = await serve((req, res) => {
       res.setHeader('Content-Security-Policy', manifest.content_security_policy.extension_pages);
       if (manifest.cross_origin_opener_policy) res.setHeader('Cross-Origin-Opener-Policy', manifest.cross_origin_opener_policy.value);
@@ -173,7 +179,7 @@ export async function fixture(browser, options = {}) {
         return res.writeHead(200, { 'Content-Type': 'text/html' })
           .end('<!doctype html><script src="/background.js"></script>');
       }
-      extensionFiles(req, res);
+      extensionFiles(req, res, dist);
     });
     const siteOrigin = await serve(fixtureSite);
     const otherOrigin = await serve(fixtureSite);
@@ -197,10 +203,10 @@ export async function fixture(browser, options = {}) {
     async function surface(role) {
       const view = await context.newPage();
       roles.set(view, role);
-      await view.addInitScript(installChrome, { role, origin, extensionId, incognito: !!options.incognito });
+      await view.addInitScript(installChrome, { role, origin, extensionId, portable, incognito: !!options.incognito });
       const detach = () => {
         for (const [id, peer] of ports) {
-          if (peer === view || role === 'controller') disconnect(id, view);
+          if (peer === view || role === 'controller' || (portable && role === 'background')) disconnect(id, view);
         }
       };
       view.on('close', () => { detach(); roles.delete(view); });
@@ -210,9 +216,9 @@ export async function fixture(browser, options = {}) {
     const site = await surface('site'), background = await surface('background');
     // Keep an empty target for attaching routes before the first activation.
     // Only the broker's createDocument loads the offscreen controller.
-    const host = await surface('controller');
-    const controllerURL = origin + '/controller.html';
-    let panel, opening;
+    const host = portable ? background : await surface('controller');
+    const controllerURL = origin + (portable ? '/background.html' : '/controller.html');
+    let panel, opening, voice, focusedTool;
     async function openPanel() {
       if (opening) return opening;
       if (panel && !panel.isClosed()) return panel;
@@ -257,6 +263,7 @@ export async function fixture(browser, options = {}) {
     async function selectSite(view) {
       if (!tabs.has(view)) throw new Error('Unknown site tab.');
       current = view;
+      focusedTool = null;
       await view.bringToFront();
       await notify(background, 'activated', { tabId: tab().id, windowId: 1 });
     }
@@ -275,7 +282,7 @@ export async function fixture(browser, options = {}) {
       if (allowed === true) {
         const view = panel && !panel.isClosed() ? panel : await openPopup();
         try {
-          const reply = await view.evaluate(data => chrome.runtime.sendMessage({
+          const reply = await view.evaluate(data => (window.browser ?? chrome).runtime.sendMessage({
             to: 'broker', op: 'enable', enabled: true, ...data,
           }), { tabId, origin: authorized });
           if (!reply?.result?.enabled) throw new Error('Broker did not enable the active site.');
@@ -305,9 +312,10 @@ export async function fixture(browser, options = {}) {
       if (files?.length === 1 && files[0] === 'page.js') {
         await view.addScriptTag({ path: resolve(dist, 'page.js') });
       } else if (invoke) {
+        if (portable) throw new Error('Use a pinned message in portable builds.');
         result = await view.evaluate(request => globalThis.__tinyGuide?.(request), args?.[0]);
       } else throw new Error('Unexpected executeScript request.');
-      return [{ documentId, frameId: 0, result }];
+      return [{ documentId: portable ? undefined : documentId, frameId: 0, result }];
     }
 
     function disconnect(id, source) {
@@ -334,7 +342,7 @@ export async function fixture(browser, options = {}) {
       }
       panel = undefined;
       await background.goto('about:blank');
-      await host.goto('about:blank');
+      if (!portable) await host.goto('about:blank');
       for (const [view, record] of tabs) {
         record.grant = null;
         await view.reload();
@@ -352,8 +360,11 @@ export async function fixture(browser, options = {}) {
       }
       const sender = role === 'background'
         ? { id: extensionId, url: origin + '/background.js' }
-        : { id: extensionId, url: frame.url(), documentId };
+        : { id: extensionId, url: frame.url(), documentId: portable ? undefined : documentId };
       if (role === 'site') Object.assign(sender, { tab: tab(page), frameId: 0 });
+      if (portable && (role === 'voice' || role === 'panel')) {
+        sender.tab = { id: role === 'panel' ? 22 : 33, windowId: role === 'panel' ? 2 : 3 };
+      }
       switch (method) {
         case 'message': return notify(arg.to === 'controller' ? host : background, 'message', arg, sender);
         case 'connect':
@@ -371,7 +382,7 @@ export async function fixture(browser, options = {}) {
           if (role === 'background' || role === 'popup') return (await openPanel()).bringToFront();
           break;
         case 'close':
-          if (role === 'popup') return page.close();
+          if (role === 'popup' || role === 'voice') return page.close();
           break;
       }
       if (role === 'background' || role === 'popup') {
@@ -402,13 +413,35 @@ export async function fixture(browser, options = {}) {
           await host.goto(controllerURL);
           return;
         case 'closeDocument': await host.goto('about:blank'); return;
-        case 'query': return arg?.active && current ? [tab()] : [...tabs.keys()].map(tab);
+        case 'query':
+          if (focusedTool && arg.lastFocusedWindow) return [{ active: true, windowId: focusedTool }];
+          return arg?.active && current ? [tab()] : [...tabs.keys()].map(tab);
+        case 'newWindow': {
+          if (!portable || arg.type !== 'popup') throw new Error('Unexpected tool window.');
+          let view, id;
+          if (arg.url === origin + '/panel.html') {
+            id = 2;
+            view = await openPanel();
+          } else if (arg.url === origin + '/voice.html') {
+            id = 3;
+            view = voice = await surface('voice');
+            await view.goto(arg.url);
+          } else throw new Error('Unexpected tool URL.');
+          focusedTool = id;
+          view.once('close', () => {
+            if (focusedTool === id) focusedTool = null;
+            void notify(background, 'windowRemoved', id).catch(() => {});
+          });
+          void notify(background, 'focus', id).catch(() => {});
+          return { id };
+        }
         case 'newTab': {
           const next = await surface('microphone');
           await next.goto(arg.url);
           return;
         }
         case 'draw': {
+          if (portable && (arg.frameId !== 0 || arg.documentId)) throw new Error('Unsupported document target.');
           // A previously injected listener can still accept cleanup messages
           // after removal of the permission to inject new scripts.
           const { view } = await documentFor(arg.tabId, arg.documentId && [arg.documentId]);
@@ -435,7 +468,7 @@ export async function fixture(browser, options = {}) {
     if (options.debug !== false) await openPanel();
     if (options.granted) await activate(true);
     return {
-      get panel() { return panel; }, site, host, background, close, activate, grant,
+      get panel() { return panel; }, get voice() { return voice; }, site, host, background, close, activate, grant,
       openPopup, openPanel, storage, requests, siteOrigin, otherOrigin,
       local, permissions, prompts, revoke, denyNext() { deny = true; }, restart, openSite, selectSite,
     };

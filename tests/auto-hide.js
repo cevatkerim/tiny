@@ -116,6 +116,7 @@ try {
   await page.locator('header button').click();
   await minimized();
   await page.evaluate(() => guide.open());
+  await ui('[data-model=speech] .toggle').click();
   await ui('.bar[data-state=loading]').waitFor();
   await page.locator('header button').click();
   await visible();

@@ -6,13 +6,23 @@ import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const kev = process.argv.includes('--kev');
-const outDir = kev ? 'dist/extension-kev' : 'dist/extension';
-for (const name of ['panel', 'page', 'controller', 'popup', 'background']) {
+const firefox = process.argv.includes('--firefox'), safari = process.argv.includes('--safari');
+if ([kev, firefox, safari].filter(Boolean).length > 1) throw new Error('Choose a single extension target.');
+const portable = firefox || safari;
+const edition = firefox ? 'Firefox' : safari ? 'Safari' : kev ? 'Kev' : 'Chrome';
+const outDir = 'dist/extension' + (edition === 'Chrome' ? '' : '-' + edition.toLowerCase());
+for (const name of ['panel', 'page', portable ? 'voice' : 'controller', 'popup', 'background']) {
+  const entry = name === 'background' && portable ? 'event-page' : name;
   await build({
-    configFile: false, publicDir: false, define: { 'import.meta.env.KEV': JSON.stringify(kev) },
+    configFile: false, publicDir: false, define: {
+      'import.meta.env.KEV': JSON.stringify(kev),
+      'import.meta.env.FIREFOX': JSON.stringify(firefox),
+      'import.meta.env.EVENT_PAGE': JSON.stringify(portable),
+      ...(portable && { chrome: 'browser' }),
+    },
     build: {
-      target: 'chrome116', outDir, emptyOutDir: name === 'panel',
-      lib: { entry: 'extension/' + name + '.js', formats: ['iife'], name: 'TinyAssistant', fileName: () => name + '.js' },
+      target: firefox ? 'firefox140' : safari ? 'safari18' : 'chrome116', outDir, emptyOutDir: name === 'panel',
+      lib: { entry: 'extension/' + entry + '.js', formats: ['iife'], name: 'TinyAssistant', fileName: () => name + '.js' },
       minify: false,
     },
   });
@@ -21,7 +31,8 @@ function copy(directory, names, subdirectory = '') {
   mkdirSync(outDir + '/' + subdirectory, { recursive: true });
   for (const name of names) copyFileSync(directory + '/' + name, outDir + '/' + subdirectory + name);
 }
-copy('extension', ['manifest.json', 'controller.html', 'popup.html', 'panel.html', 'microphone.html', 'microphone.js',
+copy('extension', portable ? ['voice.html'] : ['controller.html', 'microphone.html', 'microphone.js']);
+copy('extension', ['manifest.json', 'popup.html', 'panel.html',
   'icon16.png', 'icon32.png', 'icon48.png', 'icon128.png']);
 copy('public', ['capture.js', 'recognizer.js', 'tinyasr.wasm', 'tinyasr-relaxed.wasm']);
 copy('public/models', ['en-ru-uk.tzf.gz', 'silero_vad.onnx.gz'], 'models/');
@@ -41,12 +52,29 @@ if (kev) {
   manifest.cross_origin_opener_policy = { value: 'same-origin' };
   writeFileSync(outDir + '/manifest.json', JSON.stringify(manifest, null, 2));
 }
+if (portable) {
+  delete manifest.minimum_chrome_version;
+  delete manifest.side_panel;
+  manifest.permissions = manifest.permissions.filter(name => !['offscreen', 'sidePanel'].includes(name));
+  manifest.incognito = 'not_allowed';
+  manifest.background = { scripts: ['background.js'] };
+  if (safari) Object.assign(manifest.background, { persistent: false, preferred_environment: ['document'] });
+  if (firefox) {
+    manifest.content_security_policy.extension_pages =
+      manifest.content_security_policy.extension_pages.replace(' https://openrouter.ai', '');
+    manifest.browser_specific_settings = {
+      gecko: { id: 'tiny-assistant@cevatkerim.github.io', strict_min_version: '140.0',
+        data_collection_permissions: { required: ['none'] } },
+    };
+  }
+  writeFileSync(outDir + '/manifest.json', JSON.stringify(manifest, null, 2));
+}
 await buildLocalModels(outDir, { kev });
 if (process.argv.includes('--zip')) {
   mkdirSync('portable', { recursive: true });
   const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
     .filter(file => file.isFile()).map(file => (file.parentPath + '/' + file.name).slice(outDir.length + 1));
-  const archive = 'portable/Tiny-Assistant-' + (kev ? 'Kev' : 'Chrome') + '.zip';
+  const archive = 'portable/Tiny-Assistant-' + edition + '.zip';
   execFileSync('zip', ['-q', '-X', '-FS', resolve(archive), ...files], { cwd: outDir });
   console.log(archive);
 }

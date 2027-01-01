@@ -10,7 +10,26 @@ import logo from '../extension/icon.svg?raw';
 import client from './meridian-bar.js?raw';
 import styles from './meridian-widget.css?raw';
 
+const privacy = `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiny Assistant · Privacy</title><link rel="icon" href="/tiny.svg">
+<style>
+body { background:#fffcf4; color:#15294a; font:17px/1.65 system-ui,sans-serif; margin:auto; max-width:44rem; padding:24px 6% 96px }
+nav,nav a { display:flex; align-items:center; gap:10px; font-size:15px; font-weight:650; text-decoration:none }
+nav { border-bottom:2px solid; justify-content:space-between; padding-bottom:22px }
+h1,h2 { font: bold clamp(2.2rem,6vw,3.8rem)/1.06 Georgia,serif; letter-spacing:-.04em; margin:1em 0 .4em }
+h2 { font-size:1.75rem; margin-top:1.65em }
+h1+p { font-size:.9em; color:#655f53 }
+li { margin-block:.85em }
+a { color:inherit; text-underline-offset:.2em }
+a:hover { color:#983807 }
+</style>
+<nav><a href="/"><img src="/tiny.svg" alt="" width="34" height="34">Tiny Assistant</a>
+<a href="https://github.com/cevatkerim/tiny">GitHub ↗</a></nav>
+<main>${import.meta.env.PRIVACY_HTML}</main></html>`;
+
 const files = new Map([
+  ['/privacy', ['text/html', privacy]],
   ['/tiny-guide.js', ['text/javascript', widget]],
   ['/meridian-bar.js', ['text/javascript', client]],
   ['/tiny.svg', ['image/svg+xml', logo]],
@@ -45,10 +64,11 @@ function about(debug) {
     <div><img src="/tiny.svg" alt="" width="32" height="32"><strong>Tiny Assistant</strong>
     <button popovertarget="about-tiny" popovertargetaction="hide" aria-label="Close">×</button></div>
     <p>Find a headline or control on this page. Choose <strong>Talk to Tiny</strong> to speak in English or tap the keyboard to type.</p>
-    <p>Speech and matching run on this device. The first voice command downloads about 36 MB. No account or API key needed.</p>
+    <p>Type right away or choose which models to download. Voice input needs about 36 MB. Speech and matching run on your device.</p>
     <button id="show-models">Try MiniLM and Kev</button>
     <div><a href="https://github.com/cevatkerim/tiny">GitHub</a>
     <a href="${debug ? '?' : '?debug=1'}">${debug ? 'Exit debug' : 'Inspect timing'}</a>
+    <a href="/privacy">Privacy</a>
     <a href="/licenses.txt">Licenses</a></div>
   </aside>`;
 }

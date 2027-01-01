@@ -1,4 +1,5 @@
 import { build } from 'vite';
+import { models, runtime } from '../../engine/model-manifest.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,23 +9,8 @@ import { fileURLToPath } from 'node:url';
 const root = dirname(fileURLToPath(import.meta.url));
 const deps = join(root, 'node_modules');
 const cache = resolve(root, '../../portable/kev-cache');
-const miniLM = 'Xenova/all-MiniLM-L6-v2';
-const miniLMRevision = '751bff37182d3f1213fa05d7196b954e230abad9';
-const miniLMFiles = {
-  'config.json': '7135149f7cffa1a573466c6e4d8423ed73b62fd2332c575bf738a0d033f70df7',
-  'tokenizer.json': 'da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0',
-  'tokenizer_config.json': '9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3',
-  'onnx/model_quantized.onnx': 'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1',
-};
-const kevModel = 'arbazsiddiqui/kev-0.6b-browser-use-ONNX';
-const kevRevision = 'e5a27a360cc42c8bebce3bfd62a8c15edf48c324';
-const kevFiles = {
-  'config.json': '76f35a3b18e04bff28098fced79a6df29cc0eb24672ea32d612c9c6861c37887',
-  'tokenizer.json': 'be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506',
-  'tokenizer_config.json': 'ddb9f850ca6559a928bb25d511f72e3c6eff81395334a4e0eeec670448333d09',
-  'onnx/model_q4f16.onnx': 'ec2ff56e44ecea408b7f9bcba37638927463eb4db9afbd3d04f85538d90551ce',
-  'onnx/model_q4f16.onnx_data': '853d0679b0be332a68bc1f6d9623b50e17351dc560ff4ceda7f43c0a6ac9ad40',
-};
+const { mini: { model: miniLM, revision: miniLMRevision, files: miniLMFiles },
+  kev: { model: kevModel, revision: kevRevision, files: kevFiles } } = models;
 
 // The npm build of ONNX Runtime omits these files. Fetch them from its exact source commit.
 const ortSource = 'https://raw.githubusercontent.com/microsoft/onnxruntime/8d85527a010e294a26b274749f74294b2a32cec5';
@@ -106,19 +92,14 @@ export async function buildLocalModels(outDir, { kev }) {
 // notices. Model bytes are fetched in the browser only on explicit opt-in.
 export async function buildWebModels(outDir) {
   const wasm = 'ort-wasm-simd-threaded.wasm';
-  const runtime = join(deps, 'onnxruntime-web/dist', wasm);
+  const file = join(deps, 'onnxruntime-web/dist', wasm);
   const version = JSON.parse(readFileSync(join(deps, 'onnxruntime-web/package.json'))).version;
-  const bytes = readFileSync(runtime);
-  await buildWorker(outDir, '../../widget/model-worker.js', 'tiny-models.js', {
-    'import.meta.env.MODEL_MANIFEST': JSON.stringify({
-      wasm: {
-        url: `https://cdn.jsdelivr.net/npm/onnxruntime-web@${version}/dist/${wasm}`,
-        size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex'),
-      },
-      mini: { model: miniLM, revision: miniLMRevision, files: miniLMFiles },
-      kev: { model: kevModel, revision: kevRevision, files: kevFiles },
-    }),
-  }, true);
+  const bytes = readFileSync(file);
+  if (version !== runtime.version || bytes.length !== runtime.size ||
+      createHash('sha256').update(bytes).digest('hex') !== runtime.digest) {
+    throw new Error('Review the pinned browser runtime in engine/model-manifest.js');
+  }
+  await buildWorker(outDir, '../../widget/model-worker.js', 'tiny-models.js', {}, true);
   copyFileSync(join(deps, 'onnxruntime-web/dist/ort-wasm-simd-threaded.mjs'), join(outDir, 'ort-wasm-simd-threaded.mjs'));
   await writeNotices(outDir, true);
 }

@@ -1,6 +1,9 @@
-// Offscreen documents can use chrome.runtime only. The service worker
-// authenticates the document and pins every operation to a granted tab.
+// Only the Firefox/Safari event page binds the broker in-process.
+// Chrome's offscreen controller uses runtime messaging exclusively.
+let local;
+export function bindBroker(dispatch) { local = dispatch; }
 export async function broker(op, args = {}) {
+  if (local) return local({ op, ...args });
   const reply = await chrome.runtime.sendMessage({ to: 'broker', op, ...args });
   if (!reply?.ok) throw new Error('Extension operation unavailable');
   return reply.result;
@@ -14,8 +17,9 @@ const remote = {
 export const session = () => chrome.storage?.session || remote;
 // An offscreen document is always hidden. Its lifetime follows the active
 // authorized tab, whose visibility is also checked in the page reader.
-export const inactive = () => document.hidden && !globalThis.location?.pathname.endsWith('/controller.html');
+export const inactive = () => !local && document.hidden && !globalThis.location?.pathname.endsWith('/controller.html');
 export const activeSite = () => broker('active');
+export const overlayKey = 'tiny:overlay';
 
 export async function send(page, op, args = {}) {
   const { tabId, documentId, href, token } = page;
@@ -28,5 +32,6 @@ export async function inspect(site) {
   const page = { ...site, documentId, token: crypto.randomUUID() };
   const items = await send(page, 'scan');
   if (!Array.isArray(items)) throw new Error('Page changed');
+  if (local) await session().set({ [overlayKey]: { tabId: page.tabId, documentId, token: page.token } });
   return { ...page, items };
 }

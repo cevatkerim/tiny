@@ -1,4 +1,6 @@
 .models { position: relative }
+.bar:has(.models:not([hidden])) .signature { width: 18% }
+.bar:has(.models:not([hidden])):has(.settings:not([hidden])) { width: min(358px,var(--bounds)) }
 .models:is(.loading,.enabled)::after {
   content: ''; position: absolute; width: 7px; height: 7px; border-radius: 50%;
   right: 3px; top: 6px; background: #64eabe; box-shadow: 0 0 0 2px #1c1a17;
@@ -15,7 +17,7 @@
 .match-source { display: block; padding: 1px 9px 5px 28px; color: #736649; font-size: 12px }
 #local-models {
   --accent: var(--gold,#ffd36a);
-  padding: 23px; width: min(412px,var(--bounds)); max-height: 92dvh;
+  padding: 21px; width: min(425px,var(--bounds)); max-height: 92dvh; overflow-y: auto;
   background: #fffdf6; color: #201f1e; border: 1px solid #dcd6c8;
   border-radius: 23px; font: 14px/1.45 system-ui,sans-serif;
   pointer-events: auto; overscroll-behavior: contain; box-shadow: 0 20px 70px #211a1045;
@@ -26,7 +28,7 @@
 }
 #local-models h2 { font-size: 21px; letter-spacing: -.04em; margin: 0 }
 #local-models .done { color: #443f36; width: 32px; height: 32px; background: #f0ede3 }
-#local-models p { margin: 8px 0 16px; color: #615e55 }
+#local-models p { margin: 8px 0 14px; color: #615e55; font-size: 13px }
 #local-models [data-model] {
   margin-bottom: 10px; padding: 14px; border-radius: 15px; border: 1px solid #ddd7c9; background: white;
 }
@@ -40,7 +42,8 @@
 #local-models button svg { width: 16px; height: 16px }
 #local-models :is([data-state=loading],[data-state=ready]) .toggle { background: #f2efe7 }
 #local-models progress { display: block; width: 100%; height: 9px; margin-top: 12px; accent-color: #dfa014 }
-#local-models .model-status:not(:empty) { margin-top: 8px; color: #726650; font-size: 12px }
+#local-models .model-status:not(:empty) { margin-top: 6px; color: #665f53; font-size: 12px }
+#local-models [data-cached=true] .model-status { color: #197052; font-weight: 560 }
 #local-models [data-state=ready] .model-status { color: #197052; font-weight: 600 }
 #local-models [data-state=failed] .model-status { color: #ab351a }
 #local-models .example {
@@ -54,5 +57,11 @@
   #local-models { padding: 16px }
   #local-models [data-model] { padding: 11px }
   #local-models .toggle { padding: 0 9px }
-  .bar:has(.models) .signature { width: 18% }
+  .bar:has(.models):has(.settings:not([hidden])) .signature { display: none }
+}
+@media (max-width: 355px) {
+  .bar:has(.models) .talk { gap: 7px }
+  .bar:has(.models) .tool { width: 32px }
+  #local-models .toggle { font-size: 12px; min-height: 35px }
+  #local-models [data-model=speech] .toggle svg { display: none }
 }

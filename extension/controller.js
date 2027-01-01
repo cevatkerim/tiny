@@ -1,5 +1,5 @@
 // One extension-owned engine for the active tab. The on-page bar gets only
-// display state. Logs, provider settings and the index stay inside Chrome.
+// display state. Logs, provider settings and the index stay in the extension.
 import { createVoice } from '../engine/voice.js';
 import { normalizeSilenceMs } from '../engine/endpoint.js';
 import { createLedger } from '../engine/ledger.js';
@@ -9,7 +9,7 @@ import { rank } from '../engine/ranking.js';
 import { contentQuery } from '../engine/semantic.js';
 import { eligiblePath } from '../engine/page-links.js';
 import { findPage, safeRoute } from '../engine/site-map.js';
-import { inspect, activeSite, send, session, broker } from './bridge.js';
+import { inspect, activeSite, send, session, broker, overlayKey } from './bridge.js';
 import { updateMap } from './memory.js';
 import { SiteIndex } from './search.js';
 import { matchLocally, unload } from './local.js';
@@ -23,7 +23,7 @@ let provider, frame, lastDraw;
 const ports = new Map();
 const ledger = createLedger(publish);
 const prefKey = origin => 'tiny:display:' + origin;
-const resolver = (query, { signal, choices, onModel, command }) => matchWithAI({
+const resolver = import.meta.env.FIREFOX ? null : (query, { signal, choices, onModel, command }) => matchWithAI({
   ...provider.connection, query, signal, choices, onModel, ledger: command,
 });
 
@@ -175,6 +175,16 @@ async function sync(reveal = false) {
   const version = ++revision;
   const active = await activeSite().catch(() => null);
   if (version !== revision) return;
+  // After suspension the isolated script may still be mounted. Keep only
+  // opaque document identifiers so a revocation can remove that exact bar.
+  if (import.meta.env.EVENT_PAGE && !page) {
+    const last = (await session().get(overlayKey))[overlayKey];
+    if (version !== revision) return;
+    if (last && last.tabId !== active?.tabId) {
+      send(last, 'release').catch(() => {});
+      session().remove(overlayKey).catch(() => {});
+    }
+  }
   const previous = page;
   const switched = !active || !previous || active.tabId !== previous.tabId || active.origin !== previous.origin;
   const changed = switched || active.href !== previous.href;
@@ -393,7 +403,7 @@ async function run(value, timing, shortcut) {
 function command(action, value) {
   if (!page) return;
   if (action === 'cancel') return cancel();
-  if (action === 'talk') return listen();
+  if (!import.meta.env.EVENT_PAGE && action === 'talk') return listen();
   if (action === 'rescan') return schedule(900);
   if (mode !== 'idle') return;
   switch (action) {
@@ -422,8 +432,7 @@ function schedule(delay = 120) {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => sync(), delay);
 }
-chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || sender.tab || msg?.to !== 'controller') return;
+function receive(msg, reply) {
   if (msg.op === 'refresh') {
     sync(msg.reveal).then(() => reply(true), () => reply(false));
     return true;
@@ -437,10 +446,27 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     return true;
   }
   if (msg.op === 'overlay' && msg.tabId === page?.tabId && msg.documentId === page?.documentId) {
+    if (import.meta.env.EVENT_PAGE && msg.action === 'speech') {
+      run(msg.value.text, msg.value.timing).then(() => reply(true), () => reply(false));
+      return true;
+    }
     Promise.resolve(command(msg.action, msg.value)).catch(() => response('Try refreshing the page.'));
   }
   reply(true);
+}
+
+if (!import.meta.env.EVENT_PAGE) chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (sender.id !== chrome.runtime.id || sender.tab || msg?.to !== 'controller') return;
+  return receive(msg, reply);
 });
+
+// Firefox and Safari can discard an idle event page. Bring its snapshot
+// back before dispatching a command from a still-mounted content script.
+export async function dispatch(msg) {
+  if (msg.op === 'overlay' && !page) await sync();
+  if (msg.op === 'overlay' && (!page || page.documentId !== msg.documentId || page.tabId !== msg.tabId)) return false;
+  return new Promise(resolve => receive(msg, resolve));
+}
 
 function control(port, { action, value, tabId, origin, token }) {
   const client = ports.get(port);
@@ -460,6 +486,7 @@ function control(port, { action, value, tabId, origin, token }) {
       return session().set({ 'tiny:delay': silenceMs });
     case 'clearLog': return ledger.clear();
     case 'provider':
+      if (import.meta.env.FIREFOX) return;
       if (provider && !value) cancel();
       provider = value ? { ...value, port } : null;
       if (provider) unload();

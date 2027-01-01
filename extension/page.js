@@ -1,4 +1,4 @@
-// The injection runs in Chrome's isolated world, only in the main document.
+// The injection runs in the browser's isolated world, only in the main document.
 // No DOM events or page scripts can send us navigation instructions.
 import { discover } from '../engine/discover.js';
 import { safeRoute } from '../engine/site-map.js';
@@ -8,8 +8,19 @@ import { mountOverlay } from './overlay.js';
 
 function install() {
   let snapshot, remove, updates, overlay, appearance;
+  // Firefox and Safari cannot target a documentId through scripting.
+  // Bind all requests, including cleanup, to this isolated document.
+  const documentId = import.meta.env.EVENT_PAGE ? crypto.getRandomValues(new Uint32Array(4)).join('-') : undefined;
   chrome.runtime.onMessage?.addListener((msg, sender, reply) => {
     if (msg?.to !== 'overlay' || sender.id !== chrome.runtime.id || sender.tab) return;
+    if (import.meta.env.EVENT_PAGE) {
+      if (msg.identify) { reply(documentId); return; }
+      if (msg.documentId !== documentId) return;
+      if (msg.request) {
+        Promise.resolve().then(() => globalThis.__tinyGuide(msg.request)).then(reply, () => reply(null));
+        return true;
+      }
+    }
     if (msg.release) {
       if (snapshot?.token === msg.token) release();
       reply(true);
@@ -19,7 +30,7 @@ function install() {
       if (!overlay) {
         overlay = mountOverlay((action, value) => {
           const op = ['debug','disable'].includes(action) ? action : 'overlay';
-          chrome.runtime.sendMessage({ to: 'broker', op, action, value }).catch(() => {});
+          chrome.runtime.sendMessage({ to: 'broker', op, action, value, documentId }).catch(() => {});
         }, msg.prefs);
       }
       const current = JSON.stringify(msg.prefs);
@@ -45,7 +56,7 @@ function install() {
       if (document.hidden || !changes.some(change => [...change.addedNodes].some(node =>
         node.nodeType === Node.ELEMENT_NODE && (node.matches(story) || node.querySelector(story))))) return;
       stopWatching();
-      chrome.runtime.sendMessage({ type: 'tiny-stories-changed' }).catch(() => {});
+      chrome.runtime.sendMessage({ type: 'tiny-stories-changed', documentId }).catch(() => {});
     });
     updates.observe(document.documentElement, { childList: true, subtree: true });
   }

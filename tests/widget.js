@@ -113,6 +113,11 @@ try {
   await ui('.bar[data-state="idle"]').waitFor();
   assert.equal(requests.length, 0);
   await ui('.talk').click();
+  const speech = ui('[data-model=speech]');
+  await speech.waitFor();
+  assert.match(await speech.textContent(), /36 MB download/);
+  assert.equal(requests.length, 0);
+  await speech.locator('.toggle').click();
   await ui('.bar[data-state="loading"]').waitFor();
   await ui('[role=progressbar]').waitFor();
   await ui('.cancel').click();
@@ -125,6 +130,7 @@ try {
   const slider = ui('#silence-delay');
   await slider.press('End');
   await ui('.talk').click();
+  await speech.locator('.toggle').click();
   await ui('.bar[data-state="listening"]').waitFor({ timeout: 60000 });
   await ui('#silence-hint').waitFor();
   await slider.press('Home');
@@ -153,6 +159,12 @@ try {
   assert.equal(await page.locator('.period select').inputValue(), '7');
   await page.reload();
   await checkSpot('workflow-activity');
+  await ui('.models').click();
+  await ui('[data-model=speech][data-cached=true][data-state=ready]').waitFor();
+  await speech.locator('.toggle').click();
+  await ui('[data-model=speech][data-cached=true][data-state=off]').waitFor();
+  assert.match(await speech.textContent(), /Use & talk/);
+  await ui('#local-models .done').click();
   assert.equal(await page.locator('.period select').inputValue(), '7');
   const downloads = [];
   page.on('download', file => downloads.push(file.suggestedFilename()));
@@ -208,6 +220,34 @@ try {
   await send(question);
   await checkChoices();
   assert.deepEqual(calls, ['GET /api/v1/key', 'POST /api/v1/decisions', 'POST /api/v1/decisions', 'POST /api/v1/chat/completions']);
+
+  // Even a full set of keys must pass integrity checks before opening the
+  // microphone. A repair download requires a separate click.
+  await ui('.talk').click();
+  await ui('[data-model=speech][data-cached=true][data-state=off]').waitFor();
+  await page.evaluate(async () => {
+    const cache = await caches.open('tiny-assistant-models-v1');
+    const [key] = await cache.keys();
+    await cache.put(key, new Response('damaged'));
+  });
+  await speech.locator('.toggle').click();
+  await ui('.status').filter({ hasText: 'Speech files unavailable' }).waitFor();
+  await ui('.talk').click();
+  await ui('[data-model=speech][data-cached=false][data-state=failed]').waitFor();
+  assert.match(await speech.textContent(), /Download & talk/);
+  assert.equal(requests.length, loads);
+  assert.equal(await page.evaluate(() => tracks.length), 0);
+
+  await page.addInitScript(() => Object.defineProperty(window, 'caches', {
+    get() { throw new DOMException('Denied', 'SecurityError'); },
+  }));
+  await page.reload();
+  await ui('.talk').click();
+  await ui('.storage-result').filter({ hasText: 'Storage unavailable' }).waitFor();
+  assert.equal(requests.length, loads);
+  await ui('#local-models .done').click();
+  await send('Where is my latest invoice?');
+  await checkSpot('download-invoice');
   assert.deepEqual(errors, []);
   console.log('Voice bar cancellation, transcription, navigation, highlights, reload and simulated AI matching passed');
 } finally {

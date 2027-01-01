@@ -1,0 +1,53 @@
+# Tiny Assistant · Chrome Web Store listing
+
+Use the Standard package for desktop Chrome 116 or later. This copy is for version 0.7.0.
+
+## Listing fields
+
+| Field | Value |
+| --- | --- |
+| Name from the manifest | Tiny Assistant |
+| Summary from the manifest | Find pages by meaning, highlight controls and navigate by voice. Local speech and search with optional linked page indexing. |
+| Language | English |
+| Suggested category | Productivity → Workflow & Planning |
+| Homepage | https://tiny-assistant-meridian.k-324.workers.dev/ |
+| Privacy policy | https://tiny-assistant-meridian.k-324.workers.dev/privacy |
+| Suggested support URL | https://github.com/cevatkerim/tiny/issues |
+
+## Detailed description
+
+Find a button, headline or help page by describing what you need. Tiny Assistant adds a voice and keyboard bar to websites you choose. English speech recognition and search run on your device. You can use both without an account or API key.
+
+On a news page, try “Show me something about spacewalks.” Tiny highlights a matching headline. If several stories match, use the arrows to browse them. Choose Open article to start reading.
+
+Looking for something you saw earlier? Tiny keeps a temporary map of eligible page paths and visible labels on enabled sites. Ask where a control was and review the suggested page. You can pause or erase the map in Debug.
+
+For a deeper search, turn on Search by meaning. Tiny indexes eligible pages as you browse so you can find them by details in the text. If a guide explains how to recover a deleted file, you can find it even when its title is “Version history.”
+
+You control what Tiny remembers.
+
+• Enable Tiny from the toolbar on a site you trust. Uncheck Remember this site first for a single tab, or approve site access to bring the bar back on future visits.
+
+• Choose Talk to Tiny to start a voice command. You can type instead. Keep sensitive information out of commands because websites may observe keystrokes.
+
+• Keep index for 7 days saves titles, paths and numeric search vectors in your browser. You can clear the index at any time.
+
+• Prefetch linked pages is optional and starts off. It requests eligible pages from the same site without cookies so you can search inside them before opening them. Sites see these requests. Checks can miss action links, so use this only on trusted sites.
+
+Tiny highlights matches for you to review. An explicit command such as “Open Products” can go directly to a unique matching navigation link. Tiny does not fill in forms or press arbitrary buttons.
+
+Optional AI matching uses your own OpenRouter key. When connected, OpenRouter can receive your command text and up to 32 short visible labels per request. Provider charges may apply. Audio stays on your device.
+
+To bring the bar back, move to the bottom center of the page or press Alt+Shift+S. Chrome restricts extensions on some pages, including its own settings and the Chrome Web Store.
+
+## Upload these images
+
+| File | Dimensions | Suggested description |
+| --- | --- | --- |
+| [icon-128.png](assets/icon-128.png) | 128 × 128 | Tiny Assistant icon |
+| [01-voice-bar.png](assets/01-voice-bar.png) | 1280 × 800 | Speak, type or choose a headline on a magazine page. |
+| [02-search-result.png](assets/02-search-result.png) | 1280 × 800 | A question about recovering a file leads to Version history. |
+| [03-link-checks.png](assets/03-link-checks.png) | 1280 × 800 | Review which links Tiny skipped before searching linked pages. |
+| [promo-440x280.png](assets/promo-440x280.png) | 440 × 280 | Small promotional tile |
+
+Paste only the paragraphs under **Detailed description** into the description field. Check the current dashboard for the closest category and available image description fields.

@@ -3,28 +3,35 @@
 </p>
 <h1 align="center">Tiny Assistant</h1>
 <p align="center">
-  Navigate websites by voice with a Chrome extension or an embeddable widget.<br>
+  Navigate websites by voice with a browser extension or an embeddable widget.<br>
   Speech recognition and intent matching run on your device by default.
 </p>
 <p align="center">
   <a href="https://tiny-assistant-meridian.k-324.workers.dev/"><strong>Try it on Meridian</strong></a> ·
-  <a href="#install-the-chrome-extension">Download for Chrome</a> ·
-  <a href="#models-and-dependencies">Models and dependencies</a> ·
+  <a href="#install-the-chrome-extension">Chrome</a> ·
+  <a href="#firefox-and-safari">Firefox and Safari</a> ·
+  <a href="#models-and-dependencies">Models</a> ·
   <a href="#embed-the-bar">Embed the widget</a>
+</p>
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/cevatkerim" target="_blank" rel="noopener noreferrer"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" width="217" height="60" style="height: 60px !important;width: 217px !important;"></a>
 </p>
 
 [![Try the embedded Tiny Assistant on Meridian, a sample magazine with clickable voice commands](docs/images/meridian-widget.png)](https://tiny-assistant-meridian.k-324.workers.dev/)
 
-**[Try Tiny Assistant without installing anything](https://tiny-assistant-meridian.k-324.workers.dev/)** on Meridian, a sample magazine. Choose **Talk to Tiny** and say “Find an article about electric cars.” Tiny highlights the headline. Choose **Open article** to read it.
+**[Try Tiny Assistant without installing anything](https://tiny-assistant-meridian.k-324.workers.dev/)** on Meridian, a sample magazine. Type “Find an article about electric cars” or tap a suggestion. Tiny highlights the headline. Choose **Open article** to read it. You can do all of this without a model download, account or API key.
 
-You can also tap a suggestion or type with the keyboard button. Speech and matching run on your device. The first voice command downloads about 36 MB. No account or API key is required. [Inspect command timing](https://tiny-assistant-meridian.k-324.workers.dev/?debug=1).
+For voice, choose **Talk to Tiny → Download & talk** to approve about 36 MB for TinyASR. Allow microphone access and speak in English. Speech and matching run on your device. [Inspect command timing](https://tiny-assistant-meridian.k-324.workers.dev/?debug=1).
 
-Select **Try MiniLM and Kev** above the bar or use its chip icon. Enable either model and tap the example that appears. The first model also downloads a shared 14 MB runtime.
+Select **Try MiniLM and Kev** above the bar or use its chip icon. Enable either model and tap the example that appears. The picker includes a shared 14 MB runtime in the first download size.
 
 | Optional download | Try on the magazine homepage | What Tiny highlights |
 | --- | --- | --- |
 | MiniLM · 24 MB | “Paying for teeth treatment” | The story about dental insurance |
 | Kev 0.6B · 359 MB | “I want to look up keywords” | The Search button |
+
+**Saved in this browser** means the files can be reused on this site. Turn a model off to free memory or select **Clear model downloads** to delete saved files. If the browser removes them, Tiny asks before downloading again. [How caching works](widget/README.md#try-meridian-without-an-extension) · [Privacy policy](https://tiny-assistant-meridian.k-324.workers.dev/privacy)
 
 Scroll or interact with the page to tuck the bar away. Hover near the bottom center, tap the gold handle or press **Alt+Shift+S** to bring it back.
 
@@ -42,17 +49,28 @@ Use Tiny on sites you choose, even if they haven’t installed the widget. Pick 
 3. Move the pointer to the bottom center or press **Alt+Shift+S** (**Option+Shift+S** on Mac). Choose **Talk to Tiny**. The first time, allow microphone access in the extension tab, return to Meridian and tap again.
 4. Ask about spacewalks. Choose **Open article** to read **Two spacewalks to keep a station cool**.
 
-[Verify or update your installation](extension/README.md#install-one-edition) · [Site permissions](extension/README.md#remember-a-site) · [Build from source](#development)
+[Verify or update your installation](extension/README.md#install-one-chrome-edition) · [Site permissions](extension/README.md#remember-a-site) · [Build from source](#development)
+
+## Firefox and Safari
+
+These are **unsigned desktop test builds**. Both include TinyASR and MiniLM. Voice and Debug open in separate windows. Choose **Start speaking** in the voice window to grant microphone access.
+
+| Download | Temporary installation |
+| --- | --- |
+| [Firefox 140+](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Firefox.zip) | Extract the ZIP. In `about:debugging#/runtime/this-firefox` choose **Load Temporary Add-on** and select `manifest.json`. Firefox uses local matching only. |
+| [Safari 18.4+ on macOS](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Safari.zip) | Enable web developer features in Safari. In **Settings → Developer → Add Temporary Extension**, select the ZIP. Native Safari testing is pending. |
+
+[Testing instructions and limits](extension/README.md#firefox-and-safari) · [Store submission guides](docs/store/SUBMISSION.md)
 
 ## Models and dependencies
 
-The extension and widget share a [local matcher](engine/ranking.js) that compares your words with page labels. Both extension ZIPs include all the model files they need.
+The extensions and widget share a [local matcher](engine/ranking.js) that compares your words with page labels. Each extension ZIP includes its models so there are no further model downloads.
 
 | On-device model | Where it runs and what it does |
 | --- | --- |
 | [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) | Transcribes speech in real time in the extension, widget and recorder. |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Detects speech in microphone audio wherever TinyASR runs. |
-| [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) · `q8` | The widget searches the current page by meaning with 384-dimensional embeddings. Both extension editions also index across pages and flag likely action links before prefetch. |
+| [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) · `q8` | The widget searches the current page by meaning with 384-dimensional embeddings. The extensions also index across pages and flag likely action links before prefetch. |
 | [Kev Browser Use 0.6B](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX) · `q4f16` | The widget and Kev extension can score up to ten candidate controls and choose “none.” A prediction alone never clicks a button. |
 
 Voice commands use English. The [standalone recorder](docs/RECORDER.md) also transcribes Russian and Ukrainian and can export subtitles.
@@ -62,12 +80,12 @@ Voice commands use English. The [standalone recorder](docs/RECORDER.md) also tra
 
 - The [speech worker](public/recognizer.js) uses [TinyASR WebAssembly API 10](https://github.com/dkaraush/tinyasr), the `en-ru-uk` language pack and Silero VAD from [revision 82df8aa](https://github.com/dkaraush/tinyasr/tree/82df8aaa266baacd80f54f80459028dd24e55b31).
 - The extension and widget run MiniLM and Kev in Web Workers using [Transformers.js 4.3.0](https://github.com/huggingface/transformers.js) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) on WebAssembly. No GPU is required.
-- [open-jev 0.1.2](https://github.com/nico-martin/open-jev) runs Kev Browser Use, a browser-specific fine-tune of [Kev](https://huggingface.co/jaredpalmer/kev-0.6b) based on [Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base). See the [runtime versions](extension/kev/package.json), [model revisions and checksums](extension/kev/build.js) and [local benchmarks](engine/jev-options.md#what-we-measured).
-- The [main package](package.json) uses Vite for builds, Playwright Core for browser tests, Lucide for icons, Albert Sans and Inter for fonts, and `ws` for the recorder’s optional Realtime bridge.
+- [open-jev 0.1.2](https://github.com/nico-martin/open-jev) runs Kev Browser Use, a browser-specific fine-tune of [Kev](https://huggingface.co/jaredpalmer/kev-0.6b) based on [Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base). See the [runtime versions](extension/kev/package.json), [model revisions and checksums](engine/model-manifest.js) and [local benchmarks](engine/jev-options.md#what-we-measured).
+- The [main package](package.json) uses Vite for builds, Marked to render the privacy page, Playwright Core for browser tests, Lucide for icons, Albert Sans and Inter for fonts, and `ws` for the recorder’s optional Realtime bridge.
 
 </details>
 
-**Optional cloud matching.** Connect your own OpenRouter key to use [Jev 1.16](engine/jev-options.md), Mistral 5 Nano or GPT-4.1 Mini. Each request can send your command text and up to 32 short page labels. Audio and the site index stay local. Provider charges may apply.
+**Optional cloud matching.** In Chrome, Safari or a configured embed, connect your own OpenRouter key to use [Jev 1.16](engine/jev-options.md), Mistral 5 Nano or GPT-4.1 Mini. Each request can send your command text and up to 32 short page labels. Audio and the site index stay local. Provider charges may apply. Firefox and the public Meridian demo use local matching only.
 
 Keep secrets out of typed commands. The host page can observe keystrokes.
 
@@ -121,7 +139,7 @@ npm test
 npm run build:extension
 ```
 
-Load `dist/extension/` using the [installation steps](#install-the-chrome-extension). Run `npm run demo` for the local search examples or `npm run release:prepare` to package both ZIPs with checksums (requires `zip` and `unzip`).
+Load `dist/extension/` using the [installation steps](#install-the-chrome-extension). Run `npm run demo` for the local search examples. From a Git checkout, `npm run release:prepare` packages the four extension builds, Firefox source, store materials and checksums (requires `zip` and `unzip`).
 
 [Extension builds and tests](extension/README.md#build-and-test) · [Widget integration](widget/README.md) · [Recorder setup](docs/RECORDER.md)
 

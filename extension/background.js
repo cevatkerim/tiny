@@ -1,20 +1,54 @@
 import { siteAccess, sessionStorageFor } from './site-access.js';
+import { bindBroker } from './bridge.js';
 
 // No blanket site access. A temporary grant or a saved site plus Chrome's
 // matching optional host permission is required for the active document.
 const url = name => chrome.runtime.getURL(name);
 const store = sessionStorageFor(chrome);
 const access = siteAccess(chrome);
-const toController = (op, data = {}) => chrome.runtime.sendMessage({ to: 'controller', op, ...data });
+let localController, opening;
+export function bindController(dispatch) {
+  bindBroker(fromController);
+  localController = dispatch;
+}
+const toController = (op, data = {}) => localController
+  ? localController({ op, ...data }) : chrome.runtime.sendMessage({ to: 'controller', op, ...data });
+
+// Firefox/Safari use a detached extension window for Debug or microphone
+// capture. Keep it attached to the originating browser window, even when
+// the event page sleeps. Do not query URLs in unrelated tabs.
+const toolKey = id => 'tiny:window:' + id;
+async function toolWindow(windowId) {
+  if (opening) await opening;
+  const key = toolKey(windowId);
+  return (await store.get(key))[key];
+}
+async function openTool(name, site, documentId) {
+  if (!site || opening) return;
+  opening = (async () => {
+    const popup = await chrome.windows.create({ type: 'popup', url: url(name),
+      width: 430, height: documentId ? 440 : 760 });
+    const tool = { windowId: site.windowId };
+    if (documentId) Object.assign(tool, { tabId: site.tabId, documentId, until: Date.now() + 180000 });
+    await store.set({ [toolKey(popup.id)]: tool });
+  })();
+  try { await opening; } finally { opening = null; }
+}
 
 async function active(includeDisabled = false) {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  let [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (import.meta.env.EVENT_PAGE && tab) {
+    const tool = await toolWindow(tab.windowId);
+    if (tool) [tab] = await chrome.tabs.query({ active: true, windowId: tool.windowId });
+    if (tab?.incognito) return;
+  }
   const site = await access.resolve(tab);
   if (site?.enabled || includeDisabled) return site;
 }
 
 let starting;
 async function controller(create) {
+  if (import.meta.env.EVENT_PAGE) return true;
   if (starting) {
     const available = await starting;
     if (available || !create) return available;
@@ -46,6 +80,9 @@ chrome.tabs.onUpdated.addListener((id, change, tab) => {
 });
 chrome.tabs.onRemoved.addListener(id => { changeAccess(() => access.navigated(id)); changed(); });
 chrome.windows.onFocusChanged.addListener(changed);
+if (import.meta.env.EVENT_PAGE) chrome.windows.onRemoved.addListener(id => {
+  store.remove(toolKey(id)).catch(() => {});
+});
 
 // Serialize writes so an old display change cannot restore a disabled site.
 let pending = Promise.resolve();
@@ -69,6 +106,13 @@ chrome.runtime.onInstalled.addListener(reconcile);
 // Injection is pinned to the document that returned the scan. Never accept
 // scripting, storage or navigation requests directly from a content script.
 function invokePage(request) { return globalThis.__tinyGuide?.(request); }
+function topFrame(tabId, message) {
+  return chrome.tabs.sendMessage(tabId, { to: 'overlay', ...message }, { frameId: 0 });
+}
+function draw(tabId, documentId, update) {
+  if (import.meta.env.EVENT_PAGE) return topFrame(tabId, { documentId, ...update });
+  return chrome.tabs.sendMessage(tabId, { to: 'overlay', ...update }, { documentId });
+}
 async function fromController(msg) {
   const { tabId, documentId, request } = msg;
   switch (msg.op) {
@@ -80,14 +124,15 @@ async function fromController(msg) {
       const site = await active();
       if (site && site.tabId === tabId && site.origin === msg.origin) await access.display(site, msg.prefs);
     });
-    case 'microphone': await chrome.tabs.create({ url: url('microphone.html') }); return;
-    case 'draw':
-      return chrome.tabs.sendMessage(tabId, { to: 'overlay', ...msg.update }, { documentId });
+    case 'microphone':
+      if (!import.meta.env.EVENT_PAGE) await chrome.tabs.create({ url: url('microphone.html') });
+      return;
+    case 'draw': return draw(tabId, documentId, msg.update);
   }
   if (msg.op === 'page' && request.op === 'release') {
     // A site may have just lost its host grant. Tell our existing isolated
     // script to tear down without requiring permission for a fresh injection.
-    return chrome.tabs.sendMessage(tabId, { to: 'overlay', release: true, token: request.token }, { documentId });
+    return draw(tabId, documentId, { release: true, token: request.token });
   }
   if (msg.op === 'page' && ['cancelRead','pauseIndex','clear'].includes(request.op)) {
     // Cleanup must work even after the tab is no longer active.
@@ -97,9 +142,11 @@ async function fromController(msg) {
   }
   if (msg.op === 'inject') {
     const [frame] = await chrome.scripting.executeScript({ target: { tabId }, files: ['page.js'] });
+    if (import.meta.env.EVENT_PAGE) return topFrame(tabId, { identify: true });
     return frame?.documentId;
   }
   if (msg.op === 'page') {
+    if (import.meta.env.EVENT_PAGE) return topFrame(tabId, { documentId, request });
     const [frame] = await chrome.scripting.executeScript({
       target: { tabId, documentIds: [documentId] }, func: invokePage, args: [request],
     });
@@ -127,20 +174,43 @@ async function configure(msg, debug = false) {
 
 async function route(msg, sender) {
   if (sender.id !== chrome.runtime.id) return;
-  if (sender.url === url('controller.html')) return fromController(msg);
+  if (!import.meta.env.EVENT_PAGE && sender.url === url('controller.html')) return fromController(msg);
+  if (import.meta.env.EVENT_PAGE && sender.url === url('voice.html') && sender.tab) {
+    const tool = await toolWindow(sender.tab.windowId);
+    const site = await active();
+    if (!tool?.documentId || tool.until < Date.now() || tool.tabId !== site?.tabId ||
+        tool.documentId !== await topFrame(tool.tabId, { identify: true })) return;
+    if (msg.op === 'voice') return { host: site.host, silenceMs: (await store.get('tiny:delay'))['tiny:delay'] };
+    if (msg.op !== 'speech' || typeof msg.text !== 'string') return;
+    const timing = { ...msg.timing };
+    const offset = msg.timeOrigin - performance.timeOrigin;
+    timing.speechEndAt += offset;
+    timing.stoppedAt += offset;
+    return toController('overlay', { tabId: tool.tabId, documentId: tool.documentId,
+      action: 'speech', value: { text: msg.text, timing } });
+  }
   if ([url('popup.html'), url('panel.html')].includes(sender.url)) {
+    if (import.meta.env.EVENT_PAGE && msg.op === 'debug') return openTool('panel.html', await active());
     if (['init','enable'].includes(msg.op)) return configure(msg, sender.url === url('panel.html'));
     return;
   }
-  if (!sender.tab?.active || sender.frameId !== 0 || !sender.documentId) return;
+  if (!sender.tab?.active || sender.frameId !== 0) return;
+  if (!import.meta.env.EVENT_PAGE && !sender.documentId) return;
   // sidePanel.open needs the original user gesture, before any async work.
-  if (msg.op === 'debug') return chrome.sidePanel.open({ windowId: sender.tab.windowId });
+  if (!import.meta.env.EVENT_PAGE && msg.op === 'debug') return chrome.sidePanel.open({ windowId: sender.tab.windowId });
   const site = await active();
   if (!site || sender.tab.id !== site.tabId || sender.url !== site.href) return;
+  const documentId = import.meta.env.EVENT_PAGE ? msg.documentId : sender.documentId;
+  if (import.meta.env.EVENT_PAGE) {
+    if (!documentId || documentId !== await topFrame(site.tabId, { identify: true })) return;
+    if (msg.op === 'debug') return openTool('panel.html', site);
+    if (msg.op === 'overlay' && msg.action === 'talk') return openTool('voice.html', site, documentId);
+    if (msg.action === 'speech') return;
+  }
   if (msg.op === 'disable') return configure({ ...site, op: 'enable', enabled: false });
   if (msg.op === 'overlay' || msg.type === 'tiny-stories-changed') {
     if (!await controller(true)) return;
-    await toController('overlay', { tabId: site.tabId, documentId: sender.documentId,
+    await toController('overlay', { tabId: site.tabId, documentId,
       action: msg.type === 'tiny-stories-changed' ? 'rescan' : msg.action, value: msg.value });
   }
 }

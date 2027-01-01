@@ -1,4 +1,4 @@
-name: Package Chrome release
+name: Package browser extensions
 
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm ci --prefix extension/kev --ignore-scripts
-      - name: Test, build and verify both editions
+      - name: Test, build and verify all browser archives
         run: |
           npm test
           npm run release:prepare
@@ -40,4 +40,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
-          gh release upload "$GITHUB_REF_NAME" portable/Tiny-Assistant-Chrome.zip portable/Tiny-Assistant-Kev.zip portable/SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" \
+            portable/Tiny-Assistant-{Chrome,Kev,Firefox,Safari,Firefox-source,Store-kit}.zip \
+            portable/SHA256SUMS.txt

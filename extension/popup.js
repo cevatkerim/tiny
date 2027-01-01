@@ -1,5 +1,6 @@
 import { Bug, ArrowUpRight, createElement } from 'lucide';
 import { connect } from './view.js';
+import { broker } from './bridge.js';
 import { hostPattern } from './site-access.js';
 import css from './ui.css?inline';
 const root = document.querySelector('#tiny').attachShadow({ mode: 'open' });
@@ -46,7 +47,7 @@ function showAccess(site) {
   else if (site.enabled && !busy) $('#remember').checked = site.remembered;
   $('#scope').textContent = site.incognito ? 'Incognito access is temporary.' :
     !$('#remember').checked ? 'Only in this tab while you stay on this site.' :
-    site.remembered ? 'Opens in new tabs and after restarting Chrome.' :
+    site.remembered ? 'Opens in new tabs and after restarting the browser.' :
     'Allow site access to open Tiny automatically on future visits and in new tabs.';
 }
 function show(state, site) {
@@ -103,7 +104,8 @@ $('#remember').onchange = () => {
   if (view.site.enabled) return setAccess(true);
   showAccess(view.site);
 };
-$('#debug').onclick = () => chrome.sidePanel.open({ windowId: view.site.windowId }).then(() => window.close()).catch(error);
+$('#debug').onclick = () => (import.meta.env.EVENT_PAGE ? broker('debug') :
+  chrome.sidePanel.open({ windowId: view.site.windowId })).then(() => window.close()).catch(error);
 for (const id of ['reveal','dim','suggestions']) {
   $('#' + id).onchange = e => view.send('preferences', { [id]: id === 'reveal' ? e.target.value : e.target.checked });
 }

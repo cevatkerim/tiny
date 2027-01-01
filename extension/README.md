@@ -1,12 +1,12 @@
-# Tiny Assistant for Chrome 0.6.1
+# Tiny Assistant browser extension 0.7.0
 
-Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Tiny Assistant is an unpacked Manifest V3 extension for desktop Chrome 116 or later.
+Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
 ![The Chrome extension suggesting stories on Meridian](../docs/images/voice-bar.png)
 
 [Try the embedded version without installing](https://tiny-assistant-meridian.k-324.workers.dev/). For the extension walkthrough below, use [Meridian without the widget](https://tiny-guide-reading-room.k-324.workers.dev/) so only one bar appears.
 
-## Install one edition
+## Install one Chrome edition
 
 Download one extension ZIP from [GitHub Releases](https://github.com/cevatkerim/tiny/releases/latest) or [build it yourself](#build-and-test). GitHub’s automatically generated **Source code** archives need a build step. There is no Chrome Web Store release. Choose one edition to avoid two overlays.
 
@@ -34,6 +34,19 @@ Compare the SHA-256 digest of your ZIP with the corresponding line in **SHA256SU
 ### Update an existing installation
 
 Download and extract the full ZIP for the same edition. Close Debug and the popup, then replace the contents of the old extension folder with the new files. Keep the same folder path and Chrome profile to retain extension storage. Choose **Reload** in `chrome://extensions`, check the version and refresh open site tabs. Chrome does not automatically update unpacked installations.
+
+## Firefox and Safari
+
+These are unsigned desktop test builds. Both include TinyASR and MiniLM. The Kev edition is Chrome-only. Use an ordinary browsing window. Both builds disable private browsing.
+
+- **Firefox 140 or later** — Extract `Tiny-Assistant-Firefox.zip` or run `npm run build:firefox`. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, then select `manifest.json` in the extracted folder or `dist/extension-firefox/`. [Firefox removes temporary add-ons on restart](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). This build has local matching only, with no OpenRouter connection or API key setting.
+- **Safari 18.4 or later on macOS** — In Safari **Settings → Advanced**, enable **Show features for web developers**. In **Settings → Developer** choose **Add Temporary Extension** and authenticate if prompted. Select `Tiny-Assistant-Safari.zip` or run `npm run build:safari` and select `dist/extension-safari/`. [Safari removes temporary extensions after 24 hours or when it quits](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension). A signed Safari app for permanent installation requires a separate Apple packaging and signing step.
+
+Open a website and select the Tiny Assistant toolbar icon. Turn on **Enable on this site**. Uncheck **Remember this site** for one-tab access. Site permissions and saved indexes can expire when the browser removes a temporary extension.
+
+**Open debug panel** opens a separate window. **Talk to Tiny** opens a voice window showing the target host. Choose **Start speaking**, allow the microphone, then pause or choose **Finish**. The command applies only to the same active document. Cancel or close the voice window to stop recording. Browser or system microphone restrictions can prevent voice capture. The keyboard button works without microphone access.
+
+The following walkthrough uses Chrome. Firefox and Safari run local search in a nonpersistent event page, so the browser can suspend it between commands. Reopen Debug to reconnect after suspension.
 
 ## Remember a site
 
@@ -117,9 +130,22 @@ npm run test:extension
 npm run test:kev
 ```
 
-The two editions build into `dist/extension/` and `dist/extension-kev/`. Full ZIPs and `SHA256SUMS.txt` go to `portable/`. The build verifies pinned model files and license notices and caches them under `portable/kev-cache/`. The [release check](../scripts/check-release.js) tests each archive and checks its version, models and notices. Publishing is a separate step.
+Run `release:prepare` in a Git checkout. It creates `dist/extension/`, `dist/extension-kev/`, `dist/extension-firefox/` and `dist/extension-safari/`. All four ZIPs, the Firefox source archive, [store materials](../docs/store/SUBMISSION.md) and `SHA256SUMS.txt` go to `portable/`. The build verifies pinned model files and license notices and caches them under `portable/kev-cache/`. The [release check](../scripts/check-release.js) tests each package and checks its version, models and notices. Publishing is a separate step.
 
 The [browser fixture](../tests/extension-fixture.js) simulates Chrome grants and a microphone, runs local models and mocks OpenRouter. Also check the native toolbar, permission prompts, tab changes and site changes in desktop Chrome.
+
+### Test Firefox and Safari builds
+
+After installing the dependencies above, run these commands to create the two archives in `portable/` and test their contents.
+
+```sh
+npm run package:firefox
+npm run package:safari
+npx playwright-core install firefox webkit
+npm run test:portable-extension
+```
+
+The [portable extension tests](../tests/portable-extension.js) run packaged scripts and workers in Playwright’s Firefox and WebKit engines. They simulate WebExtension APIs and feed recorded audio to the AudioWorklet. Firefox needs a working audio backend. Also test the native browser toolbar, permission prompts, extension windows and microphone using the temporary installation steps above. WebKit on Linux does not validate the macOS Safari extension host.
 
 ### Check a release in desktop Chrome
 

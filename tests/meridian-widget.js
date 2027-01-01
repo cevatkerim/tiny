@@ -84,6 +84,9 @@ try {
 
   // The actual worker checks the pinned bytes and decodes the fake mic.
   await ui('.talk').click();
+  await ui('#local-models').waitFor();
+  assert.deepEqual(downloads, []);
+  await ui('[data-model=speech] .toggle').click();
   await ui('.bar[data-state=listening]').waitFor({ timeout: 60000 });
   await ui('.draft').filter({ hasText: /early train|to the coast/i }).waitFor({ timeout: 15000 });
   await ui('.cancel').click();

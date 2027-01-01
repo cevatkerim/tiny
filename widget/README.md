@@ -4,7 +4,7 @@
 
 ## Try Meridian without an extension
 
-Say “Find an article about electric cars,” tap a suggestion, or use the keyboard button. Choose **Open article** to follow a highlighted headline. In the [help center](https://tiny-assistant-meridian.k-324.workers.dev/help), try “Find print proofs.” [Inspect timing](https://tiny-assistant-meridian.k-324.workers.dev/?debug=1) to see TinyASR and matching time or adjust the silence delay.
+Try “Find an article about electric cars” using the keyboard button or tap a suggestion. For English voice commands, choose **Talk to Tiny → Download & talk** to approve about 36 MB of TinyASR files and then allow microphone access. Choose **Open article** to follow a highlighted headline. In the [help center](https://tiny-assistant-meridian.k-324.workers.dev/help), try “Find print proofs.” [Inspect timing](https://tiny-assistant-meridian.k-324.workers.dev/?debug=1) to see TinyASR and matching time or adjust the silence delay.
 
 Meridian runs locally in the browser with no provider key. Select **Try MiniLM and Kev** above the bar, or the chip icon in the bar. Choose a download and tap its example once it’s ready. The same commands work by voice or keyboard.
 
@@ -15,7 +15,11 @@ Meridian runs locally in the browser with no provider key. Select **Try MiniLM a
 
 ![Meridian’s model picker with both models ready and their example commands](../docs/images/meridian-models.png)
 
-Both use the same 14 MB runtime. Kev can take a while to start and needs more memory than its download size. Turn a model off to free its worker. **Clear model downloads** turns both off and deletes their shared cache for this site. TinyASR speech downloads are separate.
+MiniLM and Kev share a 14 MB runtime. The picker includes it in the first download and shows only the size of missing files after that. Kev can take a while to start and needs more memory than its download size.
+
+- **Saved in this browser** means the site can reuse the files. **Turn off** releases a model from memory. **Clear model downloads** turns off all three models in this tab and deletes the site’s cached TinyASR, MiniLM, Kev and runtime files.
+- In the same tab, a refresh can restore enabled models from the cache. A new visit can use **Turn on** or **Use & talk** without a new download. The microphone always starts off.
+- Tiny checks SHA-256 digests before each use. The [file cache](model-cache.js) stores large files in 32 MiB chunks in Cache Storage for the embedding origin. Browsers can evict data, block storage or run out of space. **Only in this tab** means the files may need another download on a later visit. Tiny asks again before replacing missing or damaged files.
 
 If a voice command misses, [open the inspector](https://tiny-assistant-meridian.k-324.workers.dev/?debug=1) and compare the transcript with the example. Even a small wording change can make Kev abstain. Tap the example to test matching independently of speech recognition.
 
@@ -41,7 +45,7 @@ npm run build:widget
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
 ```
 
-Open [the local dashboard](http://127.0.0.1:4173/widget/), choose **Talk to Tiny**, allow microphone access and speak English. The first use downloads about 36 MB of speech assets. Pause for about a second to finish or tap the checkmark. The X cancels the command.
+Open [the local dashboard](http://127.0.0.1:4173/widget/), choose **Talk to Tiny**, approve **Download & talk** on first use and allow microphone access. Speak in English. Pause for about a second to finish or tap the checkmark. The X cancels the command.
 
 ![Tiny Assistant voice bar on the sample dashboard](../docs/images/widget.png)
 
@@ -98,7 +102,7 @@ If browser policy restricts local files, run `python3 -m http.server 3000 --bind
 
 ## How the shared engine works
 
-The hosted widget, offline demo and [Chrome extension](../extension/README.md) share the same speech, selection and timing modules.
+The hosted widget, offline demo and [browser extension](../extension/README.md) share the same speech, selection and timing modules.
 
 1. [Voice capture](../engine/voice.js) sends 40 ms frames to two places. The [TinyASR worker](../public/recognizer.js) turns the audio into words. The [pause detector](../engine/endpoint.js) tracks quiet frames and draft changes. When the pause and stability checks both pass, the worker finishes the transcript.
 2. [The command handler](entry.js) sends the text to the [page locator](locate.js). It discovers candidate controls and ranks them locally. Depending on your settings, [MiniLM or Kev](local-models.js) can refine this choice in a worker, or the [online matcher](../engine/match.js) can select a candidate. The selected element is checked again on the current page before highlighting.
@@ -108,7 +112,7 @@ To experiment with silence detection without a microphone, run `node --test test
 
 ## Use it on another site
 
-The [Chrome extension](../extension/README.md) lets visitors opt in from the browser toolbar. It shares the engine and keeps a local map of visited pages. The embed below is for site owners.
+The [browser extension](../extension/README.md) lets visitors opt in from the browser toolbar. It shares the engine and keeps a local map of visited pages. The embed below is for site owners.
 
 ## Embed without a page map
 
@@ -165,11 +169,11 @@ The widget cannot infer arbitrary unseen pages or reliably interpret every app. 
 - Pass `resolve(text, {choices, signal})` to call an authenticated backend. The server should validate and bound input, enforce per-user limits and return one of the proposed IDs or null. Use Worker secrets for service credentials. See [match.js](../engine/match.js) and [jev.js](../engine/jev.js) for the provider calls.
 - Pass a `perform(element, command)` adapter only for explicitly supported actions. It runs on a locally matched target. Validate the entire instruction and element. Keep external writes behind confirmation and enforce authorization in the app.
 - If the page needs a fixed set of destinations, supply `destinations` with objects containing `id`, `page`, `href`, `label`, `terms` and `hint`, and mark each matching control with `data-guide="your-id"`. This disables DOM discovery.
-- Bind an existing mic button to `guide.open()` inside a user gesture. `guide.close()` cancels recording, `guide.clear()` clears session history, and `guide.destroy()` removes the widget. Use a distinct, non-sensitive scope per tenant and clear it on sign-out.
+- Bind an existing mic button to `guide.open()` inside a user gesture. This opens the picker first if speech is off. `guide.close()` cancels recording, `guide.clear()` clears session history, and `guide.destroy()` removes the widget. Use a distinct, non-sensitive scope per tenant and clear it on sign-out.
 
 ## Privacy and continuity
 
-The browser downloads integrity-checked TinyASR files from `dkaraush.github.io` with no credentials or referrer. Audio stays on the device. Text matching stays local until a resolver is connected. In the demo OpenRouter mode the browser checks the visitor's key directly at OpenRouter. The key stays in memory during same-document navigation. A full reload, leaving the page or choosing **Disconnect** forgets it.
+Only after **Download & talk**, the browser downloads integrity-checked TinyASR files from `dkaraush.github.io` with no credentials or referrer. Audio stays on the device. Text matching stays local until a resolver is connected. In the demo OpenRouter mode the browser checks the visitor's key directly at OpenRouter. The key stays in memory during same-document navigation. A full reload, leaving the page or choosing **Disconnect** forgets it.
 
 Up to 16 messages and the last target are kept in the host tab's session storage. Records expire 30 minutes after the last save, checked on restoration. Same-origin scripts can read this storage. The bar shows the last command on demand. A refresh restores a highlight if the same control exists, always with the mic off. Restricted storage may prevent restoration.
 
@@ -182,3 +186,5 @@ Start the [local dashboard](#try-dashboard-actions-locally), then run `npm test`
 `npm run build:widget` builds the dashboard Worker at `dist/widget-worker.mjs`. `npm run build:meridian` adds the optional model files and builds the magazine at `dist/meridian-widget.mjs`. Neither Worker contains model weights, provider secrets or the recorder bridge.
 
 To exercise both models with the same pinned files as the extension, run `npm run package:kev`, `npm run build:meridian` and `npm run test:widget-models`. The test serves those files locally, checks the highlights and verifies cache reuse after a reload. Add `-- --screenshot` to the last command to refresh the model picker screenshot.
+
+For Firefox and WebKit, install both engines with `npx playwright-core install firefox webkit` and run `npm run test:browsers` after building both packages. This test exercises the widget, real model workers, a simulated microphone and cache reuse on loopback. Firefox needs an audio backend. WebKit receives the fixture directly through the AudioWorklet. The test does not cover native Safari permission prompts.

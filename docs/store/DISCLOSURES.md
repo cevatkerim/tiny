@@ -1,0 +1,57 @@
+# Chrome Web Store privacy fields · Standard 0.7.0
+
+These are draft responses for the publisher. Review the current dashboard wording, the final ZIP, provider terms and actual operational practices before certifying. The store item is the Chrome extension. The separately hosted widget and recorder have different network behavior.
+
+## Single purpose
+
+Help people find and navigate controls and content on websites they enable by matching a spoken or typed request to the current page or to eligible pages indexed from that site.
+
+## Why each permission is needed
+
+| Manifest entry | Justification for the dashboard |
+| --- | --- |
+| `activeTab` | On a toolbar click, identify the active site and allow the user to enable Tiny in just this tab. The user can try navigation without granting persistent site access. |
+| `scripting` | Inject the packaged bar and page reader in the active, enabled document. Read eligible labels, highlight a result, follow an eligible link or extract text for search when enabled. Recheck the active document before acting. |
+| `sidePanel` | Let the user inspect matches, commands, indexed pages and skipped links, manage the map and index, adjust the speech delay and choose optional AI matching while viewing the page. |
+| `storage` | Keep temporary access, maps, search indexes and settings in extension session storage. Store the exact origins and display choices users ask Tiny to remember in extension-local storage. The optional seven-day index uses local IndexedDB. |
+| `offscreen` | Keep the user-started microphone session and bundled speech and search workers running while the popup and Debug panel are closed. Tiny uses the USER_MEDIA and WORKERS reasons. It stops capture when the turn ends or the active tab changes. |
+| Optional `https://*/*` and `http://*/*` | Users may choose sites on either scheme. When they enable a remembered site, Tiny requests only the current scheme and hostname. It checks the exact origin, including port, before restoring the bar. Chrome’s activeTab grant provides the temporary alternative. No installation-time access to all sites is requested. |
+
+**Microphone.** Chrome prompts separately through getUserMedia when the user requests voice input. The setup tab stops its test stream immediately. Keyboard commands work without microphone permission. There is no manifest permission for browsing history, tabs, downloads or broad required host access.
+
+**Remote code.** Suggested answer **No**. All executable code, workers, WebAssembly runtimes, speech files and MiniLM weights are packaged in the Standard ZIP. The CSP allows the local WASM runtime. Optional linked-page reads parse HTML as data. Optional OpenRouter requests return a constrained choice token or no match. Neither source supplies executable code, selectors or navigation instructions. The separately hosted Meridian demo has its own downloads.
+
+## User data categories
+
+Disclose local handling as well as optional transfers. Use the dashboard definitions in effect at submission. The [Chrome Web Store user data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) explicitly includes purely local processing.
+
+| Category | Suggested response and scope |
+| --- | --- |
+| Website content | **Yes.** Visible labels, titles, links, eligible passages and local search vectors. Optional OpenRouter requests can include up to 32 short visible labels. |
+| Web history | **Yes.** Enabled site origins, selected URLs and paths, visited-page titles and timestamps for navigation and search. Tiny has no access to the browser’s full history database. |
+| User activity | **Yes.** Commands, interactions that reveal or control the bar, tab changes and local diagnostic events. Audio is processed on-device. There is no behavioral analytics service. |
+| Authentication information | **Yes.** Users can provide an OpenRouter key. Tiny sends it to OpenRouter for verification and matching, keeps it in memory while connected and excludes it from logs and persistent storage. |
+| Personal communications | **Disclose conservatively.** Typed and transcribed messages can be sent for optional matching. Tiny does not request mailbox or messaging account access. |
+| Personally identifiable information | **Disclose conservatively.** Commands, voice or website labels may identify individuals. Tiny does not require user registration. Do not promise that filtering removes every personal detail. |
+| Location | **Review the IP address definition.** Tiny does not request geolocation or infer location. Visited sites and optional OpenRouter receive the connecting IP through ordinary requests. If the dashboard includes this in location, disclose it. |
+| Health information | No dedicated health data feature. Assess whether incidental health content in commands, article titles or passages meets the dashboard definition before answering. |
+| Financial and payment information | No checkout, card collection or bank integration. Debug can display provider token usage and reported request costs. Check the current definition against those costs and incidental website text. |
+
+If the form separately lists audio, disclose English voice commands and local, temporary microphone processing. A score or vector derived from user data remains subject to the same use restrictions as its source.
+
+## Optional transfers
+
+- **Prefetch.** The current website receives requests for direct same-origin HTML. No cookies, credentials, referrer or redirect following. Server logs can contain IP addresses and requested paths. The user chooses this separately from search.
+- **AI matching.** The extension checks a personal key at `https://openrouter.ai/api/v1/key`. Matching uses `/api/v1/decisions` or `/api/v1/chat/completions`. The user’s request text and short visible labels can reach OpenRouter and its selected inference provider. Combined mode may try Mistral after Jev. Raw audio and the site index stay local.
+
+## Publisher decisions
+
+Use [the published privacy policy](https://tiny-assistant-meridian.k-324.workers.dev/privacy) in the Privacy practices tab after checking it in a signed-out browser. The [source policy](PRIVACY.md) also explains the website.
+
+Before submitting, verify that provider routing, logging, training settings and human access comply with [Limited Use](https://developer.chrome.com/docs/webstore/program-policies/limited-use). Confirm data is used only for the stated purpose, restricted transfers are respected, and user data is never sold, used for advertising or used for credit decisions. Only an authorized publisher should accept the dashboard certifications.
+
+Chrome calls for an affirmative Limited Use statement on the extension’s website. After confirming the practices above, publish this statement on the linked policy or another clearly linked page if it is not already present.
+
+> Tiny Assistant’s use of information received from Google APIs adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
+See [privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy), [privacy policy requirements](https://developer.chrome.com/docs/webstore/program-policies/privacy) and [remote hosted code guidance](https://developer.chrome.com/docs/extensions/develop/migrate/remote-hosted-code).
