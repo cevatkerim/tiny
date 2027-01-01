@@ -157,6 +157,18 @@ test('Kev maps unique label choices only, retaining the role for ambiguous names
   }
 });
 
+test('Kev ignores final transcription dots while preserving internal punctuation and labels', async () => {
+  const model = { async decide(text, menu) {
+    assert.equal(text, 'Find version 2.1');
+    assert.deepEqual(menu.destination.options, ['Release 2.1…', 'none']);
+    return { destination: { choice: 'Release 2.1…', confidence: 0.9 } };
+  } };
+  for (const ending of ['', '.', '...', ' …']) {
+    const result = await decideTarget(model, 'Find version 2.1' + ending, ['Button · Release 2.1…']);
+    assert.equal(result.index, 0);
+  }
+});
+
 test('verified toolbar destinations outrank an exact dock label and cannot open through aliases', () => {
   const toolbar = { ...link, name: 'Messaging', toolbar: true, aliases: ['Direct messages'] };
   const dock = { kind: 'button', name: 'Messages' };
