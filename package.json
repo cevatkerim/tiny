@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite",
     "demo": "node examples/serve.mjs",
+    "demo:widget": "npm run build:widget && node examples/serve.mjs --widget",
+    "test:meridian": "node tests/meridian-widget.js",
     "build": "node scripts/check-assets.js && vite build && npm run build:widget",
     "portable": "npm run build && node scripts/portable.js",
     "preview": "vite preview",

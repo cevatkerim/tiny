@@ -1,8 +1,16 @@
 # Tiny Assistant for websites
 
-[Embed the voice bar](#embed-without-a-page-map) on an existing site or try it locally on the included sample dashboard. The dashboard uses fictional data and the same JavaScript module you can host on your own site.
+[Try the live Meridian demo](https://tiny-assistant-meridian.k-324.workers.dev/) or [embed the voice bar](#embed-without-a-page-map) on your own site. Both use the same JavaScript module.
 
-## Try it locally
+## Try Meridian without an extension
+
+Say “Find an article about electric cars,” tap a suggestion, or use the keyboard button. Choose **Open article** to follow a highlighted headline. In the [help center](https://tiny-assistant-meridian.k-324.workers.dev/help), try “Find print proofs.” [Inspect timing](https://tiny-assistant-meridian.k-324.workers.dev/?debug=1) to see TinyASR and matching time or adjust the silence delay.
+
+Meridian runs locally in the browser with no provider key. It matches the current page’s labels and headlines. The [Chrome extension](../extension/README.md) adds semantic indexing across pages, prefetch and optional Kev matching.
+
+The [embed script](../examples/meridian-bar.js) sets `theme: 'gold'` and supplies up to three sample commands in `prompts`. Tapping a prompt runs the text through the matcher. To run the same site locally, use `npm ci` and `npm run demo:widget`, then open [Meridian on port 4175](http://127.0.0.1:4175/). Run `npm run test:meridian` in another terminal. The self-contained Cloudflare Worker is `dist/meridian-widget.mjs`.
+
+## Try dashboard actions locally
 
 From the repository root, run these commands with Node.js 24 and npm.
 
@@ -125,6 +133,6 @@ For authenticated, cross-device continuity, a Cloudflare Worker could keep short
 
 ## Build and verification
 
-Start the [local dashboard](#try-it-locally), then run `npm test` and `npm run test:widget` in another terminal. Set `WIDGET_URL` to test your own deployment of the example. Tests cover a separate site without route configuration, a simulated microphone, speech recognition, action validation, restored highlights and mocked provider responses.
+Start the [local dashboard](#try-dashboard-actions-locally), then run `npm test` and `npm run test:widget` in another terminal. Set `WIDGET_URL` to test your own deployment of the example. Tests cover a separate site without route configuration, a simulated microphone, speech recognition, action validation, restored highlights and mocked provider responses.
 
-`npm run build:widget` builds the demo alone. The six public files go into `dist/widget/`. The standalone Cloudflare module in `dist/widget-worker.mjs` serves only those files. It contains no provider secrets or model bindings. The separate recorder and its local bridge stay out of the Worker.
+`npm run build:widget` builds two separate Cloudflare Workers. The dashboard Worker in `dist/widget-worker.mjs` serves the six files in `dist/widget/`. The Meridian Worker serves the magazine, widget and license notices. Both builds exclude provider secrets, the recorder and its local bridge.

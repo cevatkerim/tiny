@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import meridian from '../examples/reading-room.mjs';
+import embedded from '../dist/meridian-widget.mjs';
 import { assistantUI } from './assistant-ui.js';
 import { fixture } from './extension-fixture.js';
 
@@ -82,6 +83,20 @@ async function extension() {
   }
 }
 
+async function magazine() {
+  const page = await browser.newPage({ viewport: { width: 1060, height: 800 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== widgetOrigin) return route.abort();
+    const response = await embedded.fetch(new Request(url));
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+  });
+  await page.goto(widgetOrigin);
+  await page.locator('#tiny-guide .prompts').waitFor();
+  await capture(page, 'meridian-widget');
+  await page.close();
+}
+
 async function widget() {
   const page = await browser.newPage({ viewport: { width: 1170, height: 830 }, deviceScaleFactor: 1.5, serviceWorkers: 'block' });
   const ui = selector => page.locator('#tiny-guide').locator(selector);
@@ -97,6 +112,7 @@ async function widget() {
 }
 
 try {
+  await magazine();
   await widget();
   await extension();
 } finally {

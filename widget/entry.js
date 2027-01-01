@@ -1,4 +1,4 @@
-import { createElement, ArrowUp, Check, CircleCheck, Info, Keyboard, Mic, Settings, Trash2, X } from 'lucide';
+import { createElement, ArrowRight, ArrowUp, ArrowUpRight, Check, CircleCheck, Info, Keyboard, Mic, Settings, Trash2, X } from 'lucide';
 import { createSession, matchDestination } from './session.js';
 import { createVoice } from './voice.js';
 import { setupMatching } from './settings.js';
@@ -15,6 +15,7 @@ const markup = `
       <span class="status" role="status"></span>
       <button class="dismiss tool" aria-label="Dismiss"></button>
     </div>
+    <a class="read-story" hidden>Open article</a>
     <div class="choices" hidden></div>
     <div class="history" hidden>
       <div><div class="previous"></div><div class="meta"></div></div>
@@ -45,7 +46,8 @@ const markup = `
     </form>
   </div>`;
 
-export function mountGuide({ name = 'Guide', scope = 'site', destinations, resolve, onSettings, perform, personalKey = false, debug = false } = {}) {
+export function mountGuide({ name = 'Guide', scope = 'site', destinations, resolve, onSettings, perform,
+  personalKey = false, debug = false, theme, prompts = [] } = {}) {
   const page = destinations ? null : pageLocator(scope);
   if (page) destinations = page.items;
   if (!scope || document.getElementById('tiny-guide')) {
@@ -70,6 +72,8 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   const events = new AbortController();
   const host = document.createElement('div');
   host.id = 'tiny-guide';
+  const gold = theme === 'gold';
+  if (gold) host.dataset.theme = 'gold';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = markup;
   const style = document.createElement('style');
@@ -80,7 +84,9 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   const draft = $('.draft'), track = $('.track');
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
-  const wave = ribbon(canvas);
+  const wave = ribbon(canvas, gold);
+  const article = $('.read-story');
+  article.append(icon(ArrowRight));
   bar.setAttribute('aria-label', name + ' voice controls');
   $('.name').textContent = 'Talk to ' + name;
   for (const [sel, glyph] of [['.spot button', X], ['.orb', Mic], ['.keyboard', Keyboard], ['.settings', Settings],
@@ -131,15 +137,21 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   function hideFeedback() {
     clearTimeout(timeout);
     feedback.hidden = true;
+    article.hidden = true;
+    article.removeAttribute('href');
+    article.onclick = null;
+    feedback.classList.remove('prompts');
   }
-  function show(text, expanded = false, success = false) {
+  function show(text, options = {}) {
+    const { choices, success } = options;
+    const expanded = !!choices;
     hideFeedback();
     feedback.hidden = false;
     feedback.classList.toggle('expanded', expanded);
     $('.result > svg')?.remove();
     $('.result').prepend(icon(success ? CircleCheck : Info));
     $('.status').textContent = text;
-    if (expanded) renderChoices();
+    if (expanded) choices();
     $('.choices').hidden = !expanded;
     const previous = state.messages.findLast(m => m.role === 'user');
     $('.history').hidden = !expanded || !previous;
@@ -182,13 +194,14 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
         draft.textContent = text;
         draft.scrollTop = draft.scrollHeight;
       },
-      onText(text, timing) { run(text, null, { ...timing, listeningAt, firstDraft }); },
+      onText(text, timing) { run(text, { source: 'voice', timing: { ...timing, listeningAt, firstDraft } }); },
       onError(message) { show(message); },
     });
     voice.start(inspector?.silenceMs);
   }
 
   function removeSpot() {
+    if (!article.hidden) hideFeedback();
     layout.disconnect();
     removal.disconnect();
     target = undefined;
@@ -231,7 +244,20 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     position();
     if (!state.arrived) {
       state.arrived = true;
-      show(result || item.hint || 'Highlighted “' + item.name + '”', false, true);
+      show(result || item.hint || 'Highlighted “' + item.name + '”', { success: true });
+      // Only offer the same link the visitor can already follow. A model
+      // cannot supply its URL. Recheck the live headline on confirmation.
+      if (page && item.kind === 'article' && item.href) {
+        article.href = item.href;
+        article.hidden = false;
+        article.onclick = event => {
+          if (page.scan().some(i => i.id === item.id && i.element === target && i.href === item.href)) return;
+          event.preventDefault();
+          removeSpot();
+          show('The page changed. Try that search again.');
+        };
+        clearTimeout(timeout);
+      }
     }
   }
   function restore() {
@@ -252,7 +278,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
       if (firstVisit) session.save(state);
     } else removeSpot();
   }
-  async function run(value, choice, timing) {
+  async function run(value, { choice, timing, source = 'typed' } = {}) {
     const submittedAt = performance.now();
     const text = value.trim().slice(0, 500);
     if (!text || request) return;
@@ -261,7 +287,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     if (/^(?:cancel|never ?mind|stop|forget it)\W*$/i.test(text)) return;
     if (/\b(?:do not|don['’]?t|never|cancel)\b/i.test(text)) return show('Cancelled. Nothing changed.');
     const command = inspector?.ledger.beginCommand({
-      text, timing, submittedAt, source: timing ? 'voice' : choice ? 'shortcut' : 'typed',
+      text, timing, submittedAt, source,
     });
     const lookup = resolve && ((query, context) => resolve(query, { ...context, command }));
     const current = state.current;
@@ -311,7 +337,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     state.current = state.highlight = item?.id || '';
     if (!item) {
       session.save(state);
-      show(failed ? 'AI unavailable. Choose a task.' : 'Which task did you mean?', true);
+      show(failed ? 'AI unavailable. Choose a task.' : 'Which task did you mean?', { choices: renderChoices });
       complete(failed ? 'AI unavailable' : 'Needs clarification', 'result');
       return;
     }
@@ -341,7 +367,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     state = session.clear();
     inspector?.ledger.clear();
     latency = '';
-    show('Session cleared.', false, true);
+    show('Session cleared.', { success: true });
   }
   function renderChoices() {
     const choices = $('.choices');
@@ -349,14 +375,27 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     for (const item of page ? page.suggestions() : destinations) {
       const button = document.createElement('button');
       button.textContent = item.short || item.name || item.label;
-      button.onclick = () => run(item.name || item.label, item);
+      button.onclick = () => run(item.name || item.label, { choice: item, source: 'shortcut' });
+      choices.append(button);
+    }
+  }
+  function renderPrompts() {
+    feedback.classList.add('prompts');
+    const choices = $('.choices');
+    choices.replaceChildren();
+    for (const prompt of prompts.slice(0, 3)) {
+      const button = document.createElement('button');
+      button.textContent = prompt;
+      button.append(icon(ArrowUpRight));
+      // Go through the same matching path as a typed or spoken request.
+      button.onclick = () => run(prompt, { source: 'shortcut' });
       choices.append(button);
     }
   }
   $('.talk').onclick = open;
   $('.keyboard').onclick = () => {
     mode('typing');
-    show('Try a command', true);
+    show('Try a command', { choices: prompts.length ? renderPrompts : renderChoices });
     input.focus({ preventScroll: true });
   };
   $('.type').onsubmit = e => {
@@ -400,6 +439,12 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   setResolver(resolve);
   mode('idle');
   restore();
+  if (prompts.length && !state.messages.length && !target && !debug?.open) {
+    show('Try saying or typing', { choices: renderPrompts });
+    window.addEventListener('scroll', () => {
+      if (bar.dataset.state === 'idle' && feedback.classList.contains('prompts')) hideFeedback();
+    }, { once: true, signal });
+  }
   return { open, close, clear, setResolver, destroy() {
     close();
     removeSpot();

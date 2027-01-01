@@ -2,6 +2,10 @@
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Tiny Assistant is an unpacked Manifest V3 extension for desktop Chrome 116 or later.
 
+![The Chrome extension suggesting stories on Meridian](../docs/images/voice-bar.png)
+
+[Try the embedded version without installing](https://tiny-assistant-meridian.k-324.workers.dev/). For the extension walkthrough below, use [Meridian without the widget](https://tiny-guide-reading-room.k-324.workers.dev/) so only one bar appears.
+
 ## Install one edition
 
 Download one extension ZIP from [GitHub Releases](https://github.com/cevatkerim/tiny/releases/latest) or [build it yourself](#build-and-test). GitHub’s automatically generated **Source code** archives need a build step. There is no Chrome Web Store release. Choose one edition to avoid two overlays.

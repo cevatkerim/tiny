@@ -190,3 +190,65 @@ input::placeholder { color: #b6b8d5 }
 #matching:not(:has(option[value="cascade"]:checked)) .cascade-note { display: none }
 .choices button { overflow-wrap: anywhere; max-height: 55px; overflow: hidden }
 .choices { overflow-y: auto; max-height: min(230px, 38dvh) }
+
+.read-story {
+  justify-self: end; display: inline-flex; gap: 7px; align-items: center;
+  font-weight: 650; color: white; text-decoration: none; margin-top: 6px;
+  padding: 8px 14px; border-radius: 22px; background: #5845dc;
+}
+.read-story svg { width: 16px; height: 16px }
+.read-story:hover { filter: brightness(1.07) }
+.feedback.prompts { width: min(358px, var(--bounds)); padding: 7px 8px }
+.prompts .result { padding-left: 11px }
+.prompts .result > svg { display: none }
+.prompts .status { font-size: 12px; color: #656b84; font-weight: 550 }
+.prompts .choices { margin-top: 1px; grid-template-columns: 1fr; gap: 0 }
+.prompts .choices button {
+  justify-content: space-between; text-align: left; font-size: 14px;
+  padding: 9px 11px; background: transparent; color: inherit;
+}
+.prompts .choices button:hover { background: #f3f2ff }
+.prompts .choices svg { width: 16px; height: 16px; opacity: .65 }
+@media (max-height: 490px) {
+  .feedback.expanded { max-height: 60dvh; overflow-y: auto }
+}
+
+/* The embedded bar can share the extension's charcoal and gold palette. */
+:host([data-theme=gold]) {
+  --gold: #ffc23d;
+  --ink: #1c1a17;
+  --panel: #fffcf0;
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+}
+:host([data-theme=gold]) .bar {
+  --rim: linear-gradient(132deg,#ffdf81,#8c713e 21%,#68635c 43%,#58534e 73%,#ad8540);
+  box-shadow: 0 12px 32px #211b1242, 0 3px 8px #211b122b;
+}
+:host([data-theme=gold]) .bar[data-state=idle] { width: min(376px,var(--bounds)) }
+:host([data-theme=gold]) .bar::before { background: linear-gradient(115deg,#ffbd2b,#ffb51f80 45%,transparent 84%) }
+:host([data-theme=gold]) .bar::after { background: linear-gradient(112deg,#302916,#202023 32%,#18181b 90%); box-shadow: inset 0 1px 2px #fff2 }
+:host([data-theme=gold]) .talk { font-size: 16px; font-weight: 660; letter-spacing: -.03em }
+:host([data-theme=gold]) :is(.orb,.finish,.send,.read-story) {
+  background: linear-gradient(160deg,#ffcf60,var(--gold) 58%,#ffb934);
+  color: #221909; box-shadow: inset 0 1px 2px #fff7, 0 2px 6px #0001;
+}
+:host([data-theme=gold]) .orb svg { filter: none }
+:host([data-theme=gold]) canvas { filter: drop-shadow(0 0 4px #ffbd2b66) }
+:host([data-theme=gold]) .fill { background: linear-gradient(90deg,#ffb326,#ffe59f) }
+:host([data-theme=gold]) .bar :is(.tool,.percent) { color: #e6e3dc }
+:host([data-theme=gold]) input::placeholder { color: #b7b6af }
+:host([data-theme=gold]) .feedback {
+  background: var(--panel); border-color: #29241420;
+  box-shadow: 0 8px 26px #19171324, 0 1px 3px #19171318;
+}
+:host([data-theme=gold]) .feedback :is(.tool,.history,.meta), :host([data-theme=gold]) .prompts .status { color: #6a6153 }
+:host([data-theme=gold]) .feedback .result > svg { color: #996307 }
+:host([data-theme=gold]) .choices button { color: var(--ink); background: #fff0c8 }
+:host([data-theme=gold]) .prompts .choices button { background: transparent }
+:host([data-theme=gold]) .feedback button:hover { background: #ffe5a0 }
+:host([data-theme=gold]) .spot {
+  border-color: #e79406; box-shadow: 0 0 0 5px #ffba2852,0 0 15px #f4a30035;
+}
+:host([data-theme=gold]) .spot button { background: var(--ink); color: var(--gold) }
+:host([data-theme=gold]) :is(button,a):focus-visible { outline: 3px solid #ca8100; outline-offset: 1px }

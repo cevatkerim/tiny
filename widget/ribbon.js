@@ -1,6 +1,6 @@
 // A small, static signature when idle. Live strands use recent mic levels
 // so a consonant produces a short peak and a pause settles back to a line.
-export function ribbon(canvas) {
+export function ribbon(canvas, gold = false) {
   const ctx = canvas.getContext('2d');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const levels = new Float32Array(24);
@@ -16,12 +16,12 @@ export function ribbon(canvas) {
       const t = reduced.matches || idle ? .4 : time / 650;
       amplitude += (levels[0] - amplitude) * (levels[0] > amplitude ? .55 : .18);
       const gradient = ctx.createLinearGradient(0, 0, w, 0);
-      gradient.addColorStop(0, '#25d6ff00');
-      gradient.addColorStop(.14, '#4ceaff');
-      gradient.addColorStop(.37, '#7ea2ff');
-      gradient.addColorStop(.58, '#ba86ff');
-      gradient.addColorStop(.82, '#ff82d9');
-      gradient.addColorStop(1, '#e860fd00');
+      gradient.addColorStop(0, gold ? '#ffc23d00' : '#25d6ff00');
+      gradient.addColorStop(.14, gold ? '#f69c18' : '#4ceaff');
+      gradient.addColorStop(.37, gold ? '#ffca50' : '#7ea2ff');
+      gradient.addColorStop(.58, gold ? '#ffd982' : '#ba86ff');
+      gradient.addColorStop(.82, gold ? '#f0a726' : '#ff82d9');
+      gradient.addColorStop(1, gold ? '#ffab2000' : '#e860fd00');
       ctx.clearRect(0, 0, w, h);
       ctx.strokeStyle = gradient;
       ctx.globalCompositeOperation = 'lighter';

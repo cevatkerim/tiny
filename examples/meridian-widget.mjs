@@ -1,0 +1,78 @@
+// A separate deployment wraps the unmodified extension test site. All pages
+// import the published widget as-is. No API credentials or server inference.
+import meridian from './reading-room.mjs';
+import widget from '../dist/widget/tiny-guide.js?raw';
+import licenses from '../dist/widget/licenses.txt?raw';
+import logo from '../extension/icon.svg?raw';
+import client from './meridian-bar.js?raw';
+import styles from './meridian-widget.css?raw';
+
+const files = new Map([
+  ['/tiny-guide.js', ['text/javascript', widget]],
+  ['/meridian-bar.js', ['text/javascript', client]],
+  ['/tiny.svg', ['image/svg+xml', logo]],
+  ['/licenses.txt', ['text/plain', licenses]],
+]);
+const policy = [
+  "default-src 'none'", "script-src 'self' blob: 'wasm-unsafe-eval'",
+  "worker-src blob:", "style-src 'unsafe-inline'", "img-src 'self'",
+  "connect-src https://dkaraush.github.io/tinyasr/",
+  "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+].join('; ');
+const headers = {
+  'Content-Security-Policy': policy,
+  'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex, nofollow',
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'no-cache',
+};
+
+const badge = `<button type="button" class="tiny-badge" data-guide-ignore popovertarget="about-tiny"
+    aria-label="About the Tiny Assistant demo">
+  <img src="/tiny.svg" alt="" width="24" height="24">
+  <span>Tiny Assistant</span>
+  <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.7" fill="none"/></svg>
+</button>`;
+
+function about(debug) {
+  return `<aside popover id="about-tiny" aria-label="About Tiny Assistant" data-guide-ignore>
+    <div><img src="/tiny.svg" alt="" width="32" height="32"><strong>Tiny Assistant</strong>
+    <button popovertarget="about-tiny" popovertargetaction="hide" aria-label="Close">×</button></div>
+    <p>Find a headline or control on this page. Choose <strong>Talk to Tiny</strong> to speak in English or tap the keyboard to type.</p>
+    <p>Speech and matching run on this device. The first voice command downloads about 36 MB. No account or API key needed.</p>
+    <div><a href="https://github.com/cevatkerim/tiny">GitHub</a>
+    <a href="${debug ? '?' : '?debug=1'}">${debug ? 'Exit debug' : 'Inspect timing'}</a>
+    <a href="/licenses.txt">Licenses</a></div>
+  </aside>`;
+}
+
+export default {
+  async fetch(request) {
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
+    }
+    const { pathname, searchParams } = new URL(request.url);
+    const file = files.get(pathname);
+    let status = 200, [type, content] = file || ['text/html'];
+    if (!file) {
+      const page = meridian.fetch(request);
+      // The action audit is specific to the extension's prefetch panel.
+      if (!page.ok || /^\/checks\/?$/.test(pathname)) {
+        status = 404;
+        type = 'text/plain';
+        content = 'Page not found';
+      } else {
+        content = (await page.text())
+          .replace('<title>', '<link rel="icon" href="/tiny.svg"><title>')
+          .replace('</style>', () => styles + '</style>')
+          .replace('<small>Sample edition</small>', badge)
+          .replace('</html>', () => about(searchParams.get('debug') === '1') +
+            '<script type="module" src="/meridian-bar.js"></script></html>');
+      }
+    }
+    return new Response(request.method === 'HEAD' ? null : content, {
+      status, headers: { ...headers, 'Content-Type': type + '; charset=utf-8' },
+    });
+  },
+};

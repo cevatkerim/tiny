@@ -36,3 +36,13 @@ for (const name of ['index.html', 'site.js', 'site.css', 'guide.js', 'tiny-guide
 }
 const worker = read('widget/worker.js').replace('/*STATIC_FILES*/ {}', () => JSON.stringify(files));
 writeFileSync('dist/widget-worker.mjs', worker);
+
+// Keep Meridian independent of the dashboard and the extension test origin.
+// The Worker includes only the magazine, widget module and their notices.
+await build({
+  configFile: false, publicDir: false,
+  build: {
+    lib: { entry: 'examples/meridian-widget.mjs', formats: ['es'], fileName: () => 'meridian-widget.mjs' },
+    outDir: 'dist', emptyOutDir: false,
+  },
+});

@@ -7,15 +7,17 @@
   Speech recognition and intent matching run on your device by default.
 </p>
 <p align="center">
-  <a href="#install-the-chrome-extension"><strong>Download for Chrome</strong></a> ·
+  <a href="https://tiny-assistant-meridian.k-324.workers.dev/"><strong>Try it on Meridian</strong></a> ·
+  <a href="#install-the-chrome-extension">Download for Chrome</a> ·
   <a href="#models-and-dependencies">Models and dependencies</a> ·
-  <a href="#search-by-meaning">Search by meaning</a> ·
   <a href="#embed-the-bar">Embed the widget</a>
 </p>
 
-![Tiny Assistant suggesting stories above the voice bar on Meridian](docs/images/voice-bar.png)
+[![Try the embedded Tiny Assistant on Meridian, a sample magazine with clickable voice commands](docs/images/meridian-widget.png)](https://tiny-assistant-meridian.k-324.workers.dev/)
 
-**“Show me something about spacewalks.”** Say it or type it into Tiny Assistant. Tiny highlights the matching headline and lets you choose whether to open it. No account or API key is required.
+**[Try Tiny Assistant without installing anything](https://tiny-assistant-meridian.k-324.workers.dev/)** on Meridian, a sample magazine. Choose **Talk to Tiny** and say “Find an article about electric cars.” Tiny highlights the headline. Choose **Open article** to read it.
+
+You can also tap a suggestion or type with the keyboard button. Speech and matching run on your device. The first voice command downloads about 36 MB. No account or API key is required. [Inspect command timing](https://tiny-assistant-meridian.k-324.workers.dev/?debug=1).
 
 ## Install the Chrome extension
 
@@ -27,7 +29,7 @@ Use Tiny on sites you choose, even if they haven’t installed the widget. Pick 
 | [**Kev** · 367 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Kev.zip) | Everything in Standard plus **Kev Browser Use 0.6B** for matching paraphrases to controls. Experimental. |
 
 1. Extract the ZIP. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`.
-2. Visit [Meridian news](https://tiny-guide-reading-room.k-324.workers.dev/). Click the Tiny Assistant toolbar icon and turn on **Enable on this site**. Leave **Remember this site** checked to restore the bar on future visits, or uncheck it for one tab.
+2. Visit [Meridian without the widget](https://tiny-guide-reading-room.k-324.workers.dev/) to test the extension. Click the Tiny Assistant toolbar icon and turn on **Enable on this site**. Leave **Remember this site** checked to restore the bar on future visits, or uncheck it for one tab.
 3. Move the pointer to the bottom center or press **Alt+Shift+S** (**Option+Shift+S** on Mac). Choose **Talk to Tiny**. The first time, allow microphone access in the extension tab, return to Meridian and tap again.
 4. Ask about spacewalks. Choose **Open article** to read **Two spacewalks to keep a station cool**.
 
@@ -62,7 +64,7 @@ Keep secrets out of typed commands. The host page can observe keystrokes.
 
 ## Search by meaning
 
-Turn on **Search by meaning** in the extension popup. Tiny indexes content as you browse. **Keep index for 7 days** saves titles, paths and embeddings in the extension’s IndexedDB so you can search again after a restart.
+The embedded demo searches the current page. For cross-page search, turn on **Search by meaning** in the extension popup. Tiny indexes content as you browse. **Keep index for 7 days** saves titles, paths and embeddings in the extension’s IndexedDB so you can search again after a restart.
 
 - **Find a detail inside a story.** On [Meridian](https://tiny-guide-reading-room.k-324.workers.dev/), open **Two spacewalks to keep a station cool**. Wait for it to appear in **Debug → Index**, return to the homepage and ask “Find the story about torn gloves.”
 - **Search pages you haven’t visited.** On [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help), enable **Prefetch linked pages** and wait for indexing. Ask “How do I recover a deleted file?” Tiny highlights **Version history**.
