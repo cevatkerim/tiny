@@ -138,13 +138,14 @@ export function nearControl(names, entries) {
   const spoken = names.map(sound).filter(name => name.length >= 4 && name.length <= 48);
   let near = [];
   for (const item of entries) {
-    if (!['nav', 'button', 'link'].includes(item.kind) || item.offscreen || item.name.length > 48) continue;
+    if (!['nav', 'button', 'link'].includes(item.kind) || item.name.length > 48) continue;
     const label = sound(item.name);
     if (label.length < 4) continue;
     const score = Math.min(...spoken.filter(name => name[0] === label[0])
       .map(name => distance(name, label) / Math.max(name.length, label.length)));
     if (score <= 0.4) near.push({ item, label, score });
   }
+  if (near.some(row => !row.item.offscreen)) near = near.filter(row => !row.item.offscreen);
   const best = Math.min(...near.map(row => row.score));
   near = near.filter(row => row.score <= best + 0.15);
   for (const rows of [near, near.filter(row => row.item.toolbar)]) {
