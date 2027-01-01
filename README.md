@@ -1,112 +1,93 @@
 <p align="center">
-  <img src="extension/icon128.png" alt="" width="76" height="76">
+  <img src="extension/icon128.png" alt="" width="68" height="68">
 </p>
 <h1 align="center">Tiny Assistant</h1>
 <p align="center">
-  Find a control, a help page or a story by describing it out loud.<br>
-  Speech recognition, search and intent matching run in your browser by default.
+  Navigate websites by voice with a Chrome extension or an embeddable widget.<br>
+  Speech recognition and intent matching run on your device by default.
 </p>
 <p align="center">
-  <a href="https://github.com/cevatkerim/tiny/releases/latest"><strong>Download for Chrome</strong></a> ·
-  <a href="https://tinyasr-orbit-guide.k-324.workers.dev/">Try the live widget</a> ·
-  <a href="widget/README.md">Embed on your site</a> ·
-  <a href="docs/RECORDER.md">Run the recorder</a>
+  <a href="#install-the-chrome-extension"><strong>Download for Chrome</strong></a> ·
+  <a href="https://tinyasr-orbit-guide.k-324.workers.dev/">Try the live demo</a> ·
+  <a href="#models-and-dependencies">Models and dependencies</a> ·
+  <a href="#embed-the-bar">Embed the widget</a>
 </p>
 
-![Tiny Assistant offering three headline suggestions above its voice bar on Meridian](docs/images/voice-bar.png)
+![Tiny Assistant suggesting stories above the voice bar on Meridian](docs/images/voice-bar.png)
 
-Ask **“How do I recover a deleted file?”** and Tiny can highlight **Version history**, even when those words never appear in your question. Speak or type into the bar, review the match and choose whether to follow the link. You can try the local features without an account or API key.
-
-| What you want to do | Where to start |
-| --- | --- |
-| Navigate websites you use | The [Chrome extension](extension/README.md) adds the bar to sites you choose. It can remember the site and search a saved index when you return. |
-| Add voice navigation to your own product | The [JavaScript widget](widget/README.md) discovers page controls. Site owners can connect specific app actions. |
-| Transcribe a recording or measure latency | The [recorder](docs/RECORDER.md) streams drafts and final text, exports subtitles and supports optional text replies. |
-
-## Try a voice command
-
-Open the [Orbit demo](https://tinyasr-orbit-guide.k-324.workers.dev/) in a recent browser. The demo has the widget built in. Choose **Talk to Orbit** and allow microphone access, or use the keyboard button. The first voice command downloads about 36 MB of speech assets.
-
-| Try saying | What to look for |
-| --- | --- |
-| “Where is the reporting period?” | A highlight around the date selector on Overview. |
-| “Show the last seven days of workflow activity.” | The dashboard changes its reporting period. |
-| “Where can I download my invoice?” | Orbit opens Billing and points to the latest invoice control. |
-
-Orbit uses fictional data and a [small action adapter](widget/site/actions.js). The extension can highlight controls on other sites. It never submits forms or presses arbitrary buttons on your behalf.
-
-<details>
-<summary>See the embedded widget on Orbit</summary>
-
-![The Orbit dashboard with its voice command bar](docs/images/widget.png)
-
-[Open the timing inspector](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) and compare the same command with a 920 ms and a 400 ms silence delay. A shorter wait can cut off a natural pause. [How to read the timing breakdown](widget/README.md#read-the-timing-breakdown)
-
-</details>
+**Try it without installing anything.** Open [Orbit](https://tinyasr-orbit-guide.k-324.workers.dev/), choose **Talk to Orbit** and ask **“Where can I download my invoice?”** The widget opens Billing and highlights the latest invoice. The first voice command downloads about 36 MB. You can also type. No account or API key is required.
 
 ## Install the Chrome extension
 
-Choose one ZIP from the [latest GitHub release](https://github.com/cevatkerim/tiny/releases/latest). Both editions include the speech and search models. No build tools or API key are needed.
+Use Tiny on sites you choose, even if they haven’t installed the widget. Pick one ZIP from the [latest release](https://github.com/cevatkerim/tiny/releases/latest) for desktop Chrome 116 or later.
 
-| Download | Choose this if you want |
+| Download | What’s included |
 | --- | --- |
-| [**Standard** · 54 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Chrome.zip) | Voice commands, local label matching and MiniLM search. Start here. |
-| [**Kev** · 367 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Kev.zip) | Everything in Standard plus an experimental local 0.6B model for matching paraphrases to controls. |
+| [**Standard** · 54 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Chrome.zip) | Start here for voice commands, local word matching and semantic search. |
+| [**Kev** · 367 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Kev.zip) | Everything in Standard plus **Kev Browser Use 0.6B** for matching paraphrases to controls. Experimental. |
 
-1. Extract the ZIP to a folder you can keep. In desktop Chrome 116 or later, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the extracted folder containing `manifest.json`. Pin Tiny Assistant in the toolbar.
-2. Visit [Meridian news](https://tiny-guide-reading-room.k-324.workers.dev/). Click the toolbar icon, leave **Remember this site** checked, turn on **Enable on this site** and approve Chrome’s site access prompt.
-3. Move the pointer to the bottom center or press **Alt+Shift+S** (**Option+Shift+S** on Mac). Choose **Talk to Tiny** or the keyboard. For the first microphone permission, follow the extension tab and then return to the page.
+1. Extract the ZIP. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`.
+2. Visit [Meridian news](https://tiny-guide-reading-room.k-324.workers.dev/). Click the Tiny Assistant toolbar icon and turn on **Enable on this site**. Leave **Remember this site** checked to restore the bar on future visits, or uncheck it for one tab.
+3. Move the pointer to the bottom center or press **Alt+Shift+S** (**Option+Shift+S** on Mac). Choose **Talk to Tiny**. The first time, allow microphone access in the extension tab, return to Meridian and tap again.
+4. Say or type **“Show me something about spacewalks.”** Tiny highlights the story. Choose **Open article** to read it.
 
-[Verify the download and update an existing installation](extension/README.md#install-one-edition) · [Build from source](#development)
+[Verify or update your installation](extension/README.md#install-one-edition) · [Site permissions](extension/README.md#remember-a-site) · [Build from source](#development)
 
-### Remember a site and search it again
+## Models and dependencies
 
-**Remember this site** brings the bar back when you revisit the same origin, open a new tab there or restart Chrome. Tiny saves your bar preferences and checks the Chrome grant each time. Uncheck the option before enabling to try it in one tab.
+The extension and widget share a [local matcher](engine/ranking.js) that compares your words with page labels. Both extension ZIPs include all the model files they need.
 
-**Search by meaning** indexes eligible content as you browse. Switch on **Keep index for 7 days** to reuse titles, paths and embeddings after a restart. The index lives in extension-owned IndexedDB. Sites cannot read it. Raw passages are discarded after encoding.
+| On-device model | Where it runs and what it does |
+| --- | --- |
+| [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) | Transcribes speech in real time in the extension, widget and recorder. |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | Detects speech in microphone audio wherever TinyASR runs. |
+| [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) · `q8` | Both extension editions use 384-dimensional embeddings to search by meaning and flag likely action links before prefetch. |
+| [Kev Browser Use 0.6B](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX) · `q4f16` | The Kev edition scores up to ten candidate controls and can choose “none.” A prediction alone never clicks a button. |
 
-**Prefetch linked pages** is a separate choice. It lets Tiny read eligible public links from the active page. It starts off and stays off after a restart, even when the bar and index return.
+Voice commands use English. The [standalone recorder](docs/RECORDER.md) also transcribes Russian and Ukrainian and can export subtitles.
 
-[Site permissions and data removal](extension/README.md#remember-a-site) · [Storage limits](extension/README.md#storage-and-privacy)
+<details>
+<summary>Runtime versions, model sources and build tools</summary>
 
-### Test the search
+- The [speech worker](public/recognizer.js) uses [TinyASR WebAssembly API 10](https://github.com/dkaraush/tinyasr), the `en-ru-uk` language pack and Silero VAD from [revision 82df8aa](https://github.com/dkaraush/tinyasr/tree/82df8aaa266baacd80f54f80459028dd24e55b31).
+- The extension runs MiniLM and Kev in Web Workers using [Transformers.js 4.3.0](https://github.com/huggingface/transformers.js) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) on WebAssembly. No GPU is required.
+- [open-jev 0.1.2](https://github.com/nico-martin/open-jev) runs Kev Browser Use, a browser-specific fine-tune of [Kev](https://huggingface.co/jaredpalmer/kev-0.6b) based on [Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base). See the [runtime versions](extension/kev/package.json), [model revisions and checksums](extension/kev/build.js) and [local benchmarks](engine/jev-options.md#what-we-measured).
+- The [main package](package.json) uses Vite for builds, Playwright Core for browser tests, Lucide for icons, Albert Sans and Inter for fonts, and `ws` for the recorder’s optional Realtime bridge.
 
-The [Meridian example](examples/reading-room.mjs) contains ordinary HTML with no Tiny integration. Use the hosted links below or run `npm run demo` to serve the same pages on your machine at `http://127.0.0.1:4174`.
+</details>
 
-| Page | Say or type | Expected result |
-| --- | --- | --- |
-| [News](https://tiny-guide-reading-room.k-324.workers.dev/) | “Show me something about spacewalks.” | **Two spacewalks to keep a station cool** |
-| [News](https://tiny-guide-reading-room.k-324.workers.dev/) | “Paying for teeth treatment” | **What dental insurance really covers** |
-| [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help) | “How do I recover a deleted file?” | **Version history** |
-| [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help) | “How do I stop white borders after trimming?” | **Print proofs** |
+**Optional cloud matching.** Connect your own OpenRouter key to use [Jev 1.16](engine/jev-options.md), Mistral 5 Nano or GPT-4.1 Mini. Each request can send your command text and up to 32 short page labels. Audio and the site index stay local. Provider charges may apply.
 
-Turn on **Search by meaning** for these examples. For questions about details inside a guide, open it once or enable **Prefetch linked pages** on the demo and wait for indexing to finish.
+Keep secrets out of typed commands. The host page can observe keystrokes.
 
-![Tiny highlights the Version history guide on the Studio Help page](docs/images/search-result.png)
+## Search by meaning
 
-**Try a detail that is missing from the headline.** Open [the spacewalk story](https://tiny-guide-reading-room.k-324.workers.dev/orbit) with search and seven-day storage enabled. Wait for the story to appear in **Debug → Index**. Restart Chrome and open [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help) in a new tab. Ask “Find the story about torn gloves.” Tiny can find the story from the saved index while prefetch is off.
+Turn on **Search by meaning** in the extension popup. Tiny indexes content as you browse. **Keep index for 7 days** saves titles, paths and embeddings in the extension’s IndexedDB so you can search again after a restart.
 
-### Inspect a decision
+- **Find a detail inside a story.** Open [Two spacewalks to keep a station cool](https://tiny-guide-reading-room.k-324.workers.dev/orbit). Wait for it to appear in **Debug → Index**, return to [Meridian](https://tiny-guide-reading-room.k-324.workers.dev/) and ask “Find the story about torn gloves.”
+- **Search pages you haven’t visited.** On [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help), enable **Prefetch linked pages** and wait for indexing. Ask “How do I recover a deleted file?” Tiny highlights **Version history**.
 
-On the [action check demo](https://tiny-guide-reading-room.k-324.workers.dev/checks), enable search and prefetch. Choose **Open debug panel → Prefetch → Actions**. Expand a row to see the evidence.
+![Tiny highlights Version history on Studio Help after a question about recovering a deleted file](docs/images/search-result.png)
 
-* **Rules** skip explicit actions such as “Add to cart”, “Delete” and “Order now”.
-* **MiniLM** checks remaining candidates against local examples. “Take my money” scored **0.741** against “Take my payment”, above the **0.50** cutoff. The score measures similarity to an action example.
-* **Read** and **Skipped** show outcomes for other links, including duplicates, blocked URLs and unsuitable responses.
+**Prefetch is off by default.** It requests eligible same-origin pages without cookies or redirects. Rules and MiniLM can miss action links, so only enable it on sites you trust. [Review the safeguards](extension/README.md#search-inside-unopened-pages).
 
-Only enable prefetch on trusted sites. The browser requests direct same-origin HTML without credentials or redirects. A server can still change state on a GET request, and the classifier can miss actions. [Read the safeguards and limits](extension/README.md#search-inside-unopened-pages).
+<details>
+<summary>Inspect skipped links, latency and cost</summary>
 
-The **Commands** tab groups speech timing, optional provider requests, token counts and reported cost by command. The bar works with Debug closed.
+Try the [action check demo](https://tiny-guide-reading-room.k-324.workers.dev/checks) with search and prefetch enabled. In **Open debug panel → Prefetch → Actions**, expand a link to see which rule or model score blocked it. **Commands** shows timing, requests and reported cost per command. Adjust **Silence delay** there to test shorter pauses.
 
 <p align="center">
-  <img src="docs/images/remember-site.png" width="328" alt="Chrome popup with Remember this site, Search by meaning and Keep index for 7 days enabled">
-  &nbsp;
-  <img src="docs/images/prefetch-actions.png" width="277" alt="Prefetch audit explaining why MiniLM blocked Take my money">
+  <img src="docs/images/remember-site.png" width="328" alt="Site permission and index settings">
+  <img src="docs/images/prefetch-actions.png" width="277" alt="Debug panel showing why MiniLM blocked a payment link">
 </p>
+
+[Debug panel guide](extension/README.md#inspect-decisions-in-debug) · [Storage and data removal](extension/README.md#storage-and-privacy)
+
+</details>
 
 ## Embed the bar
 
-Run `npm run build:widget` and serve `dist/widget/tiny-guide.js` and `dist/widget/licenses.txt` from your own HTTPS site. With the module at the site root, add this after the page UI renders.
+Run `npm ci` and `npm run build:widget`. Serve `dist/widget/tiny-guide.js` and `dist/widget/licenses.txt` from the root of your HTTPS site. Add the module after the page UI renders.
 
 ```html
 <script type="module">
@@ -116,40 +97,32 @@ Run `npm run build:widget` and serve `dist/widget/tiny-guide.js` and `dist/widge
 </script>
 ```
 
-Start with ordinary headings, links and accessible names. Use `data-guide-ignore` to exclude sensitive sections. See [integration examples](widget/README.md#site-owner-controls) for private backend matching, explicit destinations and app-specific actions. Never ship a shared provider key in client JavaScript.
+The widget discovers headings, links and controls by their accessible names. Use `data-guide-ignore` to exclude sensitive sections. [Connect specific app actions](widget/README.md#site-owner-controls) or [run entirely offline](widget/README.md#run-entirely-offline).
 
-## How it works
+<details>
+<summary>See the widget on Orbit</summary>
 
-| Stage | Implementation |
-| --- | --- |
-| Capture | [AudioWorklet](public/capture.js) produces 16 kHz audio frames. [TinyASR](public/recognizer.js) streams draft and final words. The [pause detector](engine/endpoint.js) ends a turn after silence and a stable draft. |
-| Discover | The [page scanner](engine/discover.js) collects visible controls, headings and links. Tiny [ranks labels](engine/ranking.js) locally and can return a highlight without calling a model. |
-| Retrieve | The extension [encodes text](extension/kev/embed-worker.js) in a worker and [ranks matches](engine/semantic.js) by meaning. Its [site index](extension/search.js) can reuse an [IndexedDB snapshot](extension/page-cache.js). |
-| Act | The [extension controller](extension/controller.js) checks the active document and the [page adapter](extension/page.js) verifies the target again. The [widget](widget/entry.js) uses the same speech and matching modules. |
+![The Orbit dashboard with its voice command bar](docs/images/widget.png)
 
-**Privacy.** Audio stays on the device. Optional OpenRouter matching in the extension and widget can send command text and up to 32 page labels. The recorder has its own [conversation and provider settings](docs/RECORDER.md#use-an-openrouter-key). Keep secrets out of typed commands because the host page can observe keystrokes.
+[Open the timing inspector](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) and say “Show the last seven days of workflow activity.” Orbit’s [action adapter](widget/site/actions.js) changes the reporting period. [Read the timing breakdown](widget/README.md#read-the-timing-breakdown).
+
+</details>
 
 ## Development
 
-[Build and test the extension](extension/README.md#build-and-test) · [Run the offline widget](widget/README.md#run-entirely-offline) · [Recorder setup and exports](docs/RECORDER.md) · [Compare Kev and Jev](engine/jev-options.md)
-
-Use Node.js 24, npm and `curl`. Run these commands from the repository root. The first extension build downloads pinned model files and verifies their checksums.
+Use Node.js 24, npm and `curl`. The first extension build downloads the pinned models and verifies their checksums.
 
 ```sh
 npm ci
 npm ci --prefix extension/kev --ignore-scripts
-npm test                       # Unit tests, no browser required
-npm run build:widget
-npm run test:widget
+npm test
 npm run build:extension
-npm run test:extension
-npm run screenshots            # Refresh docs/images using the local demos
 ```
 
-Load `dist/extension/` in Chrome using the [installation steps](#install-the-chrome-extension). To prepare both release ZIPs and their checksums, install `zip` and `unzip` and run `npm run release:prepare`.
+Load `dist/extension/` using the [installation steps](#install-the-chrome-extension). Run `npm run demo` for the local search examples or `npm run release:prepare` to package both ZIPs with checksums (requires `zip` and `unzip`).
 
-Browser tests use Chromium at `/usr/bin/chromium` or the path in `CHROME_BIN`. The [fixture](tests/extension-fixture.js) runs the packaged scripts and local models with simulated Chrome APIs. [Check site and microphone permission prompts in desktop Chrome](extension/README.md#check-a-release-in-desktop-chrome).
+[Extension builds and tests](extension/README.md#build-and-test) · [Widget integration](widget/README.md) · [Recorder setup](docs/RECORDER.md)
 
 ## License
 
-Tiny Assistant’s original code, documentation and examples are open source under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and the [licensing guide](docs/LICENSING.md) for attribution, third-party terms and the separate recorder sample.
+Tiny Assistant’s original code, documentation and examples use the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and the [licensing guide](docs/LICENSING.md) for third-party terms and the separate recorder sample.
