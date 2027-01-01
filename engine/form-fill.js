@@ -430,8 +430,12 @@ export function coerceSpoken(field, raw, { language, ...options } = {}) {
   }
   if (field.kind === 'checkbox') return coerce(field, localValue(raw, language, 'choice'), options);
   if (field.kind === 'datetime') {
-    const clock = raw.match(/\d{1,2}\s*[:.hH]\s*\d{2}(?!\d)/)?.[0];
-    return clock ? coerce(field, localValue(raw.replace(clock, ' '), language, 'date') + ' at ' + localValue(clock, language, 'time'), options) : direct;
+    const hit = raw.match(/\d{1,2}\s*(?:[:.h]|uhr)\s*\d{2}(?!\d)/i);
+    if (!hit) return direct;
+    // “in the afternoon” may stand on either side of the time.
+    const [clock] = hit, end = hit.index + clock.length;
+    const around = raw.slice(Math.max(0, hit.index - 15), hit.index) + ' ' + raw.slice(end, end + 25);
+    return coerce(field, localValue(raw.replace(clock, ' '), language, 'date') + ' at ' + localValue(clock + ' ' + around, language, 'time'), options);
   }
   const kind = spokenKinds[field.kind];
   const value = kind && coerce(field, localValue(raw, language, kind), options);

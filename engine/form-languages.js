@@ -119,6 +119,17 @@ export const knowsForms = language => !!profile(language);
 // Words this language uses for each kind of field, added to the English ones.
 export const fieldNames = language => profile(language)?.names;
 
+// “Nachricht nicht ändern” and “संदेश हैलो मत लिखो” refuse a change. A clear
+// “is” before the value, as in “Nachricht ist Nicht da”, makes it a value.
+const suffixes = /(?:지 ?마(?:세요|요)?|지 ?말아(?: ?(?:줘|주세요))?|ないで(?:ください|下さい)?)$/;
+function refuses(step, p, raw, before) {
+  if (step.op !== 'set' || step.from === undefined || /^["'“„«「]/.test(raw.trim())) return false;
+  let value = fold(raw).text.trim().replace(openers, '').replace(/[\s.,!?。！？،।۔]+$/, '');
+  value = value.slice(opening(value, p));
+  if (suffixes.test(value) || p.final && re(`${p.not}$`).test(value) && !(step.linked && re(`^${p.not}$`).test(value))) return true;
+  return re(`^${p.not}`).test(value) && (!step.linked || /(?:soll|muss|darf|moet|mag|ska|skal|ma)\s*$/.test(before));
+}
+
 const opening = (text, p) => text.match(re(`^(?:${p.so}[\\s,.،、，。:;!?]*)+`))?.[0].length || 0;
 
 export function localMayBeForm(text, language) {
@@ -231,7 +242,7 @@ export function parseLocalForm(input, fields, language, { names, active = false,
   const { original, text: all, at } = mend && !p.joined ? mended(heard, p.common, [...new Set([...p.vocabulary, ...fields.flatMap(names).flatMap(name => name.split(' ')).filter(w => w.length > 4)])]) : heard;
   const slice = (from, to) => original.slice(at[from], at[Math.max(from, to)]);
   let begin = all.match(openers)?.[0].length || 0;
-  if (re(`^${p.not}`).test(all.slice(begin))) return null;
+  if (re(`^${p.not}`).test(all.slice(begin + opening(all.slice(begin), p)))) return null;
   const filler = all.slice(begin).match(re(`^(?:${p.so}[\\s,.،、，。:;!?]*)*${p.fill}[\\s,.،、，。:;!?…-]*`));
   const filling = !!filler;
   begin += filler ? filler[0].length : 0;
@@ -444,6 +455,7 @@ export function parseLocalForm(input, fields, language, { names, active = false,
     else if (!finding) steps.push(last = { op: 'self', self: '', from: a, to: b });
   }
   for (const step of steps) if (step.from !== undefined) step.raw = slice(step.from, step.to);
+  if (steps.some(step => refuses(step, p, step.raw || '', all.slice(0, step.from)))) return null;
   if (dictated) steps.push(dictated);
   // “Şifrem gizli” may hold a personal value. Say so, and don't fill it in.
   if (!filling && steps.every(step => step.op === 'self' && !step.self)) return doubtful ? { steps, filling, sure: false } : null;
@@ -503,7 +515,7 @@ function hanNumbers(text) {
 const scripts = [0x660, 0x6f0, 0x966, 0x9e6, 0xe50];
 export const asciiDigits = text => text.normalize().replace(/[\u0660-\u0669\u06f0-\u06f9\u0966-\u096f\u09e6-\u09ef\u0e50-\u0e59\uff10-\uff19]/g, c =>
   String(c.charCodeAt(0) - [...scripts, 0xff10].findLast(base => base <= c.charCodeAt(0))));
-const evening = /下午|晚上|午後|夜|오후|저녁|de la (?:tarde|noche)|da (?:tarde|noite)|del pomeriggio|di sera|apres-midi|du soir|nachmittag|abend|middags|avond|مساء|عصر|شب|بعد از ظهر|शाम|रात|دوپہر|شام|বিকাল|রাত|wieczor|po poludniu|odpoledne|popoludni|vecer|вечер|дня|chieu|toi|บ่าย|เย็น|aksam|ogleden sonra|petang|sore|malam|delutan|este|illalla|απογευμα|βραδυ|pm\b/;
+const evening = /下午|晚上|午後|夜|오후|저녁|de la (?:tarde|noche)|da (?:tarde|noite)|del pomeriggio|di sera|apres-midi|du soir|nachmittag|abend|middags|avond|مساء|عصر|شب|بعد از ظهر|शाम|रात|دوپہر|شام|বিকাল|রাত|wieczor|po poludniu|odpoledne|popoludni|vecer|вечер|дня|chieu|toi|บ่าย|เย็น|aksam|ogleden sonra|petang|sore|malam|delutan|este|illalla|απογευμα|βραδυ|pm\b|p\.m\b/, morning = /\ba\.?m\b/;
 
 // Rewrite a spoken value in the English words that form-values.js reads. Use
 // this only where a field needs a date, number, choice or address. Text that
@@ -511,6 +523,17 @@ const evening = /下午|晚上|午後|夜|오후|저녁|de la (?:tarde|noche)|da
 export function localValue(raw, language, kind) {
   const p = profile(language);
   if (!p) return raw;
+  if (kind === 'email' || kind === 'url') {
+    // “müller.de” and “muller.de” are different sites, so only the spoken
+    // separators change.
+    const { original, text, at } = fold(asciiDigits(raw));
+    let result = '', last = 0;
+    for (const m of text.matchAll(re(`(${p.at})|${p.dot}`, 'gu'))) {
+      result += original.slice(at[last], at[m.index]) + (m[1] ? ' at ' : ' dot ');
+      last = m.index + m[0].length;
+    }
+    return (result + original.slice(at[last])).replace(/\s+/g, ' ').trim();
+  }
   let text = fold(asciiDigits(raw)).text.replace(closers, '').replace(openers, '').trim();
   const swap = (source, to) => { text = text.replace(re(source, 'gu'), to); };
   if (kind === 'choice') {
@@ -525,10 +548,6 @@ export function localValue(raw, language, kind) {
   }
   if (['zh', 'yue', 'ja'].includes(p.base)) text = hanNumbers(text);
   const words = () => p.digits.forEach((source, n) => { if (!['zh', 'yue', 'ja'].includes(p.base)) swap(source, p.joined ? String(n) : ` ${n} `); });
-  if (kind === 'email' || kind === 'url') {
-    swap(p.at, ' at '); swap(p.dot, ' dot ');
-    return text.replace(/\s+/g, ' ');
-  }
   if (kind === 'tel') {
     const spelled = !/\d/.test(text);
     words();
@@ -540,7 +559,7 @@ export function localValue(raw, language, kind) {
     if (!p.joined) words();
     const [hour, minute = '00'] = text.match(/\d+/g) || [];
     if (hour === undefined) return raw;
-    return hour + ':' + minute.padStart(2, '0') + (evening.test(text) && +hour < 12 ? ' pm' : '');
+    return hour + ':' + minute.padStart(2, '0') + (evening.test(text) && +hour < 12 ? ' pm' : morning.test(text) && +hour <= 12 ? ' am' : '');
   }
   if (kind === 'date') {
     // 2027年1月31日, 2027년 1월 31일. Thai years can count from 543 BC.

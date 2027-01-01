@@ -120,6 +120,24 @@ test('what the recognizer wrote still finds the right field', async () => {
   assert.equal(await fill('Gehe zu Produkte', fields, 'de', 4), null);
 });
 
+test('a refusal anywhere in the sentence leaves the form alone', async () => {
+  const fields = profile();
+  for (const [language, text, at] of [['de', 'Bitte Nachricht nicht ändern'], ['de', 'Ändere die Nachricht nicht'], ['de', 'Die Nachricht soll nicht geändert werden'],
+    ['de', 'Bitte nicht die Nachricht ändern'], ['es', 'El mensaje no se cambia'], ['tr', 'Mesajı değiştirme', 10], ['hi', 'संदेश हैलो मत लिखो'], ['sv', 'Meddelandet ska inte ändras']]) {
+    assert.equal(await fill(text, fields, language, at), null, text);
+  }
+  for (const [language, text, value] of [['de', 'Nachricht ist Nicht da', 'Nicht da'], ['de', 'Schreibe Ich komme nicht in das Nachrichtenfeld', 'Ich komme nicht'],
+    ['it', 'Il messaggio è Non posso venire', 'Non posso venire']]) assert.deepEqual(await fill(text, fields, language), [[10, value]], text);
+});
+
+test('afternoon times and accented addresses keep their meaning', () => {
+  for (const [language, kind, text, value] of [['es', 'datetime', '31 de enero de 2027 a las 3:30 de la tarde', '2027-01-31T15:30'],
+    ['de', 'datetime', 'January 31 2027 at 3:30 pm', '2027-01-31T15:30'], ['ja', 'datetime', '2027年1月31日 午後3:30', '2027-01-31T15:30'],
+    ['de', 'email', 'info@müller.de', 'info@müller.de'], ['de', 'url', 'www.müller.de', 'https://www.müller.de']]) {
+    assert.equal(coerceSpoken({ kind }, text, { voice: true, language }).value, value, text);
+  }
+});
+
 test('months work where the browser has no names for them', async () => {
   const original = Intl.DateTimeFormat.supportedLocalesOf;
   Intl.DateTimeFormat.supportedLocalesOf = () => [];
