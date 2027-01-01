@@ -19,10 +19,10 @@
 </p>
 
 <p align="center">
-  <a href="docs/video/tiny-assistant.mp4"><img src="docs/video/tiny-assistant-preview.webp" alt="Tiny Assistant finds a story by meaning, scrolls, fills in a form and refuses a password, all by voice" width="800"></a>
+  <a href="https://cdn.jsdelivr.net/gh/cevatkerim/tiny@main/docs/video/tiny-assistant.mp4"><img src="docs/video/tiny-assistant-preview.webp" alt="Tiny Assistant finds a story by meaning, scrolls, fills in a form and refuses a password, all by voice" width="800"></a>
 </p>
 <p align="center">
-  <a href="docs/video/tiny-assistant.mp4"><strong>▶ Watch the 80-second video with sound</strong></a><br>
+  <a href="https://cdn.jsdelivr.net/gh/cevatkerim/tiny@main/docs/video/tiny-assistant.mp4"><strong>▶ Watch the 80-second video with sound</strong></a><br>
   <sub>Recorded with a preview build. Filling in forms by voice and languages beyond English, Russian and Ukrainian arrive in the next release.</sub>
 </p>
 
