@@ -11,7 +11,7 @@ try {
   const ui = sel => panel.locator('#tiny').locator(sel);
   const errors = [];
   const home = site.url();
-  const key = 'tiny:articles:v1:' + new URL(home).origin;
+  const key = 'tiny:content:v2:' + new URL(home).origin;
   panel.on('pageerror', err => { errors.push(err); console.error(err); });
   await panel.setViewportSize({ width: 385, height: 900 });
   panel.setDefaultTimeout(10000);
@@ -53,21 +53,21 @@ try {
   assert.equal(await details.locator('.command-cost').textContent(), '$0.00');
   assert.equal(await ui('.follow').innerText(), 'Open article');
   if (process.env.SEARCH_SCREENSHOT) {
-    await ui('#articles').click();
+    await ui('#index').click();
     await panel.screenshot({path: process.env.SEARCH_SCREENSHOT + '-stories.png'});
     await ui('.debug-toggle').click();
     await panel.screenshot({path: process.env.SEARCH_SCREENSHOT + '-debug.png'});
     await ui('.debug-close').click();
     await ui('#now').click();
   }
-  await ask('Find an article about torn gloves', /No close article/);
+  await ask('Find an article about torn gloves', /No close match/);
   assert.equal(await ui('.follow').isHidden(), true);
   assert.equal(await site.locator('[data-tiny-guide-highlight]').count(), 0);
   await ask('astronauts fixing a cooling failure', /Two spacewalks/);
   await ui('.follow').click();
   await site.waitForURL(home + 'orbit');
   await ui('.row').filter({ hasText: 'Two spacewalks' }).waitFor();
-  await ui('#articles').click();
+  await ui('#index').click();
   await ui('.row').filter({ hasText: 'Article text' }).waitFor();
   await waitCount(5);
   assert.equal(storage[key].stories.find(s => s.path === '/orbit').body, true);
@@ -121,14 +121,14 @@ try {
       <article><main><p>Annual limits can affect the price of getting a tooth repaired after a cycling accident.</p></main></article>` }));
   await ui('.follow').click();
   await site.waitForURL(otherOrigin + dental);
-  await ui('#articles').click();
+  await ui('#index').click();
   await ui('.row').filter({ hasText: 'Article text' }).waitFor({ timeout: 15000 });
-  assert.equal(storage['tiny:articles:v1:' + otherOrigin].stories[0].body, true);
+  assert.equal(storage['tiny:content:v2:' + otherOrigin].stories[0].body, true);
   assert.doesNotMatch(JSON.stringify(storage), /cycling accident|Annual limits|Dec 29/);
   await site.goto(home);
   await activate(true, 3);
   await waitCount(5);
-  await ui('#articles').click();
+  await ui('#index').click();
   await ui('#clear-index').click();
   await ui('#semantic:not(:checked)').waitFor();
   assert.equal(storage[key], undefined);

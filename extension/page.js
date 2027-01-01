@@ -2,14 +2,16 @@
 // No DOM events or page scripts can send us navigation instructions.
 import { discover } from '../engine/discover.js';
 import { safeRoute } from '../engine/site-map.js';
-import { articleContent } from '../engine/article-content.js';
-import { readablePath } from '../engine/semantic.js';
+import { actionLink, eligiblePath, validLink } from '../engine/page-links.js';
+import { linkedReader, pageSnapshot } from './linked-content.js';
 
 function install() {
   let snapshot, remove, updates;
+  const reader = linkedReader();
   const scan = () => discover(document, { includeLinks: true });
-  const canOpen = item => !!item.href && !item.current && item.href !== location.href &&
-    (!!item.articleRoute || !!safeRoute(item.href, location.origin));
+  const canOpen = item => !!item.href && !item.current && item.href !== location.href && !actionLink(item) &&
+    (!!item.articleRoute || !!safeRoute(item.href, location.origin) ||
+      validLink(item, new URL(item.href).pathname));
 
   // Infinite feeds can append a whole section without a tab event. Notify
   // the authorized panel once, with no text. A new capture rearms the watch.
@@ -67,7 +69,15 @@ function install() {
   }
 
   return request => {
-    if (request.op === 'pauseIndex' || request.op === 'release') stopWatching();
+    if (request.op === 'cancelRead') {
+      reader.cancel(request.job);
+      return true;
+    }
+    if (request.op === 'pauseIndex' || request.op === 'release') {
+      stopWatching();
+      if (snapshot) snapshot.linkId = null;
+      reader.cancel();
+    }
     if (request.op === 'pauseIndex') return true;
     if (request.op === 'clear' || request.op === 'release') {
       remove?.();
@@ -86,9 +96,14 @@ function install() {
     if (!snapshot || snapshot.token !== request.token || snapshot.href !== location.href) return null;
     if (request.op === 'content') {
       watchStories();
-      return articleContent(snapshot.items);
+      snapshot.linkId = request.linkId || null;
+      return pageSnapshot(snapshot.items, !!snapshot.linkId);
     }
-    if (request.op === 'openStory' && readablePath(request.path, location.origin)) {
+    if (request.op === 'readLink') {
+      if (!snapshot.linkId || request.linkId !== snapshot.linkId) return { skipped: true };
+      return reader.read(snapshot.items, request);
+    }
+    if (request.op === 'openIndexed' && eligiblePath(request.path, location.origin)) {
       location.assign(new URL(request.path, location.origin).href);
       return true;
     }

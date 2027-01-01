@@ -65,13 +65,110 @@ p{line-height:1.45;margin:10px 0;color:#415063}
 @media(max-width:530px){small{max-width:62px;font-size:10px}header{gap:7px}button{padding:7px}}
 `;
 
+const guides = [
+  ['Library', [
+    ['history', 'Version history', 'Every draft has a timeline. Compare edits side by side or keep a copy of an earlier version.',
+      'To recover a deleted file, open Trash in the library. You can restore a lost project for thirty days after deletion. Restoring it puts the file back in its original folder with all previous versions intact.',
+      ['Open the draft and select History.', 'Choose a timestamp to preview that version.', 'Select Keep a copy to preserve both drafts.']],
+    ['folders', 'Folders and collections', 'Use folders to group files by issue. A collection can bring together work from several issues without making extra copies.',
+      'A photo can appear in both a travel collection and a summer collection. Editing the original updates both views. Taking a photo out of a collection leaves the original in place.',
+      ['Select the files in your library.', 'Choose Organize, then Collection.', 'Give the collection a title and choose Done.']]
+  ]],
+  ['Team', [
+    ['permissions', 'Roles and permissions', 'Choose who can edit a project and who can only read it. An editor can revise a draft, while a viewer can only see the latest version.',
+      'For a guest illustrator, choose Viewer on a single project. A read-only guest can inspect the layout without changing the text or seeing other projects in the folder.',
+      ['Select the project title, then Team.', 'Find the person in the list.', 'Choose Viewer or Editor and review the preview.']],
+    ['reviews', 'Review rounds', 'A review round gathers notes on one fixed draft. Later edits stay separate until the next round starts.',
+      'Reviewers in different time zones see the deadline in their own local time. Each person gets one reminder an hour before the deadline, even when the editor works on another continent.',
+      ['Select a draft and choose Review.', 'Choose the reviewers and set a deadline.', 'When the round ends, open the summary of notes.']]
+  ]],
+  ['Studio', [
+    ['layout', 'Page layout', 'Use a column grid to align images, headlines and captions across a spread. The guides disappear in the finished edition.',
+      'If a photo looks cropped, double-click its frame. Drag the focal point to keep a face or another important detail in view when the page becomes narrower.',
+      ['Choose Layout in the canvas toolbar.', 'Set the column count and spacing.', 'Preview the spread at several widths.']],
+    ['offline', 'Offline editing', 'Take a draft on a flight or a train. The desktop app can keep working without an internet connection.',
+      'If two people edit the same paragraph while disconnected, Studio keeps both copies. When the connection returns, compare the highlighted lines before choosing which text to keep.',
+      ['Open the draft while online.', 'Select Keep on this device.', 'Wait for the green check mark before leaving the network.']]
+  ]],
+  ['Publishing', [
+    ['proofs', 'Print proofs', 'A paper proof shows how colors and margins will look on the finished page. Use the same stock as the final edition.',
+      'A thin white border after trimming usually means the image ends too early. Extend the artwork three millimeters beyond the crop marks to give the printer enough bleed.',
+      ['Select the print edition.', 'Choose Proof and enable crop marks.', 'Print at actual size and inspect all four edges.']],
+    ['formats', 'Digital formats', 'Choose a fixed page for a carefully arranged spread or a flexible edition for reading on small screens.',
+      'For an e-reader, choose EPUB. The text flows around images and readers can enlarge the type. A PDF preserves the exact page layout for readers who want a printable copy.',
+      ['Choose a finished edition.', 'Select Formats and pick a layout.', 'Check the preview in portrait and landscape.']]
+  ]]
+];
+
+const helpCss = `
+body{margin:auto;max-width:1080px;padding:0 5% 48px;background:#faf9f5;color:#142744;font:16px/1.6 system-ui,sans-serif}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 0}
+header{border-bottom:1px solid #ccd4d5}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline}
+header a{font:bold clamp(20px,4vw,32px) Georgia;letter-spacing:-.05em}
+header a:before{content:'◍';color:#de4c26;margin-right:8px}
+small{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:#a2381a;font-weight:700}
+.hero{margin:28px 0;padding:5%;background:radial-gradient(circle at 97% 60%,#eb7145 9%,#ffd487 9% 13%,#9adbd0 13% 17%,#dff1ed 17%);border-radius:16px}
+h1{font:bold clamp(34px,5vw,58px)/1.07 Georgia;letter-spacing:-.045em;margin:12px 0}
+.hero p{max-width:min(70%,570px)}
+p,li{color:#405365}
+ul{list-style:none;padding:0;margin:0}
+.index{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+section{padding:24px 30px;background:white;border:1px solid #dce1de;border-radius:14px}
+h2{font-size:22px;letter-spacing:-.025em;margin:0 0 12px}
+.index h2:before{content:'◆';color:#d86238;font-size:15px;margin-right:10px}
+.index a{display:block;padding:13px 0;border-top:1px solid #e3e7e5}
+.index a:after{content:'→';float:right;color:#167366}
+.detail{display:grid;grid-template-columns:250px minmax(0,680px);gap:7%;margin:36px 0}
+nav h2{margin:18px 0 3px;font-size:15px}
+nav a{display:block;font-size:15px;padding:4px 10px;border-radius:5px}
+[aria-current]{background:#dff1ed;color:#08574c;font-weight:650}
+.detail p,ol{font-size:18px}
+ol{padding-left:24px}
+ol li{padding:4px}
+li::marker{font-weight:bold;color:#167366}
+.note{padding:20px;border-left:4px solid #167366;background:#edf5f2}
+footer{margin-top:32px;border-top:1px solid #ccd4d5;font-size:14px;color:#14645c}
+@media(max-width:720px){.hero{background:#dff1ed}.hero p{max-width:none}.index,.detail{display:block}section{margin-bottom:14px}nav{margin-top:30px}}
+`;
+
+function helpPage(path) {
+  let current;
+  const links = guides.map(([group, pages]) => {
+    const list = pages.map(([slug, title, lead, note, steps]) => {
+      const href = `/help/${group.toLowerCase()}/${slug}`;
+      if (path === href) current = {group, title, lead, note, steps};
+      return `<li><a href="${href}"${path === href ? ' aria-current="page"' : ''}>${title}</a></li>`;
+    }).join('');
+    return `<h2>${group}</h2><ul>${list}</ul>`;
+  });
+  if (!current && path !== '/help') return;
+  return `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="googlebot" content="noindex">
+<title>${current?.title || 'Help center'} · Meridian Studio</title><style>${helpCss}</style>
+<header><a href="/help">Meridian Studio</a><small>Sample edition</small></header>
+${current ? `<div class="detail">
+<main style="grid-area:1/2"><small>${current.group}</small><h1>${current.title}</h1><p>${current.lead}</p>
+<h2>Step by step</h2><ol>${current.steps.map(step => `<li>${step}</li>`).join('')}</ol>
+<p class="note">${current.note}</p></main>
+<nav aria-label="All guides" style="grid-area:1/1"><a href="/help">← Help center</a>${links.join('')}</nav></div>` :
+`<main><div class="hero"><small>Studio support</small><h1>Help center</h1>
+<p>Find your way around Meridian Studio, from organizing the first drafts of a magazine to preparing the final pages for print.</p></div>
+<div class="index">${links.map(group => `<section>${group}</section>`).join('')}</div></main>`}
+<footer><a href="/">← Meridian magazine</a><a href="/help">All guides</a></footer></html>`;
+}
+
 export default {
   fetch(request) {
     const path = new URL(request.url).pathname;
+    const headers = {'Content-Type':'text/html;charset=UTF-8'};
+    const help = path.startsWith('/help') && helpPage(path.replace(/\/$/, ''));
+    if (help) return new Response(help, {headers});
     const story = stories.find(s => s[0] === path);
     const feed = path === '/';
     const html = `<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="googlebot" content="noindex">
 <title>${story?.[2] || 'Science & technology'} · Meridian</title><style>${css}</style>
 <header><a href="/">Meridian</a><small>Sample edition</small><button popovertarget="topics">Search</button></header>
 <nav popover id="topics"><b>Search by topic</b>${stories.map(([url,topic]) => `<a href="${url}">${topic}</a>`).join('')}</nav>
@@ -81,7 +178,8 @@ stories.map(([url,topic,title,lead,...body], i) => !feed && path !== url ? '' :
 <b>${topic}</b>${!feed ? `<h1>${title}</h1>` : topic === 'Health'
   ? `<a href="${url}"><div class="headline"><span data-editable="headline">${title}</span></div></a>`
   : `<h2><a href="${url}">${title}</a></h2>`}<p>${lead}</p>
-${feed ? '' : body.map(p => `<p>${p}</p>`).join('') + '<a href="/">← All stories</a>'}</article>`).join('')}</main></html>`;
-    return new Response(html, {status: feed || story ? 200 : 404, headers: {'Content-Type':'text/html;charset=UTF-8'}});
+${feed ? '' : body.map(p => `<p>${p}</p>`).join('') + '<a href="/">← All stories</a>'}</article>`).join('')}</main>
+${feed ? '<footer style="padding:24px 0"><a href="/help">Studio help center →</a></footer>' : ''}</html>`;
+    return new Response(html, {status: feed || story ? 200 : 404, headers});
   }
 };

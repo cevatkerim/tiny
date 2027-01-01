@@ -16,20 +16,27 @@
     <button type="submit" class="submit" aria-label="Run command" disabled></button>
   </form>
   <div class="semantic" hidden>
-    <label title="Index article text on this site until Chrome restarts. Turn off to clear.">
+    <label title="Index content on this site until Chrome restarts. Turn off to clear.">
       <input id="semantic" type="checkbox" role="switch" aria-describedby="index-help">
       Search by meaning
     </label>
-    <button id="index-state" title="View this site’s article index"></button>
-    <progress id="index-progress" aria-label="Indexing articles" hidden></progress>
+    <button id="index-state" title="View this site’s index"></button>
+    <progress id="index-progress" aria-label="Indexing this page" hidden></progress>
+    <div class="linked" hidden>
+      <label><input id="linked" type="checkbox" role="switch" aria-describedby="linked-help"> Prefetch linked pages</label>
+      <button id="linked-state" title="Show background indexing details"></button>
+      <progress id="linked-progress" aria-label="Checking direct links" hidden></progress>
+      <div id="linked-help">Fetch public pages on this site without cookies.</div>
+      <button id="next-links" hidden></button>
+    </div>
   </div>
   <div class="response" hidden>
     <div role="status"></div>
     <button class="dismiss" aria-label="Dismiss result" title="Dismiss result"></button>
-    <div class="pager" role="group" aria-label="Matching articles" hidden>
-      <button class="previous" aria-label="Previous article" title="Previous article"></button>
+    <div class="pager" role="group" aria-label="Matching results" hidden>
+      <button class="previous" aria-label="Previous result" title="Previous result"></button>
       <span aria-live="polite"></span>
-      <button class="next" aria-label="Next article" title="Next article"></button>
+      <button class="next" aria-label="Next result" title="Next result"></button>
     </div>
     <button class="follow" hidden></button>
   </div>
@@ -37,19 +44,19 @@
 <section class="browse">
   <nav>
     <button id="now" aria-pressed="true">Page <span></span></button>
-    <button id="articles" aria-pressed="false">Articles <span></span></button>
+    <button id="index" aria-pressed="false">Index <span></span></button>
     <button id="map" aria-pressed="false">Site map <span></span></button>
     <button id="refresh" title="Rescan page" aria-label="Rescan page"></button>
   </nav>
   <section class="index-info" hidden>
-    <p id="index-help">Turn on Search by meaning to index headlines, previews and article text as you browse this site. Only titles, paths and numeric summaries stay on this device until Chrome restarts.</p>
+    <p id="index-help">Search the pages you visit on this site. The index stays on this device until Chrome restarts.</p>
     <button id="clear-index">Turn off &amp; clear</button>
   </section>
   <div class="list"></div>
   <div class="memory" hidden>
     <label><input id="remember" type="checkbox"> Remember controls</label>
     <button id="forget">Forget map</button>
-    <p>Page paths and short labels stay in Chrome until restart. Manage the article index separately under Articles.</p>
+    <p>Page paths and short labels stay in Chrome until restart. Manage the search index separately under Index.</p>
   </div>
   <footer></footer>
 </section>

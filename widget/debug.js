@@ -149,7 +149,7 @@ function commandEntry(row) {
   if (row.search) {
     const { count, matches, similarity, failed } = row.search;
     notes.push(failed ? 'Index unavailable or incomplete. Headline matching is still available.'
-      : 'Searched ' + number(count) + (count === 1 ? ' article' : ' articles') + ' locally · ' +
+      : 'Searched ' + number(count) + (count === 1 ? ' page' : ' pages') + ' locally · ' +
         number(matches) + (matches === 1 ? ' match.' : ' matches.') +
         (similarity == null ? '' : ' Top cosine similarity ' + similarity.toFixed(2) + '.'));
   }

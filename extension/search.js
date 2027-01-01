@@ -1,16 +1,25 @@
 import { maxPassages, maxStories, packVector, readablePath, searchStories, storedStories } from '../engine/semantic.js';
 import { send } from './bridge.js';
+import { LinkedQueue } from './linked-queue.js';
+import { eligiblePath } from '../engine/page-links.js';
+import { actionExamples, looksLikeAction } from '../engine/prefetch.js';
 
-const prefix = 'tiny:articles:v1:';
+const prefix = 'tiny:content:v2:';
 const maxSites = 6;
-const lock = fn => navigator.locks.request('tiny-article-index', fn);
+const lock = fn => navigator.locks.request('tiny-content-index', fn);
 const store = () => chrome.storage.session;
 
 // Keep articles the user actually opened ahead of feed previews. A large
 // feed remains searchable in full until the user moves to another page.
 function retained(records) {
+  const priority = r => r.linked ? 1 : r.body ? 2 : 0;
   return [...records.values()].filter(r => r.path)
-    .sort((a, b) => Number(a.body) - Number(b.body)).slice(-maxStories);
+    .sort((a, b) => priority(a) - priority(b)).slice(-maxStories);
+}
+
+function validTexts(texts) {
+  return Array.isArray(texts) && texts.length > 0 && texts.length <= maxPassages &&
+    texts.every(t => typeof t === 'string' && t.length > 0 && t.length <= 860);
 }
 
 async function fingerprint(texts) {
@@ -21,7 +30,7 @@ async function fingerprint(texts) {
 
 // One session index per opted-in origin. The queue keeps inference off the
 // panel thread and finishes already captured articles during same-site visits.
-export class ArticleIndex {
+export class SiteIndex {
   constructor(origin, notify) {
     this.origin = origin;
     this.key = prefix + origin;
@@ -30,11 +39,15 @@ export class ArticleIndex {
   }
 
   reset() {
+    this.stopQueue();
+    this.linkId = null;
+    this.page = null;
     this.epoch = null;
     this.visible = new Map();
     this.records = new Map();
     this.pipeline = Promise.resolve();
     this.inference = Promise.resolve();
+    this.actions = null;
     this.progress = null;
     this.error = '';
     this.worker?.terminate();
@@ -44,12 +57,18 @@ export class ArticleIndex {
 
   get enabled() { return !!this.epoch; }
 
+  stopQueue() {
+    this.queue?.stop();
+    this.queue = null;
+  }
+
   async load() {
     try {
       const current = (await store().get(this.key))[this.key];
       if (current?.epoch) {
         this.records = storedStories(current.stories, this.origin);
         this.epoch = current.epoch;
+        this.linkId = current.linkId || null;
       }
     } catch { this.error = 'Session storage unavailable'; }
   }
@@ -80,10 +99,40 @@ export class ArticleIndex {
     this.notify();
   }
 
+  // Session-specific consent. A fresh token on every opt-in prevents a
+  // delayed response from an earlier run being saved after opt-out.
+  async setLinked(on) {
+    const { epoch, linkId } = this;
+    if (!epoch) return;
+    this.stopQueue();
+    const token = on ? crypto.randomUUID() : null;
+    this.error = '';
+    this.linkId = token;
+    if (!on) for (const [key, r] of this.records) if (r.linked) this.records.delete(key);
+    try {
+      await lock(async () => {
+        const previous = (await store().get(this.key))[this.key];
+        // A tab switch may reset this instance while storage is busy. Still
+        // finish a revocation, but only for the exact consent it revoked.
+        if (on && epoch !== this.epoch) return;
+        if (epoch !== previous?.epoch || (!on && previous.linkId !== linkId)) {
+          if (epoch === this.epoch) this.reset();
+          return;
+        }
+        const stories = [...storedStories(previous.stories, this.origin).values()].filter(r => on || !r.linked);
+        await store().set({ [this.key]: { epoch, linkId: token, updated: Date.now(), stories } });
+      });
+    } catch {
+      this.linkId = null;
+      this.error = 'Could not save your preference. Clear this index to retry.';
+    }
+    this.notify();
+  }
+
   // Never recreate an index after the user cleared it, even from a second
   // window. Merge only the current update, keeping the newest visited paths.
-  async save(epoch, updates) {
-    await lock(async () => {
+  async save(epoch, updates, queue = null) {
+    return lock(async () => {
       if (epoch !== this.epoch) return;
       const previous = (await store().get(this.key))[this.key];
       if (epoch !== this.epoch) return;
@@ -92,15 +141,59 @@ export class ArticleIndex {
         this.notify();
         return;
       }
+      if (queue && (queue !== this.queue || !this.linkId || this.linkId !== previous.linkId)) return;
       const stories = storedStories(previous.stories, this.origin);
       for (const record of updates) {
-        if (!record.path || (!record.body && stories.get(record.path)?.body)) continue;
+        if (!record.path || ((!record.body || record.linked) && stories.get(record.path)?.body)) continue;
         stories.delete(record.path);
         stories.set(record.path, record);
       }
-      const data = { epoch, updated: Date.now(), stories: retained(stories) };
+      const data = { epoch, linkId: previous.linkId || null, updated: Date.now(), stories: retained(stories) };
       await store().set({ [this.key]: data });
+      return true;
     });
+  }
+
+  // Only after the site opt-in and hard URL/DOM exclusions. MiniLM is a
+  // local veto, never an authority to open a URL. Check consent again
+  // after inference in case another panel just disabled it.
+  async mayRead(queue, { title, path }) {
+    const active = () => this.enabled && this.queue === queue && queue.allowed &&
+      !!this.linkId && this.linkId === queue.linkId;
+    const optedIn = async () => {
+      const current = (await store().get(this.key))[this.key];
+      return active() && current?.epoch === this.epoch && current.linkId === this.linkId;
+    };
+    if (!active() || !eligiblePath(path, this.origin) || !await optedIn()) return false;
+    if (!this.actions) {
+      const examples = [];
+      for (let i = 0; i < actionExamples.length; i += 8) {
+        examples.push(...await this.embed(actionExamples.slice(i, i + 8)));
+        if (!active()) return false;
+      }
+      this.actions = examples;
+    }
+    const [label] = await this.embed([title]);
+    if (!active() || looksLikeAction(label, this.actions)) return false;
+    return optedIn();
+  }
+
+  async addLinked(queue, { title, path, kind }, texts) {
+    const current = () => this.queue === queue && queue.allowed && this.linkId && !this.records.get(path)?.body;
+    if (!current() || !validTexts(texts) || !eligiblePath(path, this.origin)) return;
+    const hash = await fingerprint(texts);
+    if (!current()) return;
+    const codes = [];
+    // Let interactive queries cut in between small background batches.
+    for (let i = 0; i < texts.length; i += 2) {
+      const vectors = await this.embed(texts.slice(i, i + 2));
+      if (!current()) return;
+      codes.push(...vectors.map(packVector));
+    }
+    const preview = this.records.get(path);
+    if (preview && codes.length < maxPassages) codes.push(preview.codes[0]);
+    const record = { title, path, kind, body: true, linked: true, hash, codes };
+    if (await this.save(this.epoch, [record], queue) && current()) this.records.set(path, record);
   }
 
   embed(texts) {
@@ -140,19 +233,24 @@ export class ArticleIndex {
   capture(page) {
     if (!this.enabled || this.origin !== page.origin) return;
     const { epoch } = this;
+    if (this.page?.documentId !== page.documentId || this.page?.href !== page.href) {
+      this.stopQueue();
+      this.visible.clear();
+    }
+    this.page = page;
+    if (this.queue) this.queue.page = page;
     // Capture while this document is current. Do not retain raw excerpts
     // on the page object, in storage, in the debug log or in provider choices.
-    const snapshot = send(page, 'content').catch(() => null);
+    const snapshot = send(page, 'content', { linkId: this.linkId }).catch(() => null);
     this.pipeline = this.pipeline.then(async () => {
-      const documents = await snapshot;
+      const scan = await snapshot;
       if (epoch !== this.epoch) return;
-      if (!Array.isArray(documents)) throw new Error('Article scan failed');
+      if (!Array.isArray(scan?.documents) || !Array.isArray(scan.links)) throw new Error('Page scan failed');
       const visible = new Map();
       const fresh = [];
       const items = new Map(page.items.map(item => [item.id, item]));
-      for (const { id, title, path, body, texts } of documents) {
-        if (!Array.isArray(texts) || !texts.length || texts.length > maxPassages ||
-            texts.some(t => typeof t !== 'string' || t.length > 860)) continue;
+      for (const { id, title, path, body, texts, kind } of scan.documents) {
+        if (!validTexts(texts)) continue;
         const item = items.get(id);
         if (!item || item.name !== title || (path && !readablePath(path, this.origin))) continue;
         const key = path || id;
@@ -162,10 +260,12 @@ export class ArticleIndex {
         if (old?.body && !body) continue; // An open article beats its preview.
         const hash = await fingerprint(texts);
         if (epoch !== this.epoch) return;
-        if (old?.hash === hash) continue;
-        fresh.push({ key, texts, record: { title, path, body, hash } });
+        if (old?.hash === hash && !old.linked) continue;
+        fresh.push({ key, texts, record: { title, path, body, hash, kind: kind || 'article' } });
       }
-      this.visible = visible;
+      const links = scan.links.filter(link => items.get(link.id)?.name === link.title && eligiblePath(link.path, this.origin));
+      for (const link of links) if (!visible.has(link.path)) visible.set(link.path, items.get(link.id));
+      if (this.page === page) this.visible = visible;
       this.error = '';
       for (let i = 0; i < fresh.length;) {
         const batch = [], texts = [];
@@ -179,6 +279,7 @@ export class ArticleIndex {
         if (epoch !== this.epoch) return;
         for (const { record, key, texts } of batch) {
           record.codes = vectors.splice(0, texts.length).map(packVector);
+          if (!record.body && this.records.get(key)?.body) continue;
           this.records.delete(key);
           this.records.set(key, record);
         }
@@ -188,6 +289,10 @@ export class ArticleIndex {
       const kept = new Set(retained(this.records).map(r => r.path));
       for (const key of this.records.keys()) if (!visible.has(key) && !kept.has(key)) this.records.delete(key);
       this.progress = null;
+      if (this.page === page && this.linkId) {
+        this.queue ??= new LinkedQueue(this, page);
+        this.queue.update(page, links, scan.allowed);
+      }
       this.notify();
     }).catch(() => {
       if (epoch !== this.epoch) return;
@@ -199,11 +304,11 @@ export class ArticleIndex {
 
   get stories() {
     const rows = [];
-    for (const [key, { path, title, codes, body }] of this.records) {
+    for (const [key, { path, title, codes, body, kind, linked }] of this.records) {
       const live = this.visible.get(key);
       if (!live && !path) continue;
-      const item = live || { kind: 'article', name: title, savedPath: path };
-      rows.push({ item, codes, body });
+      const item = live ? { ...live, indexed: true } : { kind: kind || 'article', name: title, savedPath: path };
+      rows.push({ item, codes, body, linked, kind });
     }
     return rows;
   }

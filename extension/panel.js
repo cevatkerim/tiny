@@ -3,14 +3,16 @@ import { ArrowUp, ArrowUpRight, Check, ChevronLeft, ChevronRight, CircleDot, Cro
 import { createVoice } from '../engine/voice.js';
 import { pickTarget, requestedLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
-import { articleQuery, readablePath } from '../engine/semantic.js';
+import { contentQuery } from '../engine/semantic.js';
+import { eligiblePath } from '../engine/page-links.js';
 import { findPage, safeRoute } from '../engine/site-map.js';
 import { setupDebug } from '../widget/debug.js';
 import { setupMatching } from '../widget/settings.js';
 import { ribbon } from '../widget/ribbon.js';
 import { inspect, activeSite, send } from './bridge.js';
 import { updateMap } from './memory.js';
-import { ArticleIndex } from './search.js';
+import { SiteIndex } from './search.js';
+import { batchSize } from './linked-queue.js';
 import { matchLocally, unload } from './local.js';
 import { version } from './manifest.json';
 import html from './surface.html?raw';
@@ -81,7 +83,7 @@ function state(next) {
   $('.settings').disabled = !page || !idle;
   $('.debug-connect').disabled = !page || !idle;
   $('.kev input').disabled = !idle;
-  $('#semantic').disabled = $('#clear-index').disabled = !idle || toggling;
+  for (const id of ['semantic', 'linked', 'next-links', 'clear-index']) $('#' + id).disabled = !idle || toggling;
   $('.type input').disabled = !page || !idle;
   $('.submit').disabled = input.disabled || !input.value.trim();
   $('#refresh').disabled = !idle;
@@ -162,14 +164,49 @@ function row(kind, name, subtitle, action, id) {
   button.onclick = action;
   list.append(button);
 }
+function renderLinks() {
+  const on = !!library?.linkId;
+  const status = library?.queue?.status;
+  $('.linked').hidden = !library?.enabled;
+  $('#linked').checked = on;
+  const progress = $('#linked-progress'), more = $('#next-links');
+  progress.hidden = more.hidden = true;
+  let label = on ? 'Starting…' : 'Off';
+  let detail = 'Only enable on trusted sites. Checks up to ' + batchSize + ' public links per page without cookies.';
+  if (on && status) {
+    const { message, available, skipped, pending, total } = status;
+    if (message) {
+      label = message;
+      detail = 'Background reads are paused. You can still search saved pages.';
+    } else if (pending) {
+      label = (available + skipped) + ' / ' + total + ' checked';
+      progress.hidden = false;
+      progress.max = total;
+      progress.value = available + skipped;
+      detail = available + ' ready · Search while indexing continues.';
+    } else {
+      label = total ? available + ' ready' : 'No eligible links';
+      detail = status.remaining ? status.remaining + ' more links on this page.' :
+        status.blocked ? skipped + ' skipped, including ' + status.blocked + ' flagged by the safety check.' :
+        skipped ? skipped + ' skipped. Some pages have no readable public text.' :
+        'Switch off to forget pages you haven’t visited.';
+      more.hidden = !status.more;
+      more.textContent = 'Index next ' + status.more;
+    }
+  }
+  $('#linked-state').replaceChildren(label, icon(ChevronRight));
+  $('#linked-help').textContent = detail;
+}
+
 function renderIndex() {
   $('.semantic').hidden = !page;
-  $('.index-info').hidden = view !== 'articles' || !page;
+  $('.index-info').hidden = view !== 'index' || !page;
   const enabled = !!library?.enabled;
   const count = library?.records.size || 0;
   const progress = library?.progress;
   $('#semantic').checked = enabled;
-  $('#articles span').textContent = count;
+  renderLinks();
+  $('#index span').textContent = count;
   $('#index-state').replaceChildren(library?.error || (progress ? 'Indexing ' + progress.done + '/' + progress.total
     : enabled ? count + ' indexed' : 'How it works'), icon(ChevronRight));
   $('#index-progress').hidden = !progress;
@@ -177,29 +214,42 @@ function renderIndex() {
     $('#index-progress').max = progress.total;
     $('#index-progress').value = progress.done;
   }
-  if (view !== 'articles' || !page) return;
+  if (view !== 'index' || !page) return;
   $('#clear-index').hidden = !enabled && !library?.error;
   $('#index-help').textContent = enabled
-    ? 'Tiny searches headlines, previews and article text on this device. It keeps up to 160 stories from this site until Chrome restarts.'
-    : 'Turn on Search by meaning to index articles as you browse this site. Tiny keeps titles, paths and embeddings on this device until Chrome restarts. Turn off to clear.';
+    ? 'Tiny keeps up to 160 pages until Chrome restarts. Prefetch checks direct links for actions and skips risky ones.'
+    : 'Turn on Search by meaning to index this site as you browse. Titles, paths and embeddings stay on your device until Chrome restarts.';
+  const scroll = list.scrollTop;
   list.replaceChildren();
-  if (!enabled) return empty('Find stories by meaning', 'Try “astronauts fixing a cooling problem” even if those words aren’t in the headline.');
-  if (!count) return empty(progress ? 'Indexing this page…' : 'No articles indexed yet',
-    progress ? 'The first search takes a few seconds.' : 'Visit a story or news feed. Tiny skips hidden content and some page layouts.');
-  for (const { item, body } of library.stories) {
+  if (!enabled) return empty('Find pages by meaning', 'Search guides, news and other content even when the link uses different words.');
+  const busy = progress || library.queue?.status.pending;
+  if (!count) return empty(busy ? 'Building your index…' : 'No pages indexed yet',
+    busy ? 'Results will appear as pages are ready.' : 'Visit a page with readable text or enable linked pages to search beyond this page.');
+  const rows = library.stories.sort((a,b) => Number(!!a.item.savedPath) - Number(!!b.item.savedPath));
+  for (const { item, body, linked, kind } of rows) {
     const here = !item.savedPath;
-    row('article', item.name, (body ? 'Article text' : 'Headline & preview') + (here ? ' · On this page' : ' · Saved'),
+    const type = linked ? 'Linked page' : body ? (kind === 'page' ? 'Page text' : 'Article text') : 'Headline & preview';
+    row(kind === 'page' ? 'page' : 'article', item.name, type + (here ? ' · On this page' : ' · Saved'),
       () => run(item.name, null, item), item.id);
   }
+  list.scrollTop = scroll;
 }
 
-async function setIndex(enabled) {
-  if (!page || toggling || mode !== 'idle') return;
+async function setIndex(enabled, linksOnly = false) {
+  if (!page || !library || toggling || mode !== 'idle') return;
   const current = library;
   toggling = true;
   state('idle');
   try {
-    if (enabled) {
+    if (linksOnly) {
+      if (!enabled) send(page, 'pauseIndex').catch(() => {});
+      await current.setLinked(enabled);
+      if (current === library && current.enabled && !current.error) {
+        results = null;
+        response('');
+        current.capture(page);
+      }
+    } else if (enabled) {
       await current.enable();
       if (current === library && current.enabled) current.capture(page);
     } else {
@@ -220,7 +270,7 @@ async function setIndex(enabled) {
 }
 
 function render() {
-  for (const tab of ['now', 'map', 'articles']) $('#' + tab).setAttribute('aria-pressed', String(view === tab));
+  for (const tab of ['now', 'map', 'index']) $('#' + tab).setAttribute('aria-pressed', String(view === tab));
   $('#now span').textContent = page?.items.length ?? 0;
   $('#map span').textContent = map?.pages.length ?? 0;
   $('.memory').hidden = view !== 'map' || !page;
@@ -229,7 +279,7 @@ function render() {
   list.replaceChildren();
   renderIndex();
   if (!page) return empty('Connect a site', 'Open a regular website and click Tiny Guide in Chrome’s toolbar. Chrome blocks access to internal pages and the Web Store.');
-  if (view === 'articles') return;
+  if (view === 'index') return;
   if (view === 'map') {
     $('#remember').checked = map.enabled;
     $('#remember').disabled = map.unavailable;
@@ -270,7 +320,7 @@ function render() {
 function select(item) {
   selected = item.id;
   for (const button of list.children) button.classList.toggle('active', button.dataset.id === selected);
-  if (item.kind === 'article') list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+  if (item.kind === 'article' || item.indexed) list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
 }
 async function remember(operation) {
   const current = page;
@@ -299,16 +349,16 @@ async function visit(entry, target) {
   }
 }
 
-// A cached match has no live element. Only an explicit press of Open
-// article can revisit its path. Never accept addresses from a model.
+// A cached match has no live element. Only an explicit press can revisit
+// its path. Never accept addresses from a model.
 async function openSaved(current, item) {
   const path = item.savedPath;
   const active = await activeSite().catch(() => null);
   const record = library?.records.get(path);
   if (page !== current || active?.tabId !== current.tabId || active.href !== current.href ||
-      record?.title !== item.name || !readablePath(path, current.origin)) return response('Rescan this page and try again.');
+      record?.title !== item.name || !eligiblePath(path, current.origin)) return response('Rescan this page and try again.');
   response('Opening “' + item.name + '”…');
-  if (!await send(current, 'openStory', { path }).catch(() => false) && current === page) {
+  if (!await send(current, 'openIndexed', { path }).catch(() => false) && current === page) {
     response('Rescan this page and try again.');
   }
 }
@@ -350,6 +400,7 @@ async function sync() {
   const changed = switched || active.href !== previous.href;
   if (switched) forgetTab();
   else if (changed) {
+    library?.stopQueue();
     cancel();
     selected = input.value = '';
   }
@@ -362,7 +413,7 @@ async function sync() {
     const nextMap = await updateMap(current);
     if (version !== revision || mode !== 'idle') return;
     if (!library) {
-      const local = new ArticleIndex(current.origin, renderIndex);
+      const local = new SiteIndex(current.origin, renderIndex);
       await local.load();
       if (version !== revision || mode !== 'idle') return;
       library = local;
@@ -387,7 +438,7 @@ async function sync() {
 async function run(value, timing, shortcut) {
   const submittedAt = performance.now();
   const text = value.trim().slice(0, 500);
-  if (!text || mode !== 'idle' || !page) return;
+  if (!text || mode !== 'idle' || !page || !library) return;
   input.value = '';
   if (/sk-or-|\bbearer\s/i.test(text)) return response('Use the settings button to enter a key.');
   if (/\b(?:do not|don['’]?t|never|cancel)\b/i.test(text)) return response('Cancelled.');
@@ -435,7 +486,7 @@ async function run(value, timing, shortcut) {
     }
     const explicit = !shortcut && requestedLink(text, live.items);
     const ranked = !shortcut && !explicit && rank(text, live.items);
-    const topic = ranked && library.enabled && articleQuery(text, ranked, view === 'articles');
+    const topic = ranked && library.enabled && contentQuery(text, ranked, view === 'index');
     const found = ranked && !topic && !ranked.matches && findPage(map.pages, text, map.path);
     if (found) {
       return finish('“' + found.target.name + '” was on ' + found.page.title + '.', 'result',
@@ -462,7 +513,9 @@ async function run(value, timing, shortcut) {
       selected = '';
       list.querySelector('.active')?.classList.remove('active');
     }
-    if (!item && topic) return finish(library.error || 'No close article matches on this site yet. Try another topic or visit more pages.');
+    if (!item && topic) return finish(library.error || (library.queue?.status.pending && !library.queue.status.message
+      ? 'No close match yet. More linked pages are being indexed.'
+      : 'No close match on this site yet. Try another topic or visit more pages.'));
     if (!item && ranked.matches) return finish('No matching headline on this page. Try another topic or load more stories.');
     if (!item) return finish(failed ? 'AI unavailable. Try a label on this page.' : 'No clear match. Try a label on this page.');
     if (explicit) {
@@ -471,7 +524,7 @@ async function run(value, timing, shortcut) {
     }
     if (item.savedPath) {
       finish((item.possible ? 'Possible match' : 'From this site') + ' · “' + item.name + '”', 'result',
-        'Open article', () => openSaved(live, item));
+        item.kind === 'article' ? 'Open article' : 'Open page', () => openSaved(live, item));
     } else {
       if (!await send(live, 'highlight', { id: item.id })) throw new Error();
       signal.throwIfAborted();
@@ -480,7 +533,7 @@ async function run(value, timing, shortcut) {
         if (!await send(live, 'follow', { id: item.id }).catch(() => false)) response('Rescan the page and try again.');
       } : null;
       finish((item.possible ? 'Possible match · ' : 'Highlighted ') + '“' + item.name + '”', 'action',
-        item.kind === 'article' ? 'Open article' : 'Open link', follow);
+        item.kind === 'article' ? 'Open article' : item.indexed ? 'Open page' : 'Open link', follow);
     }
     if (matches?.length > 1) {
       const index = matches.indexOf(item);
@@ -504,8 +557,8 @@ $('.cancel').onclick = cancel;
 $('.settings').onclick = () => settings();
 input.oninput = () => { $('.submit').disabled = !input.value.trim(); };
 $('.type').onsubmit = event => { event.preventDefault(); run(input.value); };
-$('.previous').onclick = () => run('Previous article');
-$('.next').onclick = () => run('Next article');
+$('.previous').onclick = () => run('Previous result');
+$('.next').onclick = () => run('Next result');
 $('.dismiss').onclick = () => {
   results = null;
   landing = null;
@@ -515,21 +568,31 @@ $('.dismiss').onclick = () => {
   render();
 };
 $('#refresh').onclick = sync;
-for (const tab of ['now', 'map', 'articles']) $('#' + tab).onclick = () => { view = tab; render(); };
-$('#index-state').onclick = () => { view = 'articles'; render(); };
+for (const tab of ['now', 'map', 'index']) $('#' + tab).onclick = () => { view = tab; render(); };
+$('#index-state').onclick = $('#linked-state').onclick = () => {
+  if (root.host.hasAttribute('data-debug-open')) $('.debug-close').click();
+  view = 'index';
+  render();
+};
 $('#semantic').onchange = e => setIndex(e.target.checked);
+$('#linked').onchange = e => setIndex(e.target.checked, true);
+$('#next-links').onclick = () => library?.queue?.more();
 $('#clear-index').onclick = () => setIndex(false);
 chrome.storage.onChanged?.addListener((changes, area) => {
   // Another panel may have cleared or evicted this site's index.
   if (area !== 'session' || !library?.enabled) return;
   const change = changes[library.key];
-  if (change?.oldValue?.epoch !== library.epoch || change.newValue?.epoch === library.epoch) return;
+  if (change?.oldValue?.epoch !== library.epoch) return;
+  if (change.newValue?.epoch === library.epoch && (change.newValue.linkId === change.oldValue.linkId ||
+      (change.newValue.linkId || null) === library.linkId)) return;
   library.reset();
+  library = null;
   send(page, 'pauseIndex').catch(() => {});
   cancel();
   selected = '';
   send(page, 'clear').catch(() => {});
   render();
+  schedule();
 });
 $('#remember').onchange = e => remember(e.target.checked ? 'resume' : 'pause');
 $('#forget').onclick = () => { response(''); remember('forget'); };
@@ -549,7 +612,12 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'tiny-stories-changed' && library?.enabled &&
       sender.tab?.id === page?.tabId && sender.documentId === page.documentId) schedule(900);
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); else schedule(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    library?.stopQueue();
+    cancel();
+  } else schedule();
+});
 window.addEventListener('pagehide', () => {
   if (page) send(page, 'release').catch(() => {});
   forgetTab();

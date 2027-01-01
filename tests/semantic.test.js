@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { articleQuery, maxStories, packVector, readablePath, searchStories, similarity, storedStories } from '../engine/semantic.js';
+import { contentQuery, maxStories, packVector, readablePath, searchStories, similarity, storedStories } from '../engine/semantic.js';
 import { pickTarget } from '../engine/selection.js';
 import { createLedger, summarizeCommand } from '../engine/ledger.js';
 
@@ -90,8 +90,9 @@ test('a topic request cannot select Search when there are no headlines', async (
   });
   assert.equal(item, null);
   assert.equal(called, false);
-  assert.equal(articleQuery('Show me something about space walks?', {}, false), 'spacewalk');
-  assert.equal(articleQuery('Click Search', { local: search }, false), '');
+  assert.equal(contentQuery('Show me something about space walks?', {}, false), 'spacewalk');
+  assert.equal(contentQuery('Click Search', { local: search }, false), '');
+  assert.equal(contentQuery('How do I recover a deleted file?', { local: search }, false), 'How do I recover a deleted file');
 });
 
 test('local search timing separates index waits from embedding work without charging twice', () => {
