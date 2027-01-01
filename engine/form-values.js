@@ -1,6 +1,6 @@
 // Turn spoken values into what a field accepts. Pure functions: nothing here
 // reads the page, and an unusable value is an error instead of a guess.
-import { foldLabel } from './articles.js';
+import { foldLetter } from './fold.js';
 
 const units = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -13,14 +13,13 @@ const colors = { black: '#000000', white: '#ffffff', red: '#ff0000', green: '#00
 const same = [['male', 'man', 'boy', 'mail'], ['female', 'woman', 'girl'], ['united states', 'usa', 'us', 'america', 'united states of america'],
   ['united kingdom', 'uk', 'britain', 'great britain', 'england'], ['turkey', 'turkiye'], ['other', 'something else']];
 
-const quotes = /^[\s"“”„«»'‘’`]+|[\s"“”«»'‘’`]+$/g;
-export const plain = text => foldLabel(text).normalize('NFKD').replace(/\p{M}/gu, '').replace(/&/g, ' and ')
-  .replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim();
+const quotes = /^[\s"“”„«»'‘’`「」『』]+|[\s"“”„«»'‘’`「」『』]+$/g;
+export const plain = text => foldLetter(text).replace(/&/g, ' and ').replace(/[^\p{L}\p{M}\p{N}+#]+/gu, ' ').trim();
 const pad = (n, size = 2) => String(n).padStart(size, '0');
 
 export function tidy(text, keepEnd = false) {
-  let value = text.replace(/\s+/g, ' ').replace(/^(?:\s*[,.:;…-]+(?=\s))+/, '').replace(quotes, '');
-  if (!keepEnd) value = value.replace(/[.,;:!?…]+$/, '').replace(quotes, '');
+  let value = text.replace(/\s+/g, ' ').replace(/^(?:\s*(?:[,.:;…-]+(?=\s)|[،、，。：]+))+/, '').replace(quotes, '');
+  if (!keepEnd) value = value.replace(/[.,;:!?…。、，！？।۔؟،]+$/, '').replace(quotes, '');
   return value;
 }
 

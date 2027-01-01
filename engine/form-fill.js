@@ -1,6 +1,7 @@
 // Understand spoken form commands. Only the visitor's own words are parsed.
 // Labels from the page can select a field, never add a command or a value.
-import { plain, matchOption, tidy } from './form-values.js';
+import { coerce, plain, matchOption, tidy } from './form-values.js';
+import { fieldNames, knowsForms, localAge, localContinues, localMayBeForm, localOptions, localValue, parseLocalForm } from './form-languages.js';
 
 const families = [
   ['first name', 'given name', 'forename'], ['last name', 'surname', 'family name', 'second name'],
@@ -16,6 +17,22 @@ const families = [
   ['card number', 'credit card number', 'credit card'], ['cvc', 'cvv', 'security code', 'card code'],
   ['expiry mm yy', 'expiry', 'expiration date', 'expiry date', 'expiration'],
 ];
+// Speech in another language can still meet an English label, and the reverse.
+const translated = new Map();
+function familiesFor(language) {
+  const names = language && fieldNames(language);
+  if (!names) return families;
+  if (!translated.has(names)) {
+    const groups = families.map(group => [...group]);
+    for (const [topic, own] of names) {
+      const group = groups.find(g => g.includes(topic));
+      if (group) group.push(...own);
+      else groups.push([topic, ...own]);
+    }
+    translated.set(names, groups);
+  }
+  return translated.get(names);
+}
 const autocomplete = { 'given-name': 0, 'family-name': 1, name: 2, email: 3, tel: 4, 'tel-national': 4, bday: 5, 'postal-code': 6,
   'address-level2': 7, 'address-level1': 8, 'street-address': 9, 'address-line1': 9, 'address-line2': 10, country: 11, 'country-name': 11,
   organization: 12, 'organization-title': 13, url: 14, sex: 15, username: 17, 'cc-number': 18, 'cc-csc': 19, 'cc-exp': 20 };
@@ -50,12 +67,13 @@ function guess(field) {
 const describe = field => field.value && !field.options ? field.label + ' ' + field.value.slice(0, 60) : field.label;
 
 const names = new WeakMap();
-function labels(field) {
-  let result = names.get(field);
+function labels(field, groups = families) {
+  if (!names.has(groups)) names.set(groups, new WeakMap());
+  let result = names.get(groups).get(field);
   if (result) return result;
   const bare = field.label.replace(/\(.*?\)|\*|\b(?:optional|required)\b/gi, ' ');
   const exact = new Set([plain(field.label), plain(bare)]);
-  const known = families[autocomplete[field.autocomplete]] || families.find(group => [...exact].some(name => group.includes(name)));
+  const known = groups[autocomplete[field.autocomplete]] || groups.find(group => [...exact].some(name => group.includes(name)));
   const close = new Set([...known || [], ...(field.aliases || []).map(plain)]);
   if (field.group) for (const name of exact) close.add(plain(field.group) + ' ' + name);
   for (const set of [exact, close]) set.delete('');
@@ -65,7 +83,7 @@ function labels(field) {
   // “Change Jack to John” names the field by its content.
   if (field.value) hinted.add(plain(field.value));
   hinted.delete('');
-  names.set(field, result = { exact, close, hinted });
+  names.get(groups).set(field, result = { exact, close, hinted });
   return result;
 }
 const squash = text => text.replace(/ /g, '');
@@ -78,19 +96,19 @@ function prefer(matches, fields, cursor) {
 }
 
 // Exact labels beat common equivalents, which beat a unique partial match.
-export function findField(phrase, fields, cursor = -1, partial = true) {
+export function findField(phrase, fields, cursor = -1, partial = true, groups = families) {
   const base = strip(phrase), short = base.replace(suffix, '');
   const wanted = new Set([base, short].filter(Boolean));
   if (!wanted.size) return;
   for (const level of partial ? ['exact', 'close', 'hinted'] : ['exact', 'close']) {
     for (const want of wanted) {
-      const hits = fields.filter(f => [...labels(f)[level]].some(name => squash(name) === squash(want)));
+      const hits = fields.filter(f => [...labels(f, groups)[level]].some(name => squash(name) === squash(want)));
       if (hits.length) return prefer(hits, fields, cursor);
     }
   }
   if (!partial || short.length < 3) return;
   const words = short.split(' ');
-  const hits = fields.filter(f => [...labels(f).exact].some(name => {
+  const hits = fields.filter(f => [...labels(f, groups).exact].some(name => {
     const own = name.split(' ');
     return words.every(w => own.includes(w)) || name.length > 2 && own.every(w => words.includes(w));
   }));
@@ -106,11 +124,15 @@ function place(phrase) {
   return noun && { order, test: noun[1], noun: rest };
 }
 
+const kindTest = noun => nouns.find(([test]) => test.test(noun))[1];
 const rank = order => ['first', 'second', 'third', 'fourth', 'fifth'].findIndex((w, i) => w === order || order[0] === String(i + 1));
 function byPosition({ order, test }, fields, cursor) {
   if (/^(?:this|that|current|same|focused|it)$/.test(order)) return cursor >= 0 && test(fields[cursor]) ? fields[cursor] : undefined;
   const usable = fields.filter(f => test(f) && !['disabled', 'readonly'].includes(f.locked));
   if (/^(?:next|following)$/.test(order)) return usable.find(f => fields.indexOf(f) > cursor);
+  // “The date field”, without saying which: the only one, or the next.
+  if (order === 'only') return usable.length < 2 ? usable[0] : usable.includes(fields[cursor]) ? fields[cursor]
+    : usable.find(f => fields.indexOf(f) > cursor) || usable[0];
   if (order === 'previous') return cursor < 0 ? undefined : usable.findLast(f => fields.indexOf(f) < cursor);
   if (/^(?:last|final)$/.test(order)) return usable.at(-1);
   return usable[rank(order)];
@@ -126,13 +148,13 @@ const question = /^(?:where|what|who|how|when|why|which|show|find|open|go|there|
 const statement = /^(?:i am|i['’]?m|i was born(?: on)?|i live in|i work (?:at|for))\b\s*/i;
 
 // An utterance that may continue after a pause. Used by the voice endpoint.
-export function continuesSpeaking(text) {
-  return fillForm.test(text.replace(polite, '')) || /\bfocus|^\W*\w*(?:[ck]us|gust) on\b|\s(?:field|box)\W*$/i.test(text) || /(?:^|[.,!?…]\s*|\b(?:and|then|field|box)\s+)dictat(?:e|es|ed|ing)\b/i.test(text);
+export function continuesSpeaking(text, language) {
+  return localContinues(text, language) || fillForm.test(text.replace(polite, '')) || /\bfocus|^\W*\w*(?:[ck]us|gust) on\b|\s(?:field|box)\W*$/i.test(text) || /(?:^|[.,!?…]\s*|\b(?:and|then|field|box)\s+)dictat(?:e|es|ed|ing)\b/i.test(text);
 }
 
 // A quick check before looking for fields, so other commands skip this path.
-export function mayBeForm(text) {
-  return !negative.test(text) && (!question.test(text.replace(polite, '')) || /\S\s+(?:is|are|should be)\s+\S|[:=]/i.test(text)) &&
+export function mayBeForm(text, language) {
+  return localMayBeForm(text, language) || !negative.test(text) && (!question.test(text.replace(polite, '')) || /\S\s+(?:is|are|should be)\s+\S|[:=]/i.test(text)) &&
     (fillForm.test(text.replace(polite, '')) || new RegExp('\\b(?:' + verbs + "|should be|must be|is|are|equals|insert|add|make|update|empty|erase|agree to|accept|i am|i['’]?m|i live|i work|i was|my|field|box|fill|next|previous)\\b|[:=]", 'i').test(text));
 }
 
@@ -216,7 +238,15 @@ function runs(text, fields, filling) {
 
 // Break a complete command into steps. Returns null when it isn't about a
 // form. `sure` is false if only a field on the page can confirm the intent.
-export function parseForm(input, fields, voice = false) {
+// Any language but English has its own words, then falls back to English.
+export function parseForm(input, fields, voice = false, language, active = false) {
+  if (knowsForms(language)) {
+    const groups = familiesFor(language);
+    const choices = fields.filter(f => f.options && f.kind !== 'list');
+    const local = parseLocalForm(input, fields, language, { active, names: field => Object.values(labels(field, groups)).slice(0, 2).flatMap(set => [...set]),
+      choices: text => choices.some(f => localOptions(text, f.options, language).length === 1) });
+    if (local) return local;
+  }
   if (voice) input = soundsLike(input, fields);
   if (negative.test(input)) return null;
   const lead = input.match(polite)?.[0].length || 0;
@@ -316,7 +346,10 @@ async function byMeaning(phrase, fields, embed) {
 }
 
 // Resolve steps in order, since “next” depends on where the last one landed.
-export async function resolveSteps(steps, fields, current, embed) {
+export async function resolveSteps(steps, fields, current, embed, language) {
+  const groups = familiesFor(language);
+  const pick = (text, options) => language ? localOptions(text, options, language) : matchOption(text, options);
+  const known = name => findField(name, fields, -1, true, groups);
   let cursor = fields.findIndex(f => f.id === current);
   const resolved = [];
   const choices = fields.filter(f => f.options && f.kind !== 'list');
@@ -324,28 +357,30 @@ export async function resolveSteps(steps, fields, current, embed) {
     let field, op = step.op, { raw, checked } = step, option;
     if (op === 'self') {
       const value = tidy(raw).replace(/^(?:an?|the) /i, '');
-      const age = value.match(/^(\d{1,3}|[a-z -]+?)(?: years? old)?$/i);
-      if (/born/.test(step.self)) field = findField('date of birth', fields);
-      else if (/live in/.test(step.self)) field = choices.find(f => matchOption(value, f.options).length === 1) || findField('city', fields);
-      else if (/work/.test(step.self)) field = findField('company', fields);
-      else if (/\d/.test(value) || / years? old$/i.test(value)) field = age && findField('age', fields);
+      const years = language && localAge(raw, language);
+      const age = years || value.match(/^(\d{1,3}|[a-z -]+?)(?: years? old)?$/i);
+      if (step.self === 'called') field = findField('full name', fields, -1, false, groups) || known('first name');
+      else if (/born/.test(step.self)) field = known('date of birth');
+      else if (/live/.test(step.self)) field = choices.find(f => pick(value, f.options).length === 1) || known('city');
+      else if (/work/.test(step.self)) field = known('company');
+      else if (years || /\d/.test(value) || / years? old$/i.test(value)) field = age && known('age');
       else {
         // A description without a label must fit exactly one question.
-        const hits = choices.filter(f => f.kind !== 'checks' && matchOption(value, f.options).length === 1);
-        const exact = hits.filter(f => matchOption(value, f.options).some(i => plain(f.options[i].label) === plain(value)));
+        const hits = choices.filter(f => f.kind !== 'checks' && pick(value, f.options).length === 1);
+        const exact = hits.filter(f => pick(value, f.options).some(i => plain(f.options[i].label) === plain(value)));
         field = (exact.length ? exact : hits).length === 1 ? (exact[0] || hits[0]) : undefined;
       }
-      raw = value.replace(/ years? old$/i, '');
+      raw = years || value.replace(/ years? old$/i, '');
       op = 'set';
     } else if (op === 'choose') {
       const here = fields[cursor];
-      field = here?.options && matchOption(raw, here.options).length ? here
-        : choices.find(f => matchOption(raw, f.options).length === 1);
-      if (!field && (field = findField(raw, fields.filter(f => f.kind === 'checkbox')))) { op = 'check'; checked = true; }
+      field = here?.options && pick(raw, here.options).length ? here
+        : choices.find(f => pick(raw, f.options).length === 1);
+      if (!field && (field = findField(raw, fields.filter(f => f.kind === 'checkbox'), -1, true, groups))) { op = 'check'; checked = true; }
       op = op === 'choose' ? 'set' : op;
     } else if (op === 'check') {
       const boxes = fields.filter(f => f.kind === 'checkbox');
-      const where = place(step.target);
+      const where = step.where ? { ...step.where, test: kindTest(step.where.noun) } : place(step.target);
       if (where) {
         // “The second checkbox” counts the boxes, even inside a group.
         const parts = fields.filter(where.test).flatMap(f => ['checks', 'radio'].includes(f.kind)
@@ -353,16 +388,16 @@ export async function resolveSteps(steps, fields, current, embed) {
         const part = /^(?:last|final)$/.test(where.order) ? parts.at(-1) : parts[rank(where.order)];
         ({ field, option } = part || { field: rank(where.order) < 0 ? byPosition(where, fields, cursor) : undefined });
         step.where = where;
-      } else field = findField(step.target, boxes);
+      } else field = findField(step.target, boxes, -1, true, groups);
       if (!field && !where) {
-        field = choices.find(f => ['checks', 'radio'].includes(f.kind) && (option = matchOption(step.target, f.options)).length === 1);
+        field = choices.find(f => ['checks', 'radio'].includes(f.kind) && (option = pick(step.target, f.options)).length === 1);
         if (!field) option = undefined;
       }
       if (!field && !where) field = boxes[await nearest(strip(step.target), boxes.map(f => f.label), embed)];
     } else {
-      const where = place(step.target);
+      const where = step.where ? { ...step.where, test: kindTest(step.where.noun) } : place(step.target);
       field = where && byPosition(where, fields, cursor);
-      if (!where) field = findField(step.target, fields, cursor) ||
+      if (!where) field = findField(step.target, fields, cursor, true, groups) ||
         await byMeaning(strip(step.target).replace(suffix, ''), fields, embed);
       step.where = where;
     }
@@ -370,4 +405,24 @@ export async function resolveSteps(steps, fields, current, embed) {
     resolved.push({ ...step, op, raw, checked, option, field });
   }
   return resolved;
+}
+
+// The value a field accepts, from words in the visitor's language.
+const spokenKinds = { date: 'date', datedText: 'date', month: 'date', time: 'time', number: 'number', range: 'number', tel: 'tel', email: 'email', url: 'url' };
+export function coerceSpoken(field, raw, { language, ...options } = {}) {
+  const direct = coerce(field, raw, options);
+  if (!knowsForms(language)) return direct;
+  if (field.options && field.kind !== 'list') {
+    const hits = localOptions(raw, field.options, language);
+    return hits.length === 1 ? { options: hits } : direct;
+  }
+  if (field.kind === 'checkbox') return coerce(field, localValue(raw, language, 'choice'), options);
+  if (field.kind === 'datetime') {
+    const clock = raw.match(/\d{1,2}\s*[:.hH]\s*\d{2}(?!\d)/)?.[0];
+    return clock ? coerce(field, localValue(raw.replace(clock, ' '), language, 'date') + ' at ' + localValue(clock, language, 'time'), options) : direct;
+  }
+  const kind = spokenKinds[field.kind];
+  const value = kind && coerce(field, localValue(raw, language, kind), options);
+  // English words are fine too, if the other reading gives nothing.
+  return value && !value.error ? value : direct;
 }

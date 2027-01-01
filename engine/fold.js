@@ -26,3 +26,10 @@ export function sameStem(a, b) {
   const [short, long] = a.length < b.length ? [a, b] : [b, a];
   return short.length >= 4 && long.length - short.length <= 3 && long.startsWith(short);
 }
+
+// Looser still, for form labels and commands: no accents or vowel points.
+// Indic vowel signs and Japanese and Korean letters stay whole.
+const accents = /[\u0300-\u036f\u0591-\u05c7\u0640\u064b-\u065f\u0670\u093c\u09bc]/g;
+export const foldLetter = letter => foldLabel(letter).normalize('NFKD').replace(accents, '').normalize('NFC')
+  // Hindi and Bengali spell many words with either a short or a long vowel.
+  .replace(/[يى]/g, 'ی').replace(/\u09c0/g, '\u09bf').replace(/\u0940/g, '\u093f').replace(/\u09c2/g, '\u09c1').replace(/\u0942/g, '\u0941').replace(/\u200c/g, ' ');

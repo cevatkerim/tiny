@@ -18,7 +18,7 @@ function changed() {
   status.textContent = 'The original page is no longer available. Return to it and try again.';
 }
 const voice = createVoice({
-  isLong: continuesSpeaking,
+  isLong: text => continuesSpeaking(text, site?.language),
   onLanguage: showLanguage,
   onState(mode) {
     listening = mode === 'listening';
