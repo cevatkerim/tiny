@@ -1,8 +1,8 @@
 import { askJev, destinationOptions, instructions, MatchUnavailable, requestMatch, uncertain } from './jev.js';
 
 // Only called when the visitor opts in with their own key for this public demo.
-export async function matchWithAI({ key, model, query, choices, signal, onModel, fetchImpl = fetch }) {
-  const options = { key, query, choices, signal, fetchImpl };
+export async function matchWithAI({ key, model, query, choices, signal, onModel, fetchImpl = fetch, ledger }) {
+  const options = { key, query, choices, signal, fetchImpl, ledger };
   const prepared = destinationOptions(key, query, choices);
   if (!prepared) return null;
   if (model === 'typesafe/jev-1.16' || model === 'cascade') {

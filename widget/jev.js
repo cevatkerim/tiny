@@ -32,29 +32,48 @@ export function destinationOptions(key, query, choices) {
 
 export class MatchUnavailable extends Error {}
 
-export async function requestMatch({ key, signal, fetchImpl = fetch }, body) {
+// Read the choice token only. Keep the provider's raw response out of the log.
+function returnedChoice(data, jev) {
+  if (jev) return data?.answers?.destination?.choice;
+  const tool = data?.choices?.[0]?.message?.tool_calls?.[0]?.function;
+  if (tool?.name === 'select_destination') {
+    try { return JSON.parse(tool.arguments).destination; } catch { return; }
+  }
+}
+
+export async function requestMatch({ key, signal, fetchImpl = fetch, ledger }, body) {
   const jev = body.model === 'typesafe/jev-1.16';
-  const path = jev ? 'decisions' : 'chat/completions';
-  let status;
+  const path = jev ? '/api/v1/decisions' : '/api/v1/chat/completions';
+  const payload = JSON.stringify(body);
+  let status, finish, httpStatus, data, ok = false;
   try {
     const timeout = AbortSignal.timeout(jev ? 3000 : 10000);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     combined.throwIfAborted();
-    const response = await fetchImpl('https://openrouter.ai/api/v1/' + path, {
+    finish = ledger?.start({ path, body: payload });
+    const response = await fetchImpl('https://openrouter.ai' + path, {
       method: 'POST', redirect: 'error', signal: combined,
       referrerPolicy: 'no-referrer', credentials: 'omit', cache: 'no-store',
       headers: { Authorization: 'Bearer ' + key.trim(), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: payload,
     });
-    status = response.status;
+    status = httpStatus = response.status;
+    if (response.ok || finish) data = await response.json();
     if (response.ok) {
-      const data = await response.json();
       combined.throwIfAborted();
-      if (data && !data.error) return data;
+      if (data && !data.error) {
+        ok = !data.choices?.[0]?.error && data.choices?.[0]?.finish_reason !== 'error';
+        return data;
+      }
       status = Number(data?.error?.code);
     }
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') throw new Error('OpenRouter matching was cancelled.');
+  } finally {
+    finish?.({
+      status: httpStatus, failed: !ok, cancelled: !!signal?.aborted, usage: data?.usage,
+      choice: returnedChoice(data, jev), confidence: data?.answers?.destination?.confidence,
+    });
   }
   if (status === 401 || status === 403) throw new Error('Check your OpenRouter key and model access.');
   if (status === 402) throw new Error('Your OpenRouter account needs more credits.');

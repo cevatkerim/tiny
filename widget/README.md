@@ -17,6 +17,14 @@ Tap **Talk to Orbit** once, allow microphone access and speak English. The first
 
 Tap the keyboard icon to type instead, see suggestions and check the last command's timing. **First draft** starts at microphone capture and includes any initial silence. **Stop to result** starts when recognition begins finalizing and includes any lookup. It excludes the preceding pause. The trash icon clears the session. A new command requires a new tap.
 
+## Inspect requests and costs
+
+[Open the demo with Debug visible](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) or choose **Debug** on the right. Select **Connect OpenRouter**, enter a personal key, and speak or type a command. Expand any request to inspect its endpoint, JSON, list of submitted page labels, model choice, timing and reported token counts. The copy button copies the request JSON. Debug omits credentials, request headers and raw responses.
+
+The USD total adds the [OpenRouter charge](https://openrouter.ai/docs/cookbook/administration/usage-accounting) from each call's `usage.cost`, including fallback and follow-up calls. A missing price is flagged as unpriced and excluded from the subtotal. Key checks and local speech recognition do not count as model calls. The panel retains the latest 50 entries in memory, with totals across all calls in this page session. Closing the panel keeps logging. **Clear**, clearing the voice session, or reloading the document resets the log and totals.
+
+On another test site, use `debug: true` alongside `personalKey: true` for the toggle, or `debug: { open: true }` to start with the panel open. The inspector is disabled by default on external embeds. Only enable it where displaying command text and page labels is appropriate.
+
 ## Embed without a page map
 
 Place this on each participating page after the UI has rendered. Ordinary HTML navigation, headings, buttons and accessible labels are enough. No Orbit script, route list or custom attributes are needed.

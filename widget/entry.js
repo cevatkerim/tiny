@@ -2,6 +2,7 @@ import { createElement, ArrowUp, Check, CircleCheck, Info, Keyboard, Mic, Settin
 import { createSession, matchDestination } from './session.js';
 import { createVoice } from './voice.js';
 import { setupMatching } from './settings.js';
+import { setupDebug } from './debug.js';
 import { pageLocator } from './locate.js';
 import { ribbon } from './ribbon.js';
 import css from './guide.css?inline';
@@ -44,7 +45,7 @@ const markup = `
     </form>
   </div>`;
 
-export function mountGuide({ name = 'Guide', scope = 'site', destinations, resolve, onSettings, perform, personalKey = false } = {}) {
+export function mountGuide({ name = 'Guide', scope = 'site', destinations, resolve, onSettings, perform, personalKey = false, debug = false } = {}) {
   const page = destinations ? null : pageLocator(scope);
   if (page) destinations = page.items;
   if (!scope || document.getElementById('tiny-guide')) {
@@ -150,6 +151,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   function setResolver(fn, label = 'AI matching') {
     resolve = fn;
     modelName = fn ? label : '';
+    inspector?.setModel(modelName);
     $('.settings').classList.toggle('active', !!fn);
     $('.settings').title = fn ? modelName + ' · AI matching settings' : 'AI matching settings';
   }
@@ -330,6 +332,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     close();
     removeSpot();
     state = session.clear();
+    inspector?.ledger.clear();
     latency = '';
     show('Session cleared.', false, true);
   }
@@ -354,7 +357,11 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     run(input.value);
   };
   input.oninput = () => { $('.send').disabled = !input.value.trim(); };
-  if (personalKey) onSettings = setupMatching(root, setResolver, events.signal);
+  const inspector = debug && personalKey ? setupDebug(root, {
+    open: debug.open, signal: events.signal, reposition: position,
+    onSettings: () => { close(); onSettings?.(); },
+  }) : null;
+  if (personalKey) onSettings = setupMatching(root, setResolver, events.signal, inspector?.ledger);
   $('.settings').onclick = () => {
     hideFeedback();
     onSettings?.();
@@ -375,7 +382,12 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   }, { signal });
   window.addEventListener('resize', position, { signal });
   window.addEventListener('scroll', position, { capture: true, passive: true, signal });
-  window.addEventListener('pagehide', () => { close(); voice?.destroy(); voice = undefined; }, { signal });
+  window.addEventListener('pagehide', () => {
+    close();
+    voice?.destroy();
+    voice = undefined;
+    inspector?.ledger.clear();
+  }, { signal });
   window.addEventListener('pageshow', event => { if (event.persisted) restore(); }, { signal });
   window.addEventListener('popstate', () => { close(); restore(); }, { signal });
   setResolver(resolve);

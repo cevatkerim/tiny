@@ -2,7 +2,7 @@ import markup from './settings.html?raw';
 import { matchWithAI } from './match.js';
 
 // Opt-in personal-key demo. Use an authenticated backend for shared keys.
-export function setupMatching(root, setResolver, signal) {
+export function setupMatching(root, setResolver, signal, ledger) {
   const template = document.createElement('template');
   template.innerHTML = markup;
   const dialog = template.content.firstElementChild;
@@ -60,14 +60,18 @@ export function setupMatching(root, setResolver, signal) {
       submit.textContent = 'Checking key…';
       error.hidden = true;
       let ok = false;
+      const finish = ledger?.start({ path: '/api/v1/key' });
+      let status;
       try {
         const result = await fetch('https://openrouter.ai/api/v1/key', {
           headers: { Authorization: 'Bearer ' + key },
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
           credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
         });
+        status = result.status;
         ok = result.ok;
       } catch { /* Do not display untrusted provider errors. */ }
+      finish?.({ status, failed: !ok, cancelled: controller.signal.aborted });
       if (checking !== controller || !dialog.open) return;
       reset();
       submit.textContent = connection ? 'Save changes' : 'Enable AI matching';
@@ -75,7 +79,7 @@ export function setupMatching(root, setResolver, signal) {
     }
     connection = { key, model: model.value };
     setResolver((query, { signal, choices, onModel }) => matchWithAI({
-      ...connection, query, signal, choices, onModel,
+      ...connection, query, signal, choices, onModel, ledger,
     }), model.selectedOptions[0].textContent);
     input.value = '';
     dialog.close();

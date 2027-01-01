@@ -200,3 +200,28 @@ body { margin: 0; background: #f5f7fc; }
   .orbit nav a { padding-inline: 6px; font-size: 12px; }
   .orbit .stat i, .orbit .download svg, .orbit .row a svg { display: none; }
 }
+
+/* Only the demo reserves space when the optional inspector is docked. */
+@media (min-width: 1110px) {
+  body { --orbit-debug-width: clamp(362px, 31vw, 430px) }
+  body:has(#tiny-guide[data-debug-open]) .orbit { margin-right: var(--orbit-debug-width) }
+}
+@media (min-width: 1110px) and (max-width: 1380px) {
+  body:has(#tiny-guide[data-debug-open]) .orbit {
+    .wrap { padding-inline: 22px }
+    nav a { padding-inline: 10px }
+    nav { margin-left: 15px }
+    .account span:first-child { display: none }
+    .stat { padding: 16px 14px }
+    .stat strong { font-size: 30px }
+    .stack .avatar { width: 30px; height: 30px }
+    .stats, .split { gap: 12px }
+    .dates span:nth-child(even) { display: none }
+    .guide { padding: 18px }
+    .guide h2 { font-size: 20px }
+    .split { grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr) }
+    .chart { padding-inline: 17px }
+    .row h2 { font-size: 17px }
+    :is(th,td) { padding-inline: 13px }
+  }
+}
