@@ -1,4 +1,4 @@
-import { ChevronRight, RefreshCw, Settings, createElement } from 'lucide';
+import { ChevronRight, RefreshCw, Scan, Search, Settings, createElement } from 'lucide';
 import { setupDebug } from '../widget/debug.js';
 import { setupMatching } from '../widget/settings.js';
 import { createAudit } from './audit.js';
@@ -88,7 +88,7 @@ function browse(s) {
     items.forEach(({ item, linked, body, kind }, index) => {
       const type = linked ? 'Linked page' : body ? (kind === 'page' ? 'Page text' : 'Article text') : 'Headline & preview';
       const subtitle = indexed ? type + (item.savedPath ? ' · Saved' : ' · On this page') :
-        item.caption ? 'Toolbar · highlight only' :
+        item.caption ? (item.toolbar ? 'Toolbar' : 'Control') + ' · highlight only' :
         item.kind + (item.current ? ' · Here' : '');
       row(kind || item.kind, item.name, subtitle, () => send('inspect', { index, indexed, name: item.name }));
       if (s.selected && s.selected === item.id) list.lastChild.classList.add('active');
@@ -104,6 +104,102 @@ function browse(s) {
   list.scrollTop = offset;
 }
 
+const controlList = $('#control-list'), controlSearch = $('#control-search');
+const found = $('#controls-found'), skipped = $('#controls-skipped');
+$('.control-search').prepend(icon(Search));
+let showSkipped = false, renderedScan;
+
+function resetControls() {
+  showSkipped = false;
+  controlSearch.value = '';
+  controlList.replaceChildren();
+  renderedScan = null;
+}
+
+function controlRow(entry, item, index, token) {
+  const live = !entry.reason && item;
+  const row = document.createElement(live ? 'button' : 'div');
+  row.className = 'control-row';
+  const text = document.createElement('span');
+  const add = (kind, content) => {
+    const line = document.createElement('span');
+    line.className = 'control-' + kind;
+    line.dir = 'auto';
+    line.textContent = content;
+    text.append(line);
+  };
+  add('name', entry.name || 'Label withheld');
+  add('meta', [entry.role, entry.area, entry.source].filter(Boolean).join(' · '));
+  if (live && item.aliases?.length) add('meta', 'Also matches “' + item.aliases.join('”, “') + '”');
+  row.append(text);
+  if (!live) {
+    add('reason', entry.reason || 'No longer available. Rescan the page.');
+    return row;
+  }
+  row.dataset.id = item.id;
+  row.title = 'Highlight on page';
+  row.append(icon(Scan));
+  row.onclick = () => {
+    const target = current?.items?.[index];
+    if (tab !== 'controls' || !row.isConnected || current?.token !== token ||
+        !target || target.id !== item.id || target.name !== item.name) return;
+    send('inspect', { index, indexed: false, name: item.name });
+  };
+  return row;
+}
+
+function controls(s, reset = false) {
+  const { rows = [], shadows = 0, frames = 0, ms = 0, limited = 0 } = s.controls || {};
+  // Keep the focused button and scroll position through voice and index updates.
+  if (reset || !s.token || renderedScan !== s.token) {
+    renderedScan = s.controls ? s.token : null;
+    const offset = reset ? 0 : controlList.scrollTop;
+    const skippedCount = rows.filter(row => row.reason).length;
+    found.querySelector('b').textContent = rows.length - skippedCount;
+    skipped.querySelector('b').textContent = skippedCount;
+    found.setAttribute('aria-pressed', String(!showSkipped));
+    skipped.setAttribute('aria-pressed', String(showSkipped));
+    const query = controlSearch.value.trim().toLowerCase();
+    const indices = new Map(s.items.map((item, index) => [item.id, index]));
+    const filtered = rows.filter(row => !!row.reason === showSkipped && (!query ||
+      [row.name, row.role, row.area, row.source, row.reason, s.items[indices.get(row.id)]?.aliases].join(' ').toLowerCase().includes(query)));
+    const stats = [Math.round(ms) + ' ms', shadows + ' shadow root' + (shadows === 1 ? '' : 's'),
+      frames + ' frame' + (frames === 1 ? '' : 's')];
+    $('#control-stats').textContent = s.controls ? stats.join(' · ') : '';
+    $('#control-count').textContent = filtered.length + ' shown';
+    $('#control-limit').hidden = !limited;
+    $('#control-limit').textContent = limited ? 'Scan limit reached. Some controls may be missing.' : '';
+    $('#control-hint').textContent = showSkipped ? 'Skipped controls are excluded from matching.' :
+      'Select a control to highlight it without activating it.';
+    const list = document.createDocumentFragment();
+    for (const entry of filtered) {
+      const index = entry.id && indices.get(entry.id);
+      list.append(controlRow(entry, s.items[index], index, s.token));
+    }
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = !s.controls ? 'No scan available. Rescan the page to check controls.' :
+        query ? 'No matches in this filter. Try another word or switch filters.' :
+        showSkipped ? 'No controls were skipped.' : 'No controls found. Try rescanning after the page loads.';
+      list.append(empty);
+    }
+    controlList.replaceChildren(list);
+    controlList.scrollTop = offset;
+  }
+  for (const button of controlList.querySelectorAll('button')) {
+    const selected = button.dataset.id === s.selected;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-current', String(selected));
+  }
+}
+
+for (const button of [found, skipped]) button.onclick = () => {
+  showSkipped = button === skipped;
+  controls(current, true);
+};
+controlSearch.oninput = () => controls(current, true);
+
 function render(s) {
   current = s;
   if (previous && (!s.active || previous.tabId !== s.tabId || previous.origin !== s.origin)) {
@@ -111,6 +207,7 @@ function render(s) {
     inspector.render(inspector.ledger.snapshot());
     audit.update([], false, false);
     $('.list').replaceChildren();
+    resetControls();
   }
   previous = s.active ? s : null;
   $('.site').classList.toggle('connected', s.active);
@@ -120,7 +217,8 @@ function render(s) {
   $('.disconnected').hidden = s.active;
   $('.prefetch').hidden = !s.active || tab !== 'prefetch';
   $('.debug-panel').hidden = !s.active || tab !== 'commands';
-  $('.browse').hidden = !s.active || ['commands','prefetch'].includes(tab);
+  $('#control-view').hidden = !s.active || tab !== 'controls';
+  $('.browse').hidden = !s.active || ['commands','prefetch','controls'].includes(tab);
   $('.model').textContent = s.model || 'Local mode';
   $('.kev').hidden = !s.active || !import.meta.env.KEV || s.online;
   $('.kev input').checked = !!s.kev;
@@ -151,10 +249,12 @@ function render(s) {
   $('#next-links').hidden = !more || !!pending || !!message;
   $('#next-links').textContent = 'Index next ' + more;
   audit.update(s.audit, s.enabled, s.linked);
+  if (tab === 'controls') controls(s);
   if (!$('.browse').hidden) browse(s);
 }
 
 for (const button of root.querySelectorAll('nav button')) button.onclick = () => {
+  if (tab === 'controls' || button.id === 'controls') send('watchControls', button.id === 'controls');
   tab = button.id;
   render(current);
 };

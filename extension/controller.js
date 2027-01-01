@@ -4,7 +4,7 @@ import { createVoice } from '../engine/voice.js';
 import { normalizeSilenceMs } from '../engine/endpoint.js';
 import { createLedger } from '../engine/ledger.js';
 import { matchWithAI } from '../engine/match.js';
-import { controlNames, matchControls, pickTarget, requestedLink } from '../engine/selection.js';
+import { controlNames, destinationRequest, matchControls, pickTarget, requestedLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
 import { contentQuery } from '../engine/semantic.js';
 import { eligiblePath } from '../engine/page-links.js';
@@ -33,8 +33,8 @@ function suggestions() {
   const queue = library?.queue;
   const blocked = new Set(queue?.links.filter(link => queue.decisions.get(link.path)?.action).map(link => link.id));
   for (const kind of ['article', 'link', 'nav', 'heading', 'button']) {
-    for (const { id, name, kind: type, current, canOpen } of page.items) {
-      if (type !== kind || current || id === selected || !name || name.length < 3 ||
+    for (const { id, name, kind: type, current, canOpen, caption } of page.items) {
+      if (caption || type !== kind || current || id === selected || !name || name.length < 3 ||
           (['article','link','nav'].includes(kind) && !canOpen) ||
           blocked.has(id) || /\b(?:me|my|now|delete|remove|buy|order|pay|subscribe|sign in|logout|add to|submit|cancel|checkout)\b/i.test(name) ||
           result.some(r => r.title === name)) continue;
@@ -73,7 +73,7 @@ function notify(port) {
     status: library?.queue?.status, model: provider?.label || (kev ? 'Kev 0.6B' : 'Local mode'),
   };
   if (client.debug) Object.assign(state, {
-    online: !!provider, kev, silenceMs, map, selected, items: page.items, audit: library?.audit || [],
+    online: !!provider, kev, silenceMs, map, selected, items: page.items, controls: page.controls, audit: library?.audit || [],
     stories: library?.stories.map(({ item, body, linked, kind }) => ({ item, body, linked, kind })) || [],
     commands: ledger.snapshot(),
   });
@@ -347,6 +347,11 @@ async function run(value, timing, shortcut) {
       caption: controls.matches[0]?.caption });
     let matches = previous?.matches ?? controls?.matches;
     let item = shortcut || explicit || matches?.[0], failed;
+    if (!item && destinationRequest(text)) {
+      selected = '';
+      await send(live, 'clear').catch(() => {});
+      return finish('No matching control on this page. Check Found and Skipped in Debug → Controls.');
+    }
     const ranked = !item && rank(text, live.items.filter(i => !i.caption));
     // The bundled MiniLM is English-centric. Prefer the actual Cyrillic
     // label on this page to a weak embedding match on a different page.
@@ -416,6 +421,11 @@ function command(action, value) {
   if (action === 'cancel') return cancel();
   if (!import.meta.env.EVENT_PAGE && action === 'talk') return listen();
   if (action === 'rescan') return schedule(900);
+  if (action === 'controlsChanged') {
+    // Don't invalidate a highlight, previous/next pager or pending follow link.
+    if (mode === 'idle' && !message && [...ports.values()].some(p => p.watchControls && p.windowId === page.windowId)) schedule();
+    return;
+  }
   if (mode !== 'idle') return;
   switch (action) {
     case 'dismiss':
@@ -492,6 +502,10 @@ function control(port, { action, value, tabId, origin, token }) {
   if (action === 'show') return draw(true);
   if (!client.debug) return;
   switch (action) {
+    case 'watchControls':
+      client.watchControls = value === true;
+      if (client.watchControls && mode === 'idle' && !message) return sync();
+      return;
     case 'silence':
       silenceMs = normalizeSilenceMs(value);
       return session().set({ 'tiny:delay': silenceMs });

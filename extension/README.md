@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.8.2
+# Tiny Assistant browser extension 0.9.0
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -61,9 +61,23 @@ Tiny checks the current page again on each command. A matching control name take
 | “Where can I find my invoices?” | Tiny highlights the **Invoices** control on the current page, even with no pages in the search index. |
 | “Find an article about notifications” | Tiny searches headlines and, if enabled, indexed content. |
 
-To test a toolbar, keep it in view and type or say one of the questions above. Expand the latest entry in **Debug → Commands** to see how many controls matched. In **Debug → Page**, a row marked **Toolbar · highlight only** means Tiny could read a visible caption but could not verify a link. Click the highlighted control yourself to continue. These extra captions stay in the extension and are excluded from model prompts, the site map and prefetching.
+### Test a web app toolbar
 
-On sites without standard navigation markup, Tiny also checks the top of the viewport for a compact control matching a short command. Controls in embedded frames, closed shadow roots or private areas may be unavailable.
+1. Open a web app, enable Tiny on that site and choose **Open debug panel → Controls**. No model, API key, content indexing or prefetch setting is required for label matching.
+2. On LinkedIn, try **Messaging** in the **Found** search box. Check which row belongs to navigation and which belongs to the floating chat panel. Select a row to outline the control without clicking it.
+3. In the on-page bar, type or say **“Where can I see my messages?”** and **“Notifications.”** The selected control gets a gold outline. The **Controls** view marks the selected row. **Commands** shows the final transcript, local match count and timing.
+4. If a target is missing, switch to **Skipped**. Search by label, role, area or reason. Clear the search to see entries with withheld labels. Private, hidden or invalid labels can have a reason without showing the original text. A control that the browser has not rendered will have no row.
+
+<p>
+  <img src="../docs/images/controls-found.png" width="300" alt="Controls view showing the selected Messaging link and its alternate Inbox label">
+  <img src="../docs/images/controls-skipped.png" width="300" alt="Skipped controls showing disabled, external and private entries">
+</p>
+
+Tiny checks short captions, explicitly associated static labels, icon descriptions and common unread counters. When an app has both a primary **Messaging** link and a floating **Messages** button, a destination query prefers the visible toolbar. The **Page** tab marks controls recovered only by this scan as **highlight only**. Click the control yourself to continue. Only an explicit navigation command naming a unique, eligible destination can open it directly.
+
+The control index lives in memory for the active document. It covers the main page, open shadow roots and accessible same-origin frames. Cross-origin frames, closed shadow roots, protected regions, covered controls and unmounted items can be unavailable. A bounded scan prioritizes navigation and reports when it reaches its limit. The scan time in **Controls** covers the control pass alone. Tiny refreshes on each new command and watches for changes while the Controls view is idle. Choose **Rescan page** after a layout change or to replace a snapshot you are inspecting.
+
+Tiny uses existing site access. It never requests debugger access. Extra captions and alternate names, skip details and element references stay out of provider prompts, saved maps, content indexing and prefetching. Ordinary page labels can still appear in the session map and in optional cloud matching, as described below.
 
 ## Spoken language
 
@@ -123,6 +137,7 @@ Choose **Open debug panel** in the toolbar popup or **Debug panel** in the bar�
 | **Prefetch** | Search and filter links by outcome or check. **Actions** isolates suspected actions. Expand a row for the reason and, when scored, the nearest action example. Cosine similarity ranges from −1 to 1. Scores of **0.50 or higher** block prefetch. Lower scores still require all other checks to pass. |
 | **Commands** | Review transcripts, estimated speech-to-result latency, search time, provider calls and reported charges. Adjust **Silence delay** for the next turn. |
 | **Page** | Inspect available labels and select one to highlight it. Use **Rescan page** if the site changes. |
+| **Controls** | [Compare found and skipped controls](#test-a-web-app-toolbar), inspect label sources and highlight a target. |
 | **Index** | Inspect searchable titles, manage the saved copy or choose **Turn off & clear**. |
 | **Map** | Review visited pages and **Saved controls and headings**. Turn off **Remember controls** to pause updates or choose **Forget map** to erase the site’s entries. |
 

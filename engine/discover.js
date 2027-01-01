@@ -16,7 +16,8 @@ export const headlineLimit = 320;
 const card = 'article,[role="article"]';
 const grid = 'table,[role="row"],[role="grid"]';
 const excluded = [
-  '[data-guide-ignore]', '[data-private]', '[hidden]', '[inert]', '[aria-hidden="true" i]',
+  '[data-guide-ignore]', '[data-private]', '[data-sensitive]', '[data-user-id]', '[data-user-generated]',
+  '[data-user-content]', '[data-comment]', '[data-nosnippet]', '[hidden]', '[inert]', '[aria-hidden="true" i]',
   'dialog', '[role="dialog"]', '[role="alertdialog"]', '[aria-modal="true" i]',
   '[contenteditable]:not([contenteditable="false"])', '[aria-disabled="true" i]', ':disabled',
 ].join(',');

@@ -9,7 +9,7 @@ nav{display:flex;align-items:center;gap:2px;padding:0 10px 11px;border-bottom:1p
 nav button{font-size:12px;padding:6px 6px;flex:auto;border-radius:7px;gap:3px;font-weight:650;white-space:nowrap;color:#656156}
 nav span{font-size:10px;font-weight:600;opacity:.72}
 nav [aria-pressed=true]{color:var(--ink);background:var(--gold)}
-.prefetch,.browse{flex:1;min-height:320px;display:flex;flex-direction:column}
+.prefetch,.browse,#control-view{flex:1;min-height:320px;display:flex;flex-direction:column}
 .options,.memory,.index-info {padding:10px 16px 12px;border-bottom:1px solid var(--line)}
 .line span{margin-left:auto;font-size:12px;font-weight:550;color:#655f50}
 .read-status{display:flex;align-items:center;font-size:12px;color:var(--muted);gap:5px;justify-content:space-between;margin-top:4px}
@@ -27,6 +27,35 @@ progress {accent-color:#eaa915;display:block;width:100%;height:7px;margin:6px 0}
 .empty{font-size:14px;color:var(--muted);padding:45px 24px;text-align:center;line-height:1.55}
 .empty strong{display:block;color:var(--ink);font-size:17px;margin-bottom:6px}
 .disconnected{flex:1}
+#control-view{--muted:#686458;font-variant-numeric:tabular-nums}
+.control-tools{padding:12px 14px 9px;border-bottom:1px solid var(--line)}
+.control-filters{display:flex;gap:6px;margin-bottom:10px}
+.control-filters button{flex:1;gap:8px;padding:7px 8px;border:1px solid var(--line);border-radius:9px;font-weight:650;font-size:13px;background:var(--soft)}
+.control-filters b{font-size:11px;min-width:21px;padding:1px 5px;border-radius:6px;background:#e8e4d6;font-weight:700}
+.control-filters button:hover{border-color:#bba16c}
+.control-filters button[aria-pressed=true]{color:var(--paper);background:var(--ink);border-color:var(--ink)}
+.control-filters [aria-pressed=true] b{color:var(--ink);background:var(--gold)}
+.control-search{display:flex;align-items:center;gap:8px;height:36px;background:white;border-radius:9px;border:1px solid var(--line);padding:0 10px;color:var(--muted)}
+.control-search input{width:100%;min-width:0;font-size:13px;outline:none;border:none;background:none;padding:0;color:var(--ink)}
+.control-search input::placeholder{color:var(--muted)}
+.control-search:focus-within{border-color:#aa7307;box-shadow:0 0 0 2px #ffc23d61}
+.control-summary{display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px 8px;margin-top:8px;font-size:12px;color:var(--muted)}
+#control-count{font-weight:650;color:var(--ink)}
+#control-limit,.control-reason{font-size:12px;color:#865100}
+#control-limit{margin-bottom:0}
+#control-list{flex:1;min-height:0;overflow:auto;padding:5px 10px}
+#control-list:focus-visible{outline-offset:-2px}
+.control-row{display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px;border-radius:9px;text-align:left;overflow-wrap:anywhere}
+.control-row span{display:block;min-width:0}
+.control-name{font-size:14px;font-weight:650}
+.control-meta{color:var(--muted);font-size:12px;margin-top:2px}
+.control-meta::first-letter{text-transform:uppercase}
+.control-reason{margin-top:4px}
+.control-row svg{color:#847961}
+button.control-row:hover,.control-row.active{background:#fff1c8;color:var(--ink)}
+button.control-row:hover svg,.control-row.active svg{color:#895300}
+.control-row.active{box-shadow:inset 3px 0 var(--gold)}
+#control-hint{margin:0;padding:9px 15px;border-top:1px solid var(--line)}
 .saved{margin:0 10px 12px}
 .saved summary{cursor:pointer}
 .saved button{background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin:4px}
@@ -61,7 +90,8 @@ footer{display:flex;align-items:center;gap:10px;padding:9px 15px;border-top:1px 
 #matching button[type=submit]{background:var(--gold);font-weight:650}
 #matching p[role=alert]{color:#a7353c}
 #matching:not(:has(option[value="cascade"]:checked)) .cascade-note{display:none}
-@media(max-width:365px){nav span,.badge{display:none}nav button{padding-inline:3px}header{gap:6px}}
+@media(max-width:425px){nav span{display:none}nav button{padding-inline:3px}}
+@media(max-width:365px){.badge{display:none}nav{padding-inline:6px}header{gap:6px}}
 :host .debug-stats .debug-metrics div,:host .debug-caption span:last-child{color:#d4d0c8}
 :host .debug-panel{--debug-accent:#885609}
 :host .command-meta span:first-child{padding:2px 6px;border-radius:4px}

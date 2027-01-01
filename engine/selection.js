@@ -46,6 +46,13 @@ export function controlNames(text) {
     key.length <= 48 && /^[\p{L}\p{N}'-]+(?: [\p{L}\p{N}'-]+){0,2}$/u.test(key));
 }
 
+// A known destination with no usable target should get a control-specific
+// diagnostic instead of silently turning into a full-text search.
+export function destinationRequest(text) {
+  const { aliases, qualifier } = controlRequest(text);
+  return aliases.length > 0 && !qualifier;
+}
+
 export function matchControls(text, entries) {
   const controls = entries.filter(i => ['nav', 'button', 'field', 'link'].includes(i.kind));
   const { phrase, target, qualifier, keys, aliases, destination } = controlRequest(text);
@@ -54,10 +61,22 @@ export function matchControls(text, entries) {
     entries.some(i => i.kind === 'article' && i.section && nameKey(i.section) === phrase);
   const kind = qualifier === 'button' || qualifier === 'field' ? qualifier : 'nav';
   function prefer(matches) {
+    const visible = matches.filter(i => !i.offscreen);
+    if (visible.length) matches = visible;
     const preferred = matches.filter(i => i.kind === kind);
     const options = preferred.length ? preferred : matches;
     const bar = options.filter(i => i.toolbar);
     return { count, matches: bar.length ? bar : options };
+  }
+  // Compare aliases together inside a verified toolbar. A dock's exact
+  // “Messages” must not preempt the primary “Messaging” destination.
+  if (aliases.length && !qualifier && !category) {
+    const primary = controls.filter(i => i.toolbar && !i.offscreen && i.kind !== 'field' &&
+      [i.name, ...(i.aliases || [])].some(name => aliases.includes(nameKey(name))));
+    if (primary.length) {
+      const exact = primary.filter(i => keys.has(nameKey(i.name)));
+      return prefer(exact.length ? exact : primary);
+    }
   }
   for (const key of new Set([phrase, ...keys])) {
     if (!key) continue;
@@ -72,6 +91,10 @@ export function matchControls(text, entries) {
     // A shared toolbar can coexist with many identically named feed buttons.
     // Preserve ties within the same group for the highlight pager.
     return prefer(matches);
+  }
+  if (!category && controlNames(text).length) {
+    const alternate = controls.filter(i => i.aliases?.some(name => keys.has(nameKey(name))));
+    if (alternate.length) return prefer(alternate);
   }
   if (aliases.length && !category) {
     return prefer(controls.filter(i => i.kind !== 'field' && aliases.includes(nameKey(i.name))));

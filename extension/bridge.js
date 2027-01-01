@@ -30,8 +30,8 @@ export async function inspect(site, names = []) {
   const documentId = await broker('inject', { tabId: site.tabId, href: site.href });
   if (!documentId) throw new Error('Missing document');
   const page = { ...site, documentId, token: crypto.randomUUID() };
-  const items = await send(page, 'scan', { names });
+  const { items, controls } = await send(page, 'scan', { names, controlReport: true }) || {};
   if (!Array.isArray(items)) throw new Error('Page changed');
   if (local) await session().set({ [overlayKey]: { tabId: page.tabId, documentId, token: page.token } });
-  return { ...page, items };
+  return { ...page, items, controls };
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decideTarget } from '../engine/kev.js';
-import { controlNames, matchControls, requestedLink, pickTarget } from '../engine/selection.js';
+import { controlNames, destinationRequest, matchControls, requestedLink, pickTarget } from '../engine/selection.js';
 
 const link = { id: 'products', name: 'Products', label: 'Navigation · Products', kind: 'nav', canOpen: true };
 
@@ -131,4 +131,20 @@ test('Kev maps unique label choices only, retaining the role for ambiguous names
     ['Button · Prices', 0.4, -1], ['anything else', 1, -1]]) {
     assert.deepEqual(await decideTarget(fake(choice, confidence), 'Compare costs', labels), { index, confidence });
   }
+});
+
+test('verified toolbar destinations outrank an exact dock label and cannot open through aliases', () => {
+  const toolbar = { ...link, name: 'Messaging', toolbar: true, aliases: ['Direct messages'] };
+  const dock = { kind: 'button', name: 'Messages' };
+  const list = [dock, toolbar];
+  for (const phrase of ['Messages.', 'Where can I see my messages?', 'Open Messages']) {
+    assert.equal(destinationRequest(phrase), true);
+    assert.deepEqual(matchControls(phrase, list).matches, [toolbar]);
+    assert.equal(requestedLink(phrase, list), null);
+  }
+  assert.deepEqual(matchControls('Messages button', list).matches, [dock]);
+  assert.deepEqual(matchControls('Where are my direct messages?', list).matches, [toolbar]);
+  assert.deepEqual(matchControls('Messages.', [dock, { ...toolbar, offscreen: true }]).matches, [dock]);
+  assert.equal(destinationRequest('Find a story about messages'), false);
+  assert.equal(destinationRequest('Clear all notifications'), false);
 });

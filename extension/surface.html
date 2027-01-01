@@ -7,7 +7,8 @@
 </header>
 <nav aria-label="Diagnostics">
   <button id="prefetch">Prefetch</button><button id="commands">Commands</button>
-  <button id="now">Page <span></span></button><button id="index">Index <span></span></button><button id="map" title="Site map">Map <span></span></button>
+  <button id="now">Page <span></span></button><button id="controls" aria-controls="control-view">Controls</button>
+  <button id="index">Index <span></span></button><button id="map" title="Site map">Map <span></span></button>
 </nav>
 <div class="empty disconnected"><strong>Connect a site</strong>Open a regular website and enable Tiny Assistant from the toolbar.</div>
 <section class="prefetch">
@@ -21,6 +22,22 @@
     <p class="error" hidden></p>
   </div>
   <section id="audit"></section>
+</section>
+<section id="control-view" aria-label="Page controls" hidden>
+  <div class="control-tools">
+    <div class="control-filters" role="group" aria-label="Filter controls">
+      <button id="controls-found" aria-pressed="true" aria-controls="control-list">Found <b>0</b></button>
+      <button id="controls-skipped" aria-pressed="false" aria-controls="control-list">Skipped <b>0</b></button>
+    </div>
+    <label class="control-search">
+      <input id="control-search" type="search" autocomplete="off" spellcheck="false"
+        placeholder="Search labels, areas or reasons" aria-label="Search control labels, roles, areas, sources and reasons">
+    </label>
+    <div class="control-summary"><span id="control-count" role="status"></span><span id="control-stats"></span></div>
+    <p id="control-limit" hidden></p>
+  </div>
+  <div id="control-list" role="region" aria-label="Control results" tabindex="0"></div>
+  <p id="control-hint"></p>
 </section>
 <section class="browse" hidden>
   <section class="index-info" hidden>

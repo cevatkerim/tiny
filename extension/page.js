@@ -5,7 +5,8 @@ import { safeRoute } from '../engine/site-map.js';
 import { actionLink, eligiblePath, validLink } from '../engine/page-links.js';
 import { linkedReader, pageSnapshot } from './linked-content.js';
 import { mountOverlay } from './overlay.js';
-import { toolbarCaption, toolbarCaptions } from './toolbar.js';
+import { createControlIndex } from './control-index.js';
+import { controlBox } from './control-geometry.js';
 
 function install() {
   let snapshot, remove, updates, overlay, appearance;
@@ -42,9 +43,14 @@ function install() {
     }
     reply(true);
   });
+  const controls = createControlIndex(() => {
+    if (snapshot && snapshot.href === location.href && chrome.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ to: 'broker', op: 'overlay', action: 'controlsChanged', documentId }).catch(() => {});
+    }
+  });
   const reader = linkedReader();
   const scan = () => discover(document, { includeLinks: true });
-  const canOpen = item => !!item.href && !item.current && item.href !== location.href && !actionLink(item) &&
+  const canOpen = item => !item.aliases?.length && !!item.href && !item.current && item.href !== location.href && !actionLink(item) &&
     (!!item.articleRoute || !!safeRoute(item.href, location.origin) ||
       validLink(item, new URL(item.href).pathname));
 
@@ -67,6 +73,7 @@ function install() {
   }
 
   function release() {
+    controls.reset();
     stopWatching();
     reader.cancel();
     remove?.();
@@ -74,9 +81,16 @@ function install() {
     overlay = snapshot = null;
   }
 
-  function highlight(element) {
+  function highlight(element, control = false) {
     remove?.();
-    element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    if (!control || controlBox(element).offscreen) {
+      const anchor = getComputedStyle(element).display === 'contents' ? element.firstElementChild || element : element;
+      anchor.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    }
+    if (control) {
+      const box = controlBox(element);
+      if (box.reason || box.offscreen) return false;
+    }
     const ring = document.createElement('div');
     ring.setAttribute('aria-hidden', 'true');
     ring.setAttribute('data-tiny-guide-highlight', '');
@@ -93,8 +107,8 @@ function install() {
       remove = null;
     }
     function position() {
-      if (!element.isConnected || !element.getClientRects().length) return clear();
-      const r = element.getBoundingClientRect();
+      const r = control ? controlBox(element, !element.getClientRects().length) : element.getBoundingClientRect();
+      if (!element.isConnected || !r.width || !r.height) return clear();
       Object.assign(ring.style, {
         left: r.left - 5 + 'px', top: r.top - 5 + 'px',
         width: r.width + 10 + 'px', height: r.height + 10 + 'px',
@@ -103,12 +117,16 @@ function install() {
     const observer = new ResizeObserver(position);
     observer.observe(element);
     const options = { signal: events.signal, capture: true };
-    window.addEventListener('scroll', position, options);
-    window.addEventListener('resize', position, options);
+    for (let win = element.ownerDocument.defaultView; win; win = win.frameElement?.ownerDocument.defaultView) {
+      win.addEventListener('scroll', position, options);
+      win.addEventListener('resize', position, options);
+      if (win.frameElement) observer.observe(win.frameElement);
+    }
     window.addEventListener('pagehide', clear, options);
     window.addEventListener('keydown', e => { if (e.key === 'Escape') clear(); }, options);
     remove = clear;
     position();
+    return !!remove;
   }
 
   return request => {
@@ -133,13 +151,15 @@ function install() {
     if (location.href !== request.href || document.hidden) return null;
     if (request.op === 'scan') {
       const items = scan();
-      const captions = toolbarCaptions(items, request.names);
-      snapshot = { token: request.token, href: location.href, items, captions };
-      return [...captions, ...items].map(item => ({
+      const index = controls.scan(items, request.names);
+      snapshot = { token: request.token, href: location.href, items, targets: index.targets };
+      const projected = index.items.map(item => ({
         id: item.id, name: item.name, kind: item.kind, label: item.label,
         caption: !!item.caption, toolbar: !!item.toolbar,
+        aliases: item.aliases, offscreen: item.offscreen,
         current: !!item.current, canOpen: canOpen(item), section: item.section,
       }));
+      return request.controlReport ? { items: projected, controls: index.report } : projected;
     }
     if (!snapshot || snapshot.token !== request.token || snapshot.href !== location.href) return null;
     if (request.op === 'content') {
@@ -161,22 +181,18 @@ function install() {
       location.assign(url.href);
       return true;
     }
-    if (request.op === 'highlight') {
-      const target = snapshot.captions.find(it => it.id === request.id);
-      if (target) {
-        if (toolbarCaption(target.element) !== target.name) return null;
-        highlight(target.element);
-        return true;
+    const target = snapshot.targets.get(request.id);
+    if (target) {
+      if (!controls.validate(target) || request.op === 'follow' && target.item.aliases.length) return null;
+      if (target.item.caption) {
+        return request.op === 'highlight' && highlight(target.item.element, true);
       }
     }
     const old = snapshot.items.find(it => it.id === request.id);
     const item = old && scan().find(it => it.id === old.id && it.element === old.element &&
       it.label === old.label && it.name === old.name && it.href === old.href);
-    if (!item) return null;
-    if (request.op === 'highlight') {
-      highlight(item.element);
-      return true;
-    }
+    if (!item || (!target && !['article','heading'].includes(item.kind))) return null;
+    if (request.op === 'highlight') return highlight(item.element, !!target);
     if (request.op === 'follow' && canOpen(item)) {
       // Only a validated link URL. Never invoke arbitrary application handlers.
       location.assign(item.href);
