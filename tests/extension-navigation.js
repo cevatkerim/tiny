@@ -41,7 +41,7 @@ try {
   await ui('#semantic').check();
   await ui('#index-state').filter({ hasText: /^2 indexed/ }).waitFor({ timeout: 35000 });
 
-  async function highlight(text, selector, expected) {
+  async function highlight(text, selector, expected, caption = false) {
     const previous = site.url();
     const details = await ask(text, /Highlighted|Possible match|No .*match/);
     assert.match(await result.innerText(), expected);
@@ -51,13 +51,69 @@ try {
     const ring = await site.locator('[data-tiny-guide-highlight]').boundingBox({ timeout: 3000 });
     assert.ok(ring && Math.abs(ring.y - target.y + 5) < 1 && Math.abs(ring.x - target.x + 5) < 1 &&
       Math.abs(ring.width - target.width - 10) < 1 && Math.abs(ring.height - target.height - 10) < 1);
-    assert.match(await details.locator('.command-note').textContent(), /Matched .*page control|exact page control/i);
+    const note = await details.locator('.command-note').textContent();
+    assert.match(note, /Matched .*page control|exact page control/i);
+    assert.equal(note.includes('visible toolbar caption'), caption);
     assert.equal(await details.locator('[data-tone=embed],[data-tone=device]').count(), 0);
     assert.equal(await site.evaluate(() => sessionStorage.clicked), undefined);
-    if (await control.getAttribute('role') === 'tab') assert.ok(await bar('.follow').isHidden());
+    if (caption || await control.getAttribute('role') === 'tab') assert.ok(await bar('.follow').isHidden());
     await bar('.dismiss').click();
   }
   await highlight('Notifications.', '#alerts', /Highlighted.*Notifications/);
+
+  // A modern toolbar can hide a painted caption from assistive technology
+  // and supply separate unread text. The floating chat button is a decoy.
+  const nav = site.locator('header nav');
+  const original = await nav.evaluate(nav => {
+    const previous = nav.innerHTML;
+    nav.innerHTML = `<a href="/">Home</a> <a href="/network">Network</a>
+      <a href="/delete"><toolbar-item>Notifications</toolbar-item></a>
+      <a href="/hidden"><toolbar-item style="opacity:0"><span>Messaging</span></toolbar-item></a>
+      <a href="/private"><toolbar-item data-private>Notifications</toolbar-item></a>
+      <a href="/project"><toolbar-item>Project 2</toolbar-item></a>`;
+    for (const [label, unread] of [['Messaging', '2 unread messages'], ['Notifications', '3 new notifications']]) {
+      const path = label.toLowerCase();
+      nav.insertAdjacentHTML('beforeend', `
+        <a id="toolbar-${path}" href="/${path}/?trackingId=opaqueFixtureValueForToolbarOnly" style="display:inline-flex">
+          <toolbar-item>
+            <svg width="20" height="20" aria-hidden="true"></svg>
+            <span style="position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden">${unread}</span>
+            <span aria-hidden="true"><small>${label}</small></span>
+          </toolbar-item>
+        </a>`);
+    }
+    document.body.insertAdjacentHTML('beforeend',
+      '<button id="chat-launcher" style="position:fixed;bottom:15px;right:15px">Messaging</button>');
+    return previous;
+  });
+  await highlight('Where can I see my notifications?', '#toolbar-notifications', /Highlighted.*Notifications/, true);
+  await highlight('Where can I see my messages?', '#toolbar-messaging', /Highlighted.*Messaging/, true);
+  await highlight('Open Notifications', '#toolbar-notifications', /Highlighted.*Notifications/, true);
+  await ui('#now').click();
+  for (const name of ['Notifications', 'Messaging']) {
+    const row = ui('.row').filter({ hasText: name + 'Toolbar · highlight only' });
+    await row.waitFor();
+    assert.equal(await row.count(), 1);
+  }
+  await ui('.row').filter({ hasText: 'Project 2Toolbar · highlight only' }).waitFor();
+  assert.doesNotMatch(JSON.stringify(storage), /opaqueFixtureValueForToolbarOnly|unread messages|new notifications/);
+
+  // Some app shells have no header, nav, ARIA role or link at all. The
+  // fallback must check the visible bar before selecting the chat panel.
+  await nav.evaluate(nav => {
+    nav.innerHTML = '';
+    document.body.insertAdjacentHTML('afterbegin', `
+      <div id="appbar" style="display:flex">
+        <div id="chat-tab" style="padding:10px;cursor:pointer"><div style="display:contents"><p>Messaging</p></div></div>
+        <div style="padding:10px;cursor:pointer" data-private>Notifications</div>
+        <div id="activity-tab" style="padding:10px;cursor:pointer"><bdi>Notifications</bdi></div>
+      </div>`);
+  });
+  await highlight('Where can I see my messages?', '#chat-tab', /Highlighted.*Messaging/, true);
+  await highlight('Where can I see my notifications?', '#activity-tab', /Highlighted.*Notifications/, true);
+  await site.locator('#appbar').evaluate(el => el.remove());
+  await nav.evaluate((nav, html) => { nav.innerHTML = html; }, original);
+  await site.locator('#chat-launcher').evaluate(button => button.remove());
 
   // The SPA updates the count and renders a competing story. The exact
   // page label still wins, but an explicit topic request should find the story.

@@ -88,6 +88,7 @@ function browse(s) {
     items.forEach(({ item, linked, body, kind }, index) => {
       const type = linked ? 'Linked page' : body ? (kind === 'page' ? 'Page text' : 'Article text') : 'Headline & preview';
       const subtitle = indexed ? type + (item.savedPath ? ' · Saved' : ' · On this page') :
+        item.caption ? 'Toolbar · highlight only' :
         item.kind + (item.current ? ' · Here' : '');
       row(kind || item.kind, item.name, subtitle, () => send('inspect', { index, indexed, name: item.name }));
       if (s.selected && s.selected === item.id) list.lastChild.classList.add('active');

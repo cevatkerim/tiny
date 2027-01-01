@@ -153,6 +153,7 @@ function commandEntry(row) {
     const { count, matches } = row.controls;
     notes.push((matches ? 'Matched ' + number(matches) + ' of ' : 'No exact label among ') +
       number(count) + (count === 1 ? ' page control' : ' page controls') + (matches ? ' by name.' : '.'));
+    if (row.controls.caption) notes.push('Found a visible toolbar caption. Highlight only.');
   }
   if (row.articles) {
     const { count, matches } = row.articles;

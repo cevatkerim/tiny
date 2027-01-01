@@ -288,4 +288,4 @@ export function canFollow(item) {
 
 // Share the visibility, link and sensitive-text checks with the optional
 // article index without reading any prose during ordinary discovery.
-export { visible, safeHref, opaque, sensitive, words };
+export { visible, safeHref, opaque, sensitive, words, privateNode, excluded, grid, bars, navControls, withoutBadge };

@@ -10,35 +10,73 @@ const commandPrefix = /^(?:show|find|highlight|locate|where(?: is| are|'s)|open|
 const controlWord = / (button|link|tab|menu|field|icon|page|section|option)$/;
 const nameKey = text => foldLabel(text).replace(/\s+/g, ' ').trim().replace(/[.!?…]+$/, '').trim();
 
-export function matchControls(text, entries) {
-  const controls = entries.filter(i => ['nav', 'button', 'field', 'link'].includes(i.kind));
+// A singular “Message” button often starts a conversation with a person.
+// Recognize the spoken noun without treating that action as an inbox.
+const destinations = [
+  { noun: /^(?:messages?|messaging|inbox)$/, names: ['messages', 'messaging', 'inbox'] },
+  { noun: /^(?:notifications?|alerts?)$/, names: ['notifications', 'alerts'] },
+];
+const action = /\b(?:manage|download|click|send|compose|write|delete|remove|clear|dismiss|mute|disable|enable|mark|archive)\b/;
+
+function controlRequest(text) {
   const phrase = nameKey(text);
   const prompt = phrase.replace(polite, '').replace(/,? please$/, '');
   const target = prompt.replace(locationQuestion, '').replace(commandPrefix, '');
   const label = target.replace(controlWord, '');
   const qualifier = target.match(controlWord)?.[1];
   const subject = label.replace(/^(?:the|my|our) /, '');
-  const keys = new Set([phrase, target, label, subject]);
+  const keys = new Set([target, label, subject]);
+  const family = destinations.find(group => group.noun.test(subject));
+  const aliases = family && qualifier !== 'field' && !action.test(prompt) ? family.names : [];
   // Singular/plural variants are useful for "where is my invoice?" on an
   // Invoices tab. Never use these variants to open a destination directly.
-  if (target !== phrase && /^[a-z ]{4,}$/.test(subject) && !/ss$/.test(subject)) {
+  if (!family && target !== phrase && /^[a-z ]{4,}$/.test(subject) && !/ss$/.test(subject)) {
     keys.add(subject.endsWith('s') ? subject.slice(0, -1) : subject + 's');
   }
-  for (const key of keys) {
+  const destination = aliases.length && !qualifier && (locationQuestion.test(prompt) || /^where\b/.test(prompt));
+  return { phrase, target, qualifier, subject, keys, aliases, destination };
+}
+
+// Only compact, whole names are suitable for a second look at a toolbar.
+// Longer topics and actions must not leak a keyword into control selection.
+export function controlNames(text) {
+  const { phrase, subject, keys, aliases } = controlRequest(text);
+  if (action.test(phrase) || /\b(?:articles?|headlines?|stories|story|posts?|about|regarding|guides?|where|how|what|why|search for|read)\b/.test(subject)) return [];
+  return [...new Set([...keys, ...aliases])].filter(key =>
+    key.length <= 48 && /^[\p{L}\p{N}'-]+(?: [\p{L}\p{N}'-]+){0,2}$/u.test(key));
+}
+
+export function matchControls(text, entries) {
+  const controls = entries.filter(i => ['nav', 'button', 'field', 'link'].includes(i.kind));
+  const { phrase, target, qualifier, keys, aliases, destination } = controlRequest(text);
+  const count = controls.length;
+  const category = phrase === target &&
+    entries.some(i => i.kind === 'article' && i.section && nameKey(i.section) === phrase);
+  const kind = qualifier === 'button' || qualifier === 'field' ? qualifier : 'nav';
+  function prefer(matches) {
+    const preferred = matches.filter(i => i.kind === kind);
+    const options = preferred.length ? preferred : matches;
+    const bar = options.filter(i => i.toolbar);
+    return { count, matches: bar.length ? bar : options };
+  }
+  for (const key of new Set([phrase, ...keys])) {
     if (!key) continue;
-    const matches = controls.filter(i => nameKey(i.name) === key);
+    // A textbox or a person's “Message” button isn't where messages live.
+    // A literal “Message button” request still highlights that button.
+    const matches = controls.filter(i => nameKey(i.name) === key &&
+      !(destination && (i.kind === 'field' || (i.kind === 'button' && key === 'message'))));
     if (!matches.length) continue;
     // A bare section name like "cars" on a magazine still browses stories.
     // A targeted request like "show me the Cars tab" selects the control.
-    if (target === phrase && key === phrase && matches.every(i => i.kind === 'nav') &&
-        entries.some(i => i.kind === 'article' && i.section && nameKey(i.section) === key)) break;
+    if (category && matches.every(i => i.kind === 'nav')) break;
     // A shared toolbar can coexist with many identically named feed buttons.
     // Preserve ties within the same group for the highlight pager.
-    const kind = qualifier === 'button' || qualifier === 'field' ? qualifier : 'nav';
-    const preferred = matches.filter(i => i.kind === kind);
-    return { count: controls.length, matches: preferred.length ? preferred : matches };
+    return prefer(matches);
   }
-  return { count: controls.length, matches: [] };
+  if (aliases.length && !category) {
+    return prefer(controls.filter(i => i.kind !== 'field' && aliases.includes(nameKey(i.name))));
+  }
+  return { count, matches: [] };
 }
 
 // The page adapter owns live elements. Resolvers see only a bounded set of

@@ -5,6 +5,7 @@ import { safeRoute } from '../engine/site-map.js';
 import { actionLink, eligiblePath, validLink } from '../engine/page-links.js';
 import { linkedReader, pageSnapshot } from './linked-content.js';
 import { mountOverlay } from './overlay.js';
+import { toolbarCaption, toolbarCaptions } from './toolbar.js';
 
 function install() {
   let snapshot, remove, updates, overlay, appearance;
@@ -132,9 +133,11 @@ function install() {
     if (location.href !== request.href || document.hidden) return null;
     if (request.op === 'scan') {
       const items = scan();
-      snapshot = { token: request.token, href: location.href, items };
-      return items.map(item => ({
+      const captions = toolbarCaptions(items, request.names);
+      snapshot = { token: request.token, href: location.href, items, captions };
+      return [...captions, ...items].map(item => ({
         id: item.id, name: item.name, kind: item.kind, label: item.label,
+        caption: !!item.caption, toolbar: !!item.toolbar,
         current: !!item.current, canOpen: canOpen(item), section: item.section,
       }));
     }
@@ -157,6 +160,14 @@ function install() {
       if (safeRoute(url.href, location.origin) !== request.path || !request.path) return null;
       location.assign(url.href);
       return true;
+    }
+    if (request.op === 'highlight') {
+      const target = snapshot.captions.find(it => it.id === request.id);
+      if (target) {
+        if (toolbarCaption(target.element) !== target.name) return null;
+        highlight(target.element);
+        return true;
+      }
     }
     const old = snapshot.items.find(it => it.id === request.id);
     const item = old && scan().find(it => it.id === old.id && it.element === old.element &&

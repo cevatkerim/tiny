@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.8.1
+# Tiny Assistant browser extension 0.8.2
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -55,11 +55,15 @@ Tiny checks the current page again on each command. A matching control name take
 | What you say | What to expect |
 | --- | --- |
 | “Notifications” or “Show me the Notifications tab” | Tiny highlights the control. Choose **Open link** to follow an eligible destination. For repeated matches, use the arrows to check the other controls. |
+| “Where can I see my messages?” | Tiny looks for **Messages**, **Messaging** or **Inbox**. A toolbar takes priority over a floating chat launcher with the same label. |
+| “Where can I see my notifications?” | Tiny checks the toolbar for **Notifications** or **Alerts**, including captions below icons and unread badges. |
 | “Open Notifications” | Tiny follows a unique, eligible same-site navigation link with that name. Buttons and tabs implemented with JavaScript alone require a click from you. |
 | “Where can I find my invoices?” | Tiny highlights the **Invoices** control on the current page, even with no pages in the search index. |
 | “Find an article about notifications” | Tiny searches headlines and, if enabled, indexed content. |
 
-For a quick check, enable Tiny on a web app and type the name of a visible tab. Expand the latest entry in **Debug → Commands** to see how many controls matched by name. Check **Debug → Page** to see which labels Tiny could read. Controls in embedded frames, closed shadow roots or private areas may be unavailable.
+To test a toolbar, keep it in view and type or say one of the questions above. Expand the latest entry in **Debug → Commands** to see how many controls matched. In **Debug → Page**, a row marked **Toolbar · highlight only** means Tiny could read a visible caption but could not verify a link. Click the highlighted control yourself to continue. These extra captions stay in the extension and are excluded from model prompts, the site map and prefetching.
+
+On sites without standard navigation markup, Tiny also checks the top of the viewport for a compact control matching a short command. Controls in embedded frames, closed shadow roots or private areas may be unavailable.
 
 ## Spoken language
 

@@ -14,7 +14,8 @@ export function updateMap(site, operation = 'scan') {
     const enabled = operation === 'resume' || (operation !== 'pause' && previous?.enabled !== false);
     const path = safeRoute(site.href, site.origin);
     const pages = operation === 'forget' ? []
-      : rememberPage(previous?.pages, enabled && path ? site : { origin: site.origin });
+      : rememberPage(previous?.pages, enabled && path
+        ? { ...site, items: site.items.filter(item => !item.caption) } : { origin: site.origin });
     const data = { pages, enabled, touched: Date.now() };
     if (!previous && pages.length) {
       const maps = Object.entries(await store.get(null)).filter(([k, v]) => k.startsWith(prefix) && v.pages?.length)

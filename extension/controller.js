@@ -4,7 +4,7 @@ import { createVoice } from '../engine/voice.js';
 import { normalizeSilenceMs } from '../engine/endpoint.js';
 import { createLedger } from '../engine/ledger.js';
 import { matchWithAI } from '../engine/match.js';
-import { matchControls, pickTarget, requestedLink } from '../engine/selection.js';
+import { controlNames, matchControls, pickTarget, requestedLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
 import { contentQuery } from '../engine/semantic.js';
 import { eligiblePath } from '../engine/page-links.js';
@@ -330,7 +330,7 @@ async function run(value, timing, shortcut) {
     if (active?.tabId !== current.tabId || active.href !== current.href) throw new Error();
     // Refresh on every spoken/typed command. For row clicks retain the old
     // snapshot so stale controls fail revalidation instead of being retargeted.
-    const live = shortcut ? current : await inspect(active);
+    const live = shortcut ? current : await inspect(active, controlNames(text));
     signal.throwIfAborted();
     if (live.documentId !== current.documentId) throw new Error();
     if (!shortcut) {
@@ -343,10 +343,11 @@ async function run(value, timing, shortcut) {
     // model. A spoken label alone highlights, even if a link is safe to open.
     const explicit = !shortcut && requestedLink(text, live.items);
     const controls = shortcut ? null : matchControls(text, live.items);
-    if (controls) command.recordControls({ count: controls.count, matches: controls.matches.length });
+    if (controls) command.recordControls({ count: controls.count, matches: controls.matches.length,
+      caption: controls.matches[0]?.caption });
     let matches = previous?.matches ?? controls?.matches;
     let item = shortcut || explicit || matches?.[0], failed;
-    const ranked = !item && rank(text, live.items);
+    const ranked = !item && rank(text, live.items.filter(i => !i.caption));
     // The bundled MiniLM is English-centric. Prefer the actual Cyrillic
     // label on this page to a weak embedding match on a different page.
     const topic = ranked && library.enabled && !(ranked.local && /\p{Script=Cyrillic}/u.test(text)) &&
