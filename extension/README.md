@@ -77,6 +77,10 @@ Tiny checks the current page again on each command. A matching control name take
 | “My posts” or “Where can I see my posts?” | Tiny looks for the whole label, including **My**, on the current page. It can outline a visible filter without applying it. |
 | “Where can I find my invoices?” | Tiny highlights the **Invoices** control on the current page, even with no pages in the search index. |
 | “Find an article about notifications” | Tiny searches headlines and, if enabled, indexed content. |
+| “Politics” | On a news page, Tiny prefers a single visible, verified Politics navigation link over stories from that section. Check for **Open link** before saying “Click it”. |
+| “Highlight the Politics link” or “Find an article about politics” | Ask for the link to target the menu, or for an article to browse stories. **Open article** identifies a story result. |
+
+If Tiny hears only a hesitation or an unfinished phrase such as “Um, let me…” and finds no matching control, it clears the highlight and asks you to repeat the label. Check **Debug → Commands** for the transcript or type the label in the bar.
 
 ### Test a web app toolbar
 

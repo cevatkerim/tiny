@@ -90,9 +90,13 @@ export function matchControls(text, entries) {
     const matches = controls.filter(i => nameKey(i.name) === key &&
       !(destination && (i.kind === 'field' || (i.kind === 'button' && key === 'message'))));
     if (!matches.length) continue;
-    // A bare section name like "cars" on a magazine still browses stories.
-    // A targeted request like "show me the Cars tab" selects the control.
-    if (category && matches.every(i => i.kind === 'nav')) break;
+    // A bare section can mean a topic. Prefer a single visible, verified
+    // navigation destination when present. This only selects the highlight.
+    if (category && matches.every(i => i.kind === 'nav')) {
+      const visible = matches.filter(i => i.toolbar && !i.offscreen);
+      if (visible.length === 1 && visible[0].canOpen && !visible[0].current) return { count, matches: visible };
+      break;
+    }
     // A shared toolbar can coexist with many identically named feed buttons.
     // Preserve ties within the same group for the highlight pager.
     return prefer(matches);

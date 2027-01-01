@@ -82,6 +82,23 @@ test('a bare news category may still describe a topic, explicit control requests
   assert.deepEqual(matchControls('Where is the Cars tab?', cards).matches, [category]);
 });
 
+test('one visible, verified section link wins over a story on the same topic', () => {
+  const section = { ...link, name: 'Politics', toolbar: true, offscreen: false };
+  const story = { name: 'A new proposal', kind: 'article', section: 'politics' };
+  const other = { ...section, offscreen: true };
+  for (const command of ['Politics', 'Politics.', 'Politics…', 'Highlight the Politics link']) {
+    assert.deepEqual(matchControls(command, [story, other, section]).matches, [section], command);
+    assert.equal(requestedLink(command, [story, other, section]), null);
+  }
+  for (const command of ['Find an article about politics', 'Politics news', 'Read about politics']) {
+    assert.deepEqual(matchControls(command, [section, story]).matches, [], command);
+  }
+  for (const candidate of [other, { ...section, current: true }, { ...section, canOpen: false }]) {
+    assert.deepEqual(matchControls('Politics', [story, candidate]).matches, []);
+  }
+  assert.deepEqual(matchControls('Politics', [story, section, { ...section, id: 'another' }]).matches, []);
+});
+
 test('location questions prefer a navigation landmark to a floating chat panel or story', () => {
   const messaging = { ...link, name: 'Messaging', canOpen: false };
   const notifications = { ...link, name: 'Notifications' };

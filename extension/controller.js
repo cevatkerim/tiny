@@ -3,7 +3,7 @@
 import { createVoice } from '../engine/voice.js';
 import { normalizeSilenceMs } from '../engine/endpoint.js';
 import { createLedger } from '../engine/ledger.js';
-import { browsingAction } from '../engine/browsing.js';
+import { browsingAction, incompleteSpeech } from '../engine/browsing.js';
 import { matchWithAI } from '../engine/match.js';
 import { controlNames, destinationRequest, matchControls, pickTarget, requestedLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
@@ -429,6 +429,11 @@ async function run(value, timing, shortcut) {
       caption: controls.matches[0]?.caption, toolbar: controls.matches[0]?.toolbar });
     let matches = previous?.matches ?? controls?.matches;
     let item = shortcut || explicit || matches?.[0], failed;
+    if (!item && timing && incompleteSpeech(text)) {
+      selected = '';
+      await send(live, 'clear').catch(() => {});
+      return finish('I missed that. Please say the label again.');
+    }
     if (!item && destinationRequest(text)) {
       selected = '';
       await send(live, 'clear').catch(() => {});

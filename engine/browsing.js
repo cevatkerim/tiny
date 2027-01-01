@@ -20,3 +20,15 @@ export function browsingAction(text) {
   if (/^(?:take (?:a )?)?screen ?shot$/.test(command)) return 'screenshot';
   return null;
 }
+
+// Check only a final voice transcript after exact control matching. A
+// hesitation followed by an unfinished prompt can match a stray headline
+// word. Don't guess the missing subject or rewrite the recorded transcript.
+export function incompleteSpeech(text) {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  if (!words.length) return true;
+  const hesitation = /^(?:ah+|uh+|um+|er+|hm+)$/;
+  if (!hesitation.test(words[0])) return false;
+  const rest = words.filter(word => !hesitation.test(word)).join(' ');
+  return !rest || /^(?:let(?: me| us| s)?|(?:can|could|would) you|show me|i (?:want|would like) to)$/.test(rest);
+}

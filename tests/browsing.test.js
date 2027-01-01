@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browsingAction } from '../engine/browsing.js';
+import { browsingAction, incompleteSpeech } from '../engine/browsing.js';
 import { tabAction } from '../extension/tab-actions.js';
 
 test('only whole browsing commands authorize actions, allowing final speech punctuation', () => {
@@ -23,6 +23,16 @@ test('only whole browsing commands authorize actions, allowing final speech punc
     'Highlight Back', 'Back to checkout', 'Go forward twice', 'Forward my messages', 'Reload settings',
     'Do not refresh', 'Zoom', 'Zoom in on the map', 'zoom 150', 'zoom to 150% and reload', '']) {
     assert.equal(browsingAction(text), null, text);
+  }
+});
+
+test('hesitations and unfinished voice prompts have no search subject', () => {
+  for (const text of ["Ah, let'.", 'Uh…', 'Um, uh, let me…', 'Ah, let’s', 'Hmm. Could you', '…']) {
+    assert.equal(incompleteSpeech(text), true, text);
+  }
+  for (const text of ['Politics.', 'Ah, Politics', 'Um, let me see Politics', 'Let it be', 'US', 'AI', '42',
+    'Click it.', 'Uh, show me news', 'Політика', 'Ah, Новости']) {
+    assert.equal(incompleteSpeech(text), false, text);
   }
 });
 

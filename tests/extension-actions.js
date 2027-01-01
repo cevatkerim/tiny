@@ -146,6 +146,22 @@ try {
     assert.ok(!reply?.result);
     await voice.close();
     assert.deepEqual(await clicks(), ['Details', 'News']);
+
+    // A clipped transcript can overlap one word in an unrelated headline.
+    // It must neither choose that story nor leave the previous click armed.
+    await site.evaluate(() => document.body.insertAdjacentHTML('beforeend',
+      '<article><h2><a href="/news/let-the-voters-decide">Let the voters decide</a></h2></article>'));
+    await highlight('Products');
+    const [retry] = await Promise.all([site.context().waitForEvent('page'), bar('.talk').click()]);
+    await retry.locator('#speak:enabled').waitFor();
+    await retry.evaluate(() => window.browser.runtime.sendMessage({
+      to: 'broker', op: 'speech', text: "Ah, let'.", timing: {}, timeOrigin: performance.timeOrigin,
+    }));
+    await retry.close();
+    await status(/say the label again/i);
+    await ring.waitFor({ state: 'detached' });
+    await ask('Click it', /Highlight a link or button first/);
+    assert.equal(site.url(), app.siteOrigin + '/');
   }
 
   await highlight('Topics');

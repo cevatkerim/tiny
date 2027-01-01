@@ -168,11 +168,34 @@ try {
   assert.ok(await canvas.isHidden());
   console.log('Native Chrome popup, explicit click, context menu, scroll and local screenshot preview passed.');
 
+  // A news section and an article can have the same topic. The bare label
+  // should pick the visible menu link and still wait for an explicit click.
+  await preview.close();
+  await page.bringToFront();
+  const politics = url + 'politics';
+  await page.route(politics, route => route.fulfill({ contentType: 'text/html', body: '<h1>Politics</h1>' }));
+  await page.evaluate(() => {
+    scrollTo(0, 0);
+    document.body.innerHTML = `
+      <header><nav><a href="/politics" data-zjs="click" data-zjs-action=""
+        data-zjs-nav_link_text="Politics" data-zjs-component_type="link">Politics</a></nav></header>
+      <main><h2>Politics</h2><article><h3>
+        <a href="/politics/what-the-new-council-proposed">The council presents its plans</a>
+      </h3></article></main>`;
+  });
+  await type('Politics.');
+  await ring.waitFor();
+  const section = await page.locator('header a').boundingBox();
+  const outline = await ring.boundingBox();
+  assert.ok(Math.abs(outline.x - section.x + 5) < 1 && Math.abs(outline.y - section.y + 5) < 1);
+  assert.equal(page.url(), details);
+  await type('Click it');
+  await page.waitForURL(politics);
+  console.log('The visible section link won over the story and opened on a separate command.');
+
   if (await worker.evaluate(() => chrome.runtime.getManifest().name.endsWith(' · Kev'))) {
     // Load the same local sample and paraphrase as the Safari acceptance test.
     // The model must leave Search closed until a separate click command.
-    await preview.close();
-    await page.bringToFront();
     const body = await demo.fetch(new Request(url)).text();
     await page.route(url, route => route.fulfill({ contentType: 'text/html;charset=UTF-8', body }));
     await page.goto(url);
