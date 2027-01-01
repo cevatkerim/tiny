@@ -4,11 +4,11 @@
 <h1 align="center">Tiny Assistant</h1>
 <p align="center">
   Find a control, a help page or a story by describing it out loud.<br>
-  Speech recognition and search run in your browser.
+  Speech recognition, search and intent matching run in your browser by default.
 </p>
 <p align="center">
-  <a href="https://tinyasr-orbit-guide.k-324.workers.dev/"><strong>Try the live widget</strong></a> ·
-  <a href="#install-the-chrome-extension">Install for Chrome</a> ·
+  <a href="https://github.com/cevatkerim/tiny/releases/latest"><strong>Download for Chrome</strong></a> ·
+  <a href="https://tinyasr-orbit-guide.k-324.workers.dev/">Try the live widget</a> ·
   <a href="widget/README.md">Embed on your site</a> ·
   <a href="docs/RECORDER.md">Run the recorder</a>
 </p>
@@ -46,19 +46,18 @@ Orbit uses fictional data and a [small action adapter](widget/site/actions.js). 
 
 ## Install the Chrome extension
 
-Use desktop Chrome 116 or later, Node.js 24, npm and `curl`. Run these commands from a checkout. The first build downloads pinned model files and verifies their checksums.
+Choose one ZIP from the [latest GitHub release](https://github.com/cevatkerim/tiny/releases/latest). Both editions include the speech and search models. No build tools or API key are needed.
 
-```sh
-npm ci
-npm ci --prefix extension/kev --ignore-scripts
-npm run build:extension
-```
+| Download | Choose this if you want |
+| --- | --- |
+| [**Standard** · 54 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Chrome.zip) | Voice commands, local label matching and MiniLM search. Start here. |
+| [**Kev** · 367 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Kev.zip) | Everything in Standard plus an experimental local 0.6B model for matching paraphrases to controls. |
 
-1. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select `dist/extension/`. Pin Tiny Assistant in the toolbar.
+1. Extract the ZIP to a folder you can keep. In desktop Chrome 116 or later, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the extracted folder containing `manifest.json`. Pin Tiny Assistant in the toolbar.
 2. Visit [Meridian news](https://tiny-guide-reading-room.k-324.workers.dev/). Click the toolbar icon, leave **Remember this site** checked, turn on **Enable on this site** and approve Chrome’s site access prompt.
 3. Move the pointer to the bottom center or press **Alt+Shift+S** (**Option+Shift+S** on Mac). Choose **Talk to Tiny** or the keyboard. For the first microphone permission, follow the extension tab and then return to the page.
 
-**Standard** includes TinyASR and MiniLM. **Kev** adds an experimental 0.6B model for matching paraphrases to controls. Build it with `npm run package:kev` and load `dist/extension-kev/`. Both run locally. [Edition sizes, installation and updates](extension/README.md#install-one-edition)
+[Verify the download and update an existing installation](extension/README.md#install-one-edition) · [Build from source](#development)
 
 ### Remember a site and search it again
 
@@ -134,7 +133,11 @@ Start with ordinary headings, links and accessible names. Use `data-guide-ignore
 
 [Build and test the extension](extension/README.md#build-and-test) · [Run the offline widget](widget/README.md#run-entirely-offline) · [Recorder setup and exports](docs/RECORDER.md) · [Compare Kev and Jev](engine/jev-options.md)
 
+Use Node.js 24, npm and `curl`. Run these commands from the repository root. The first extension build downloads pinned model files and verifies their checksums.
+
 ```sh
+npm ci
+npm ci --prefix extension/kev --ignore-scripts
 npm test                       # Unit tests, no browser required
 npm run build:widget
 npm run test:widget
@@ -143,8 +146,10 @@ npm run test:extension
 npm run screenshots            # Refresh docs/images using the local demos
 ```
 
-The commands above assume both npm installs from the [Chrome setup](#install-the-chrome-extension). Browser tests use Chromium at `/usr/bin/chromium` or the path in `CHROME_BIN`. The [fixture](tests/extension-fixture.js) runs the packaged scripts and local models with simulated Chrome APIs. Test browser permission prompts and microphone access in Chrome before distributing a build.
+Load `dist/extension/` in Chrome using the [installation steps](#install-the-chrome-extension). To prepare both release ZIPs and their checksums, install `zip` and `unzip` and run `npm run release:prepare`.
+
+Browser tests use Chromium at `/usr/bin/chromium` or the path in `CHROME_BIN`. The [fixture](tests/extension-fixture.js) runs the packaged scripts and local models with simulated Chrome APIs. [Check site and microphone permission prompts in desktop Chrome](extension/README.md#check-a-release-in-desktop-chrome).
 
 ## License
 
-The project’s original code has no license grant yet. The [licensing guide](docs/LICENSING.md) explains the proposed Apache 2.0 license, lists third-party terms and identifies checks required before public distribution.
+Tiny Assistant’s original code, documentation and examples are open source under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and the [licensing guide](docs/LICENSING.md) for attribution, third-party terms and the separate recorder sample.

@@ -1,5 +1,6 @@
 {
   "name": "tiny-guide-kev",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "dependencies": {

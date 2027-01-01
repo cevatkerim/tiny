@@ -1,6 +1,7 @@
 {
   "name": "tinyasr-live",
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -20,6 +21,7 @@
     "test:extension": "node tests/extension.js && node tests/extension-articles.js && node tests/article-content.js && node tests/semantic-browser.js && npm run test:linked",
     "test:linked": "node tests/page-links.js && node tests/page-content.js && node tests/audit.js && node tests/page-cache.js && node tests/linked-safety.js && node tests/linked-browser.js && node tests/activation.js && node tests/remember-sites.js",
     "package:kev": "node scripts/build-extension.js --kev --zip",
+    "release:prepare": "npm run package:extension && npm run package:kev && node scripts/check-release.js",
     "test:kev": "node tests/extension-kev.js && EXTENSION_DIR=dist/extension-kev node tests/extension-articles.js && EXTENSION_DIR=dist/extension-kev node tests/semantic-browser.js && EXTENSION_DIR=dist/extension-kev node tests/linked-browser.js && EXTENSION_DIR=dist/extension-kev node tests/remember-sites.js",
     "screenshots": "node tests/screenshots.js"
   },

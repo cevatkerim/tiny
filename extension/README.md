@@ -1,21 +1,35 @@
-# Tiny Assistant for Chrome 0.6.0
+# Tiny Assistant for Chrome 0.6.1
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Tiny Assistant is an unpacked Manifest V3 extension for desktop Chrome 116 or later.
 
 ## Install one edition
 
-[Build the unpacked extension from source](../README.md#install-the-chrome-extension) or use a ZIP from a trusted build. There is no Chrome Web Store release. Choose one edition to avoid two overlays.
+Download one extension ZIP from [GitHub Releases](https://github.com/cevatkerim/tiny/releases/latest) or [build it yourself](#build-and-test). GitHub’s automatically generated **Source code** archives need a build step. There is no Chrome Web Store release. Choose one edition to avoid two overlays.
 
 | Full build | Included on-device matching |
 | --- | --- |
-| `Tiny-Assistant-Chrome.zip` | About 54 MiB. Word matching and MiniLM search. Start here for articles and navigation. |
-| `Tiny-Assistant-Kev.zip` | About 367 MiB. Adds Kev Browser Use 0.6B for matching paraphrases to controls. Its first command can take several seconds. |
+| [Tiny-Assistant-Chrome.zip](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Chrome.zip) | About 54 MiB. Word matching and MiniLM search. Start here for articles and navigation. |
+| [Tiny-Assistant-Kev.zip](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Kev.zip) | About 367 MiB. Adds Kev Browser Use 0.6B for matching paraphrases to controls. Its first command can take several seconds. |
 
 Both editions include TinyASR. The model weights stay on your device. No API key is required.
 
 1. If using a ZIP, extract it into a folder you can keep. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`.
 2. Pin **Tiny Assistant** from Chrome’s Extensions menu. Open a regular HTTP or HTTPS website, click the toolbar icon and turn on **Enable on this site** in the popup.
 3. Close the popup. The assistant appears at the bottom of the page. You can leave the debug side panel closed.
+
+### Verify the download
+
+Compare the SHA-256 digest of your ZIP with the corresponding line in **SHA256SUMS.txt** on the same release. Run the command for your system in the downloads folder. Substitute the Kev filename if needed.
+
+| Platform | Command |
+| --- | --- |
+| macOS | `shasum -a 256 Tiny-Assistant-Chrome.zip` |
+| Linux | `sha256sum Tiny-Assistant-Chrome.zip` |
+| Windows PowerShell | `Get-FileHash -Algorithm SHA256 .\Tiny-Assistant-Chrome.zip` |
+
+### Update an existing installation
+
+Download and extract the full ZIP for the same edition. Close Debug and the popup, then replace the contents of the old extension folder with the new files. Keep the same folder path and Chrome profile to retain extension storage. Choose **Reload** in `chrome://extensions`, check the version and refresh open site tabs. Chrome does not automatically update unpacked installations.
 
 ## Remember a site
 
@@ -32,12 +46,6 @@ The toolbar click gives Tiny [temporary access](https://developer.chrome.com/doc
 Chrome’s [optional host permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions) allow a scheme and hostname across ports. Tiny additionally checks the **exact origin**. Enabling `https://docs.example.org` leaves `http://docs.example.org`, `https://docs.example.org:8443` and `https://shop.example.org` disabled. Tiny releases the Chrome permission when the last saved origin sharing it is removed. You can also revoke access through Chrome’s extension settings.
 
 The service worker follows the active tab in the focused window. Switching tabs stops any microphone session and releases the previous overlay. Selecting a remembered tab restores it. Saving a site does not start recording, send a command, enable prefetch or store a provider key.
-
-### Update from 0.5.0
-
-1. If using a patch, choose the matching `Tiny-Assistant-Chrome-0.5.0-to-0.6.0.zip` or `Tiny-Assistant-Kev-0.5.0-to-0.6.0.zip`. For another version or a change of edition, use a full build.
-2. Close Debug and the popup. **Merge** the extracted patch into the existing folder containing `manifest.json`. Replace matching files, add new files and keep the existing models and runtimes. Keep the same extension folder and Chrome profile to retain extension storage.
-3. At `chrome://extensions`, choose **Reload** and confirm **0.6.0**. Refresh the website tab. Enable each site once to grant access. A previous temporary grant cannot authorize future visits.
 
 ## Use the on-page bar
 
@@ -94,19 +102,18 @@ The Kev edition has a **Use Kev** switch. To try optional paid matching, open **
 
 ## Build and test
 
-Run from the repository root with Node 24, npm and Chromium. Packaging also uses `curl` and `zip`.
+Run from the repository root with Node 24, npm and Chromium. Packaging also uses `curl`, `zip` and `unzip`.
 
 ```sh
 npm ci
 npm ci --prefix extension/kev --ignore-scripts
 npm test
-npm run package:extension
+npm run release:prepare
 npm run test:extension
-npm run package:kev
 npm run test:kev
 ```
 
-The two editions build into `dist/extension/` and `dist/extension-kev/`. Full ZIPs go to `portable/`. The build verifies pinned model files and license notices and caches them under `portable/kev-cache/`.
+The two editions build into `dist/extension/` and `dist/extension-kev/`. Full ZIPs and `SHA256SUMS.txt` go to `portable/`. The build verifies pinned model files and license notices and caches them under `portable/kev-cache/`. The [release check](../scripts/check-release.js) tests each archive and checks its version, models and notices. Publishing is a separate step.
 
 The [browser fixture](../tests/extension-fixture.js) simulates Chrome grants and a microphone, runs local models and mocks OpenRouter. Also check the native toolbar, permission prompts, tab changes and site changes in desktop Chrome.
 

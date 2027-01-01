@@ -2,17 +2,13 @@
 
 ## Original work
 
-The repository currently has no project-wide license. The files in [`public/licenses/`](../public/licenses/) cover specific dependencies. Publishing source, or setting `private: true` in npm, grants no general permission to reuse the original application code.
+Copyright 2027 Tiny Assistant contributors.
 
-**Recommendation — [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) for the original code.** This assumes the goal is to let people self-host Tiny, build extensions and embed the widget in commercial web applications. Apache 2.0 allows that use, includes an express contributor patent grant and uses the same terms as several bundled models. The dependencies allow a choice of project license.
+The [Apache License, Version 2.0](../LICENSE) (`Apache-2.0`) covers the contributors’ original work in Tiny Assistant, its web widget and the TinyASR Live recorder. This includes original code, tests, build scripts, examples, documentation, screenshots and artwork. You may self-host, modify and distribute the software, including in commercial products, subject to the license terms.
 
-| Priority | Candidate | Implication |
-| --- | --- | --- |
-| Easy integration and explicit patent terms | Apache 2.0 | Recipients can ship modified versions under the license conditions. They must preserve applicable notices and identify modified files. |
-| Minimal paperwork | [MIT](https://opensource.org/license/mit) | Short notice and few conditions. Its text lacks an express contributor patent grant. |
-| Keep changes to distributed source files open | [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) | File-level copyleft requires making covered source available when distributing modified software. This adds obligations for people bundling the widget. |
+**Excluded from the project license** are third-party materials, including models, runtimes, fonts and icons, and the [demo recording](#demo-recording). Third-party licenses remain in effect even for assets bundled into JavaScript or HTML. The [project NOTICE](../NOTICE) identifies the contributors and these exclusions for recipients of standalone builds.
 
-Before announcing a license, verify contributor rights, add the approved text at the repository root and state its scope in the README and package metadata. Explicitly decide how to license original documentation, examples, screenshots and artwork. Keep third-party materials and the demo recording separate. This guide grants no license.
+When distributing copies, include the license and retain applicable copyright and attribution notices. Mark files you changed prominently. For derivative works, reproduce the relevant NOTICE attribution in a readable form as described in section 4 of the license. Keeping the supplied notices with your distribution is the simplest option.
 
 ## What ships
 
@@ -42,4 +38,4 @@ Hosted models accessed through [OpenRouter](https://openrouter.ai/terms), [OpenA
 
 1. **Verify the inputs.** Run `node scripts/check-assets.js`. The [extension build](../extension/kev/build.js) also verifies model files and ONNX Runtime notices. Review licenses whenever revisions or either npm lockfile change. Refresh the static notices for icons, fonts and generated helpers as needed.
 2. **Preserve upstream terms.** Include Apache 2.0, retain applicable attribution and any required upstream `NOTICE` text, and mark modified upstream files prominently. Keep MIT and ISC copyright and permission notices intact. Keep each font’s copyright and OFL text with it, respect reserved names on modifications and avoid selling font files by themselves.
-3. **Inspect the deliverables.** Keep `dist/licenses/` with the recorder. Serve `dist/widget/licenses.txt` alongside the widget, even when embedding just the module. The widget Worker serves `/licenses.txt`. The two offline HTML builds embed the notices as plain text. Check that each full extension ZIP and update ZIP includes the matching `licenses/` directory, including `kev.txt` for Kev.
+3. **Inspect the deliverables.** Include the root `LICENSE` and `NOTICE` in source archives. Keep `licenses/LICENSE.txt`, `licenses/NOTICE.txt` and the dependency notices with the built recorder and in every full or update extension ZIP. Include `licenses/kev.txt` in Kev releases. Serve the combined `dist/widget/licenses.txt` alongside the widget, even when embedding just the module. The widget Worker serves `/licenses.txt`. Both offline HTML builds embed the license and notices as plain text.

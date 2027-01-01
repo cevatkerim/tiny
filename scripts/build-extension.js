@@ -26,6 +26,7 @@ copy('extension', ['manifest.json', 'controller.html', 'popup.html', 'panel.html
 copy('public', ['capture.js', 'recognizer.js', 'tinyasr.wasm', 'tinyasr-relaxed.wasm']);
 copy('public/models', ['en-ru-uk.tzf.gz', 'silero_vad.onnx.gz'], 'models/');
 copy('public/licenses', ['tinyasr.txt', 'silero.txt', 'lucide.txt', 'build-tools.txt'], 'licenses/');
+for (const name of ['LICENSE', 'NOTICE']) copyFileSync(name, outDir + '/licenses/' + name + '.txt');
 copyFileSync('node_modules/@fontsource-variable/albert-sans/files/albert-sans-latin-wght-normal.woff2', outDir + '/albert.woff2');
 copyFileSync('node_modules/@fontsource-variable/albert-sans/LICENSE', outDir + '/licenses/albert-sans.txt');
 

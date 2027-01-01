@@ -1,0 +1,9 @@
+Tiny Assistant
+Copyright 2027 Tiny Assistant contributors
+
+The original work in Tiny Assistant, its web widget and the TinyASR Live
+recorder is licensed under the Apache License, Version 2.0.
+
+Third-party components retain their own licenses and attributions. The
+project license excludes the synthetic speech sample (sample.wav) where
+included. See the accompanying license texts for component terms.
