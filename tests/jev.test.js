@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseDestination } from '../widget/jev.js';
+import { chooseDestination } from '../engine/jev.js';
 
 const params = {
   key: 'test-key', query: 'Where is my receipt?',

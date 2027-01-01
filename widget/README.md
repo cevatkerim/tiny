@@ -56,23 +56,17 @@ If browser policy restricts local files, run `python3 -m http.server 3000 --bind
 
 ## How the shared engine works
 
-Trace a voice command through the same modules in the hosted and offline builds.
+The hosted widget, offline demo and [Chrome extension](../extension/README.md) share the same speech, selection and timing modules.
 
-1. [Voice capture](voice.js) sends 40 ms frames to two places. The [TinyASR worker](../public/recognizer.js) turns the audio into words. The [pause detector](endpoint.js) tracks quiet frames and draft changes. When the pause and stability checks both pass, the worker finishes the transcript.
-2. [The command handler](entry.js) sends the text to the [page locator](locate.js). It discovers candidate controls, ranks them locally and optionally asks the [online matcher](match.js) to select a candidate. The selected element is checked again on the current page before highlighting.
-3. [The ledger](ledger.js) records the setting, timestamps and any provider calls. [The inspector](debug.js) shows which work happened after speech ended. The offline build runs these same steps with local matching only.
+1. [Voice capture](../engine/voice.js) sends 40 ms frames to two places. The [TinyASR worker](../public/recognizer.js) turns the audio into words. The [pause detector](../engine/endpoint.js) tracks quiet frames and draft changes. When the pause and stability checks both pass, the worker finishes the transcript.
+2. [The command handler](entry.js) sends the text to the [page locator](locate.js). It discovers candidate controls, ranks them locally and optionally asks the [online matcher](../engine/match.js) to select a candidate. The selected element is checked again on the current page before highlighting.
+3. [The ledger](../engine/ledger.js) records the setting, timestamps and any provider calls. [The inspector](debug.js) shows which work happened after speech ended. The offline build runs these same steps with local matching only.
 
 To experiment with silence detection without a microphone, run `node --test tests/endpoint.test.js`. The tests feed known sequences of speech and quiet frames to the detector.
 
-## Would an extension help?
+## Use it on another site
 
-The embed works for site owners. An extension would let a visitor opt into guidance on a site they do not control. A separate Chrome Manifest V3 implementation could share the local speech engine and page ranking code.
-
-- Use a toolbar click to grant [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) access and open a [side panel](https://developer.chrome.com/docs/extensions/reference/api/sidePanel). Ask for microphone permission only on a mic click. Keep audio, diagnostics and any optional provider key inside the extension.
-- Use an [isolated content script](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) for discovery and highlighting. Revalidate each target after page changes. Start with read-only guidance. Stop the mic when the tab changes or the panel closes.
-- [Package the executable code](https://developer.chrome.com/docs/extensions/develop/migrate/improve-security), including worker scripts, worklets and WASM, with the extension. Test permissions and same-origin navigation in Chrome before adding AI matching. Require a new user gesture on a different origin.
-
-The offline HTML is the local prototype. This repository does not yet include a browser extension.
+The [Chrome extension](../extension/README.md) lets visitors opt in from the browser toolbar. It shares the engine and keeps a local map of visited pages. The embed below is for site owners.
 
 ## Embed without a page map
 
@@ -106,7 +100,7 @@ The widget cannot infer arbitrary unseen pages or reliably interpret every app. 
 ## Site owner controls
 
 - Exclude private and user-generated regions using `data-private` or `data-guide-ignore`. The built-in filters skip common sensitive fields, dialogs, disabled elements and hidden areas. Public-looking headings or labels may still contain private data. Review the labels before enabling AI.
-- Pass `resolve(text, {choices, signal})` to call an authenticated backend. The server should validate and bound input, enforce per-user limits and return one of the proposed IDs or null. Use Worker secrets for service credentials. See `match.js` and `jev.js` for the provider calls.
+- Pass `resolve(text, {choices, signal})` to call an authenticated backend. The server should validate and bound input, enforce per-user limits and return one of the proposed IDs or null. Use Worker secrets for service credentials. See [match.js](../engine/match.js) and [jev.js](../engine/jev.js) for the provider calls.
 - Pass a `perform(element, command)` adapter only for explicitly supported actions. It runs on a locally matched target. Validate the entire instruction and element. Keep external writes behind confirmation and enforce authorization in the app.
 - If the page needs a fixed set of destinations, supply `destinations` with objects containing `id`, `page`, `href`, `label`, `terms` and `hint`, and mark each matching control with `data-guide="your-id"`. This disables DOM discovery.
 - Bind an existing mic button to `guide.open()` inside a user gesture. `guide.close()` cancels recording, `guide.clear()` clears session history, and `guide.destroy()` removes the widget. Use a distinct, non-sensitive scope per tenant and clear it on sign-out.

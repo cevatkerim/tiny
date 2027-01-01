@@ -1,6 +1,6 @@
 import { Activity, Check, ChevronDown, Copy, KeyRound, Keyboard, Mic, MousePointer2, RotateCcw, Settings, SquareTerminal, Trash2, X, createElement } from 'lucide';
-import { createLedger, summarizeCommand } from './ledger.js';
-import { normalizeSilenceMs, silenceDelay } from './endpoint.js';
+import { createLedger, summarizeCommand } from '../engine/ledger.js';
+import { normalizeSilenceMs, silenceDelay } from '../engine/endpoint.js';
 import css from './debug.css?inline';
 
 const icon = value => createElement(value, { 'aria-hidden': 'true', 'stroke-width': 1.8 });
@@ -34,7 +34,7 @@ const markup = `
       <div class="debug-total"></div>
       <div class="debug-note" hidden></div>
       <div class="debug-metrics">
-        <div><span class="debug-calls"></span>Model calls</div>
+        <div><span class="debug-calls"></span>API calls</div>
         <div><span class="debug-in"></span>Tokens in</div>
         <div><span class="debug-out"></span>Tokens out</div>
       </div>
@@ -78,7 +78,8 @@ function sentFields(body) {
 
 const milliseconds = ms => (ms > 0 && ms < 0.5 ? '<1' : number(Math.round(ms))) + ' ms';
 const sources = { voice: [Mic, 'Voice'], typed: [Keyboard, 'Typed'], shortcut: [MousePointer2, 'Shortcut'] };
-const stageNames = { asr: 'TinyASR finish', pause: 'Silence wait', page: 'Page & widget' };
+const stageNames = { asr: 'TinyASR finish', pause: 'Silence wait', page: 'Page & widget',
+  warmup: 'Load Kev', device: 'Kev · on device' };
 
 function commandEntry(row) {
   const { stages, calls, pending, unpriced, cost } = summarizeCommand(row);
@@ -120,6 +121,12 @@ function commandEntry(row) {
   $('.command-total').textContent = row.duration === null ? '' : (row.pause === null ? '' : '≈') + milliseconds(row.duration);
   $('.command-cost').textContent = pending && cost === null ? '…' : money(cost) + (cost !== null && (pending || unpriced) ? '*' : '');
   const notes = [];
+  if (row.local) {
+    const { confidence, matched, count } = row.local;
+    notes.push(confidence == null ? 'Kev unavailable. Used local word matching.'
+      : 'Kev evaluated ' + count + ' labels. ' + (matched ? 'Selected target' : 'Abstained') +
+        ' · top score ' + Math.round(confidence * 100) + '%.');
+  }
   if (unpriced) notes.push(unpriced + ' unpriced ' + (unpriced === 1 ? 'call' : 'calls') + '.');
   if (voice) notes.push(row.pause === null ? 'Speech end unknown. Timed from mic stop.' : 'Speech end estimated from audio.');
   if (row.decodeMs !== null) notes.push('TinyASR ran for ' + milliseconds(row.decodeMs) + ' across the full recording, including while you spoke.');

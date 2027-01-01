@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Endpoint, normalizeSilenceMs, silenceDelay } from '../widget/endpoint.js';
+import { Endpoint, normalizeSilenceMs, silenceDelay } from '../engine/endpoint.js';
 
 function frames(endpoint, amplitude, count) {
   const samples = new Float32Array(640).fill(amplitude);

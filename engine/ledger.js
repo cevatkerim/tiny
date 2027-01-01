@@ -39,6 +39,11 @@ export function summarizeCommand(group) {
   }
   if (group.pause !== null) stages.push({ kind: 'pause', duration: group.pause });
   if (group.asr !== null) stages.push({ kind: 'asr', duration: group.asr });
+  if (group.local) {
+    const { loadMs = 0, duration } = group.local;
+    if (loadMs > 0) stages.push({ kind: 'warmup', duration: loadMs });
+    stages.push({ kind: 'device', duration: Math.max(0, duration - loadMs) });
+  }
   stages.push(...models.values());
   if (group.duration !== null) {
     const elapsed = stages.reduce((ms, stage) => ms + stage.duration, 0);
@@ -85,6 +90,10 @@ export function createLedger(onChange = () => {}, now = () => performance.now())
     add(group);
     onChange(snapshot());
     return {
+      recordLocal(details) {
+        if (session !== totals || group.state !== 'pending') return;
+        group.local = Object.freeze({ ...details });
+      },
       start(options) {
         if (session !== totals || group.state !== 'pending') return () => {};
         return start(options, group);

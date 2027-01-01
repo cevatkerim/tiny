@@ -1,0 +1,37 @@
+<header>
+  <img src="icon48.png" width="32" height="32" alt="">
+  <div class="brand">Tiny Guide</div>
+  <button class="settings" title="AI matching settings" aria-label="AI matching settings"></button>
+</header>
+<section class="controls">
+  <div class="site"><span class="dot"></span><strong>Checking tab…</strong><span class="model">Local mode</span></div>
+  <label class="kev" hidden><input type="checkbox" checked> Use Kev on device <span>Experimental</span></label>
+  <div class="bar" data-state="idle">
+    <button class="talk" disabled><span class="mic"></span><span class="call">Talk to Tiny</span><canvas aria-hidden="true"></canvas></button>
+    <button class="cancel" aria-label="Cancel" title="Cancel" hidden></button>
+    <progress max="1" aria-label="Preparing voice" hidden></progress>
+  </div>
+  <form class="type">
+    <input aria-label="Type a command" placeholder="Find a control or open a page…" maxlength="500" spellcheck="false" autocomplete="off" disabled>
+    <button type="submit" class="submit" aria-label="Run command" disabled></button>
+  </form>
+  <div class="response" hidden>
+    <div role="status"></div>
+    <button class="follow" hidden></button>
+    <button class="dismiss" aria-label="Dismiss result" title="Dismiss result"></button>
+  </div>
+</section>
+<section class="browse">
+  <nav>
+    <button id="now" aria-pressed="true">On this page <span></span></button>
+    <button id="map" aria-pressed="false">Site map <span></span></button>
+    <button id="refresh" title="Rescan page" aria-label="Rescan page"></button>
+  </nav>
+  <div class="list"></div>
+  <div class="memory" hidden>
+    <label><input id="remember" type="checkbox"> Remember visits this session</label>
+    <button id="forget">Forget map</button>
+    <p>Only visited pages and short labels on this site. Saved in Chrome until restart.</p>
+  </div>
+  <footer></footer>
+</section>

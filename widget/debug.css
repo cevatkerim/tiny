@@ -110,6 +110,8 @@
 .command-content [data-tone=pause] { --tone: #91a1c0 }
 .command-content [data-tone=asr] { --tone: #11ad99 }
 .command-content [data-tone=model] { --tone: #6452e5 }
+.command-content [data-tone=warmup] { --tone: #b6a8fa }
+.command-content [data-tone=device] { --tone: #6445cc }
 .command-content [data-tone=mistral] { --tone: #f39749 }
 .command-content [data-tone=page] { --tone: #529ef0 }
 .command-timeline:not(:empty) { display: flex; border-radius: 8px; overflow: hidden; height: 8px; margin: 0 0 11px }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLedger, summarizeCommand } from '../widget/ledger.js';
+import { createLedger, summarizeCommand } from '../engine/ledger.js';
 
 const key = { path: '/api/v1/key' };
 const jev = { path: '/api/v1/decisions', body: '{ "model": "typesafe/jev-1.16", "state": "{}" }' };
@@ -207,4 +207,17 @@ test('unknown speech end falls back to mic stop, and clearing drops pending grou
   command.start(chat)({ usage: { cost: 1 } });
   command.end('Found');
   assert.deepEqual(ledger.snapshot(), { ...empty, entries: [] });
+});
+
+test('local inference separates model load from the decision without a provider charge', () => {
+  const ledger = createLedger(undefined, () => 0);
+  const command = ledger.beginCommand({ text: 'Show prices', source: 'typed' });
+  command.recordLocal({ duration: 4080, loadMs: 3000, confidence: 0.73, matched: true, count: 6 });
+  command.end('Highlighted prices', 'action', 4100);
+  const report = summarizeCommand(ledger.snapshot().entries[0]);
+  assert.equal(report.cost, 0);
+  assert.equal(report.calls, 0);
+  assert.deepEqual(report.stages, [
+    { kind: 'warmup', duration: 3000 }, { kind: 'device', duration: 1080 }, { kind: 'page', duration: 20 },
+  ]);
 });

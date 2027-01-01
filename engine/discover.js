@@ -76,7 +76,7 @@ function safeHref(el, name) {
   } catch { return; }
 }
 
-function describe(el) {
+function describe(el, includeLinks = false) {
   const role = el.getAttribute('role');
   // Only an explicitly named action may be shown in a table. Row and cell
   // text often identify customers or contain transaction data.
@@ -87,7 +87,7 @@ function describe(el) {
     kind = 'button';
     prefix = 'Button';
   } else if (role === 'link' || el.matches('a[href]')) {
-    if (!el.closest(nav + ',main,[role="main"]')) return;
+    if (!includeLinks && !el.closest(nav + ',main,[role="main"]')) return;
     kind = 'link';
     prefix = 'Link';
   } else if (role === 'heading' || el.matches('h1,h2,h3,h4')) {
@@ -109,6 +109,7 @@ function describe(el) {
   if (el.matches('a[href]')) {
     const href = safeHref(el, name);
     if (!href) return;
+    if (includeLinks && kind === 'link') item.href = href;
     if (kind === 'link' && el.closest(nav)) {
       item.kind = 'nav';
       item.label = 'Navigation · ' + name;
@@ -127,11 +128,11 @@ function identity(key) {
   return 'e-' + (hash >>> 0).toString(36);
 }
 
-export function discover(root = document) {
+export function discover(root = document, { includeLinks = false } = {}) {
   const results = [];
   const counts = new Map();
   for (const el of root.querySelectorAll(candidates)) {
-    const item = describe(el);
+    const item = describe(el, includeLinks);
     if (!item) continue;
     const key = identity(location.href + '\n' + item.label + '\n' + (item.href || ''));
     const index = (counts.get(key) || 0) + 1;

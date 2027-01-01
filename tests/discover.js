@@ -7,7 +7,7 @@ try {
   const page = await browser.newPage();
   await page.route('https://example.test/**', route => {
     if (route.request().url().endsWith('/discover.js')) {
-      return route.fulfill({ path: 'widget/discover.js', contentType: 'text/javascript' });
+      return route.fulfill({ path: 'engine/discover.js', contentType: 'text/javascript' });
     }
     return route.fulfill({ contentType: 'text/html', body: `
       <nav><a href="/home" aria-current="page">Home</a></nav>

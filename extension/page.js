@@ -1,0 +1,88 @@
+// The injection runs in Chrome's isolated world, only in the main document.
+// No DOM events or page scripts can send us navigation instructions.
+import { discover } from '../engine/discover.js';
+import { safeRoute } from '../engine/site-map.js';
+
+function install() {
+  let snapshot, remove;
+  const scan = () => discover(document, { includeLinks: true });
+  const canOpen = item => !!item.href && !item.current && item.href !== location.href &&
+    !!safeRoute(item.href, location.origin);
+
+  function highlight(element) {
+    remove?.();
+    element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    const ring = document.createElement('div');
+    ring.setAttribute('aria-hidden', 'true');
+    ring.setAttribute('data-tiny-guide-highlight', '');
+    ring.style.cssText = 'all: initial; position: fixed; pointer-events: none; z-index: 2147483647; box-sizing: border-box;' +
+      'border: 3px solid #6845ff; border-radius: 10px; background: #8e6cff0d; box-shadow: 0 0 0 2px #fff,0 0 0 7px #7552ff38,0 0 22px #7956ff66;';
+    document.documentElement.append(ring);
+    const events = new AbortController();
+    const timer = setTimeout(clear, 20000);
+    function clear() {
+      clearTimeout(timer);
+      events.abort();
+      observer.disconnect();
+      ring.remove();
+      remove = null;
+    }
+    function position() {
+      if (!element.isConnected || !element.getClientRects().length) return clear();
+      const r = element.getBoundingClientRect();
+      Object.assign(ring.style, {
+        left: r.left - 5 + 'px', top: r.top - 5 + 'px',
+        width: r.width + 10 + 'px', height: r.height + 10 + 'px',
+      });
+    }
+    const observer = new ResizeObserver(position);
+    observer.observe(element);
+    const options = { signal: events.signal, capture: true };
+    window.addEventListener('scroll', position, options);
+    window.addEventListener('resize', position, options);
+    window.addEventListener('pagehide', clear, options);
+    window.addEventListener('keydown', e => { if (e.key === 'Escape') clear(); }, options);
+    remove = clear;
+    position();
+  }
+
+  return request => {
+    if (request.op === 'clear' || request.op === 'release') {
+      remove?.();
+      if (request.op === 'release') snapshot = null;
+      return true;
+    }
+    if (location.href !== request.href || document.hidden) return null;
+    if (request.op === 'scan') {
+      const items = scan();
+      snapshot = { token: request.token, href: location.href, items };
+      return items.map(item => ({
+        id: item.id, name: item.name, kind: item.kind, label: item.label,
+        current: !!item.current, canOpen: canOpen(item),
+      }));
+    }
+    if (!snapshot || snapshot.token !== request.token || snapshot.href !== location.href) return null;
+    if (request.op === 'visit') {
+      const url = new URL(request.path, location.origin);
+      if (safeRoute(url.href, location.origin) !== request.path || !request.path) return null;
+      location.assign(url.href);
+      return true;
+    }
+    const old = snapshot.items.find(it => it.id === request.id);
+    const item = old && scan().find(it => it.id === old.id && it.element === old.element &&
+      it.label === old.label && it.href === old.href);
+    if (!item) return null;
+    if (request.op === 'highlight') {
+      highlight(item.element);
+      return true;
+    }
+    if (request.op === 'follow' && canOpen(item)) {
+      // Only a validated link URL. Never invoke arbitrary application handlers.
+      location.assign(item.href);
+      return true;
+    }
+    return null;
+  };
+}
+
+globalThis.__tinyGuide ??= install();

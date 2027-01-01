@@ -13,7 +13,12 @@
     "build:widget": "node scripts/build-widget.js",
     "test:widget": "node tests/discover.js && node tests/embed.js && node tests/widget.js && node tests/debug.js",
     "offline:widget": "npm run build:widget && node scripts/offline-widget.js",
-    "test:offline": "node tests/offline-widget.js"
+    "test:offline": "node tests/offline-widget.js",
+    "build:extension": "node scripts/build-extension.js",
+    "package:extension": "node scripts/build-extension.js --zip",
+    "test:extension": "node tests/extension.js",
+    "package:kev": "node scripts/build-extension.js --kev --zip",
+    "test:kev": "node tests/extension-kev.js"
   },
   "dependencies": {
     "@fontsource-variable/inter": "6.0.2",

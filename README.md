@@ -2,6 +2,10 @@
 
 A browser transcription prototype with an optional, text-only conversational assistant. A complete language pack ships with the app, so you can test the actual recognizer without downloading weights separately.
 
+## Chrome extension
+
+Use [Tiny Guide](extension/README.md) on a site without the widget. Click the extension to connect a tab, speak or type a command, highlight a control and revisit previously seen pages using the session site map. The standard edition has local speech and word matching. The [Kev edition](engine/jev-options.md) also packages an open-source decision model for offline inference. Both use the [shared engine](widget/README.md#how-the-shared-engine-works).
+
 ## Embedded voice guide
 
 [Try the Orbit dashboard](https://tinyasr-orbit-guide.k-324.workers.dev/) or read the [site owner integration guide](widget/README.md). The floating voice bar uses TinyASR, discovers controls from the visible page and can use Jev with Mistral 5 Nano for navigation. It remembers the last command and highlight across page loads in one tab.

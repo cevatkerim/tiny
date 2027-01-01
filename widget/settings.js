@@ -1,5 +1,5 @@
 import markup from './settings.html?raw';
-import { matchWithAI } from './match.js';
+import { matchWithAI } from '../engine/match.js';
 
 // Opt-in personal-key demo. Use an authenticated backend for shared keys.
 export function setupMatching(root, setResolver, signal, ledger) {
@@ -85,5 +85,6 @@ export function setupMatching(root, setResolver, signal, ledger) {
     dialog.close();
   };
   signal.addEventListener('abort', disconnect, { once: true });
+  openSettings.disconnect = disconnect;
   return openSettings;
 }

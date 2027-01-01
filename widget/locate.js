@@ -1,5 +1,6 @@
-import { discover, canFollow } from './discover.js';
-import { rank } from './ranking.js';
+import { discover, canFollow } from '../engine/discover.js';
+import { rank } from '../engine/ranking.js';
+import { pickTarget } from '../engine/selection.js';
 
 // A new document may have to finish a lookup. It can only restore a local
 // highlight. No command, provider request or navigation is replayed.
@@ -35,23 +36,9 @@ export function pageLocator(scope) {
       if (!afterNavigation && current && /^(show me again|where is it|again)[.?!]?$/i.test(text)) {
         return entries.find(i => i.id === current);
       }
-      const { ordered, local } = rank(text, entries);
-      if (choice || !resolve || !entries.length || failed) return local;
-      // Avoid asking a model to distinguish identical accessible labels.
-      const names = new Map();
-      const labelKey = i => i.label.toLowerCase();
-      for (const i of ordered) names.set(labelKey(i), (names.get(labelKey(i)) || 0) + 1);
-      const offered = ordered.filter(i => names.get(labelKey(i)) === 1).slice(0, 32);
-      if (!offered.length) return local;
-      let id;
-      try {
-        id = await resolve(text, { signal, onModel, choices: offered.map(({ id, label }) => ({ id, label })) });
-      } catch {
-        signal.throwIfAborted();
-        failed = true;
-      }
-      signal.throwIfAborted();
-      const selected = offered.find(i => i.id === id) || local;
+      const match = await pickTarget(text, entries, { resolve: !choice && !failed ? resolve : null, signal, onModel });
+      if (match.failed) failed = true;
+      const selected = match.item;
       if (!selected) return null;
       // Re-rendering a page can change what an ID points at while a model is thinking.
       return scan().find(i => i.id === selected.id && i.element === selected.element && i.label === selected.label);
