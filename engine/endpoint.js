@@ -23,6 +23,9 @@ export class Endpoint {
     this.silenceMs = normalizeSilenceMs(silenceMs);
   }
 
+  // Filling in a form or dictating includes longer pauses for thought.
+  wait(ms) { this.silenceMs = Math.max(this.silenceMs, ms); }
+
   update(text) {
     text = text.trim();
     if (text === this.text) return false;

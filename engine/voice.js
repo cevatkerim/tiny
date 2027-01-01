@@ -5,7 +5,7 @@ import { speechSettings } from './languages.js';
 
 // The calling app owns the worker and worklet URLs. Keep the initialized
 // worker between successful turns, but open a fresh microphone each time.
-export function createVoice({ onState, onDraft, onText, onError, onProgress, onLevel, onLanguage }, assets) {
+export function createVoice({ onState, onDraft, onText, onError, onProgress, onLevel, onLanguage, isLong }, assets) {
   let state = 'idle';
   let worker, turn, timer;
   let detectorReady = false;
@@ -94,6 +94,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
       case 'events': {
         applyEvents(turn, data.events);
         const text = wordsToText([...turn.words, ...turn.draft]);
+        if (isLong?.(text)) turn.endpoint.wait(2400);
         if (state === 'listening' && turn.endpoint.update(text)) watch(turn);
         onDraft(text);
         break;

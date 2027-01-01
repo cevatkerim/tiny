@@ -1,6 +1,7 @@
 // A visible extension page provides a real user gesture, microphone
 // permission UI and a local audio context, even when the event page sleeps.
 import { createVoice } from '../engine/voice.js';
+import { continuesSpeaking } from '../engine/form-fill.js';
 import { broker } from './bridge.js';
 import { speechLanguages } from '../engine/languages.js';
 
@@ -16,6 +17,7 @@ function changed() {
   status.textContent = 'The original page is no longer available. Return to it and try again.';
 }
 const voice = createVoice({
+  isLong: continuesSpeaking,
   onLanguage: showLanguage,
   onState(mode) {
     listening = mode === 'listening';
