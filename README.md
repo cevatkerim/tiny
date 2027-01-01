@@ -18,6 +18,14 @@
   <a href="https://www.buymeacoffee.com/cevatkerim" target="_blank" rel="noopener noreferrer"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" width="217" height="60" style="height: 60px !important;width: 217px !important;"></a>
 </p>
 
+<p align="center">
+  <a href="https://cdn.jsdelivr.net/gh/cevatkerim/tiny@main/docs/video/tiny-assistant.mp4"><img src="docs/video/tiny-assistant-preview.webp" alt="Tiny Assistant finds a story by meaning, scrolls, fills in a form and refuses a password, all by voice" width="800"></a>
+</p>
+<p align="center">
+  <a href="https://cdn.jsdelivr.net/gh/cevatkerim/tiny@main/docs/video/tiny-assistant.mp4"><strong>▶ Watch the 80-second video with sound</strong></a><br>
+  <sub>Recorded with a preview build. Filling in forms by voice and languages beyond English, Russian and Ukrainian arrive in the next release.</sub>
+</p>
+
 [![Try the embedded Tiny Assistant on Meridian, a sample magazine with clickable voice commands](docs/images/meridian-widget.png)](https://tiny-assistant-meridian.k-324.workers.dev/)
 
 **[Try Tiny Assistant without installing anything](https://tiny-assistant-meridian.k-324.workers.dev/)** on Meridian, a sample magazine. Type “Find an article about electric cars” or tap a suggestion. Tiny highlights the headline. Choose **Open article** to read it. You can do all of this without a model download, account or API key.
