@@ -8,6 +8,12 @@ export function foldLabel(value) {
     .replace(/[\u064b-\u0652\u0640\u0591-\u05bd\u05bf-\u05c7]/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
 }
 
+// People often type “goster” for “göster”. Letters keep their positions, so a
+// match can be cut from the original. Other scripts need their marks.
+export function withoutAccents(value) {
+  return value.replace(/[\u00c0-\u024f\u1e00-\u1eff]/gu, letter => letter.normalize('NFD')[0]);
+}
+
 // Several scripts have no spaces between words. Use the browser's dictionary
 // for them. Elsewhere keep combining vowel signs attached to their letters.
 const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;

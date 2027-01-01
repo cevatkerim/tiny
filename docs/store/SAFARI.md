@@ -20,7 +20,7 @@ Use your voice or keyboard to find a control, story or help page in Safari. Tiny
 
 Try “Show me something about spacewalks” on a news page. Choose Open article to read the story. On a site you enable, Tiny keeps a temporary map of eligible page paths and visible labels to help you return to a control.
 
-Try “Go back”, “Go forward”, “Reload”, “Zoom in”, “Reset zoom” or “Scroll down” in English. After reviewing a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests the site’s own menu. Sites can ignore clicks or respond by changing data.
+Try “Go back”, “Go forward”, “Reload”, “Zoom in”, “Reset zoom” or “Scroll down” in English, or the same commands in German, French, Spanish, Italian or Turkish. After reviewing a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests the site’s own menu. Sites can ignore clicks or respond by changing data.
 
 Where tab capture is available, “Take a screenshot” opens a local preview of the visible tab. Check for private details before choosing Save PNG or Close. Tiny never uploads or automatically saves the image.
 

@@ -1,4 +1,4 @@
-import { foldLabel } from './fold.js';
+import { foldLabel, withoutAccents } from './fold.js';
 
 // Common ways to ask for something in other languages. They only turn a
 // request into the equivalent English search ("find …"), so a phrase here can
@@ -97,12 +97,15 @@ export const skipWords = language => profile(language)?.skip || none;
 export const hasPhrases = language => !!profile(language);
 
 // Always leave a subject. A page can have a button called just “Buscar”.
+// “goster” typed without Turkish letters still means “göster”.
 function before(text, options, joined) {
-  const found = options.find(p => text.startsWith(p) && text.length > p.length && (joined || p.endsWith("'") || text[p.length] === ' '));
+  const plain = withoutAccents(text);
+  const found = options.find(p => plain.startsWith(withoutAccents(p)) && text.length > p.length && (joined || p.endsWith("'") || text[p.length] === ' '));
   return found === undefined ? null : text.slice(found.length).trim() || null;
 }
 function after(text, options, joined) {
-  const found = options.find(p => text.endsWith(p) && text.length > p.length && (joined || text.at(-p.length - 1) === ' '));
+  const plain = withoutAccents(text);
+  const found = options.find(p => plain.endsWith(withoutAccents(p)) && text.length > p.length && (joined || text.at(-p.length - 1) === ' '));
   return found === undefined ? null : text.slice(0, -found.length).trim() || null;
 }
 

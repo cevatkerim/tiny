@@ -4,9 +4,10 @@ import { createVoice } from '../engine/voice.js';
 import { normalizeSilenceMs } from '../engine/endpoint.js';
 import { createLedger } from '../engine/ledger.js';
 import { browsingAction, incompleteSpeech } from '../engine/browsing.js';
+import { spokenAction, spokenTarget } from '../engine/browsing-languages.js';
 import { continuesSpeaking, mayBeForm } from '../engine/form-fill.js';
 import { matchWithAI } from '../engine/match.js';
-import { controlNames, destinationRequest, matchControls, pickTarget, requestedLink } from '../engine/selection.js';
+import { controlNames, destinationRequest, matchControls, nearControl, pickTarget, requestedLink, uniqueLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
 import { megabytes, speechLanguages } from '../engine/languages.js';
 import { searchRequest } from '../engine/phrases.js';
@@ -402,8 +403,9 @@ async function run(value, timing, shortcut) {
   // Commands with side effects read only the visitor's own words. Everything
   // that merely finds a target can use the English form of the request.
   const language = timing?.language || prefs.language;
-  const query = shortcut ? text : searchRequest(text, language);
-  const action = !shortcut && value.trim().length <= 500 && browsingAction(text);
+  let query = shortcut ? text : searchRequest(text, language);
+  const action = !shortcut && value.trim().length <= 500 && (browsingAction(text) || spokenAction(text, language));
+  const target = !shortcut && !action && spokenTarget(text, language);
   // A message someone dictates may contain “don't”. Check for a form first.
   const maybeForm = !shortcut && !action && mayBeForm(text);
   const declined = /\b(?:do not|don['’]?t|never|cancel)\b/i.test(text);
@@ -466,9 +468,10 @@ async function run(value, timing, shortcut) {
       selected = '';
       return await browse(current, action, key, signal, finish);
     }
+    const named = target ? target.names.map(name => 'highlight ' + name + (['button', 'link', 'tab'].includes(target.kind) ? ' ' + target.kind : '')) : [];
     // Refresh on every spoken/typed command. For row clicks retain the old
     // snapshot so stale controls fail revalidation instead of being retargeted.
-    const live = shortcut ? current : await inspect(active, controlNames(query));
+    const live = shortcut ? current : await inspect(active, [...new Set([query, ...named].flatMap(controlNames))]);
     signal.throwIfAborted();
     if (live.documentId !== current.documentId) throw new Error();
     if (!shortcut) {
@@ -479,12 +482,17 @@ async function run(value, timing, shortcut) {
     }
     // Resolve live control names before article ranking, saved pages or a
     // model. A spoken label alone highlights, even if a link is safe to open.
-    const explicit = !shortcut && requestedLink(text, live.items);
+    const explicit = !shortcut && (requestedLink(text, live.items) ||
+      target?.verb === 'open' && target.kind !== 'button' && uniqueLink(target.names, live.items));
+    const label = named.find(name => matchControls(name, live.items).matches.length);
+    const near = target && !label && !explicit && nearControl(target.names, live.items);
+    if (label) query = label;
+    else if (target?.verb === 'click') query = 'find ' + target.subject;
     const controls = shortcut ? null : matchControls(query, live.items);
     if (controls) command.recordControls({ count: controls.count, matches: controls.matches.length,
       caption: controls.matches[0]?.caption, toolbar: controls.matches[0]?.toolbar });
     let matches = previous?.matches ?? controls?.matches;
-    let item = shortcut || explicit || matches?.[0], failed;
+    let item = shortcut || explicit || matches?.[0] || near, failed;
     if (!item && timing && incompleteSpeech(text)) {
       selected = '';
       await send(live, 'clear').catch(() => {});
