@@ -6,8 +6,8 @@ import { foldLabel } from './articles.js';
 // control, but only requestedLink below can authorize direct navigation.
 const polite = /^(?:(?:can|could|would) you )?(?:please,? )?(?:tell me |show me )?/;
 const locationQuestion = /^(?:where (?:can i|do i|could i|would i|i can)|how (?:can i|do i|i can)) (?:find|locate|see|view|access|open|check|review|get to|go to|manage|download) /;
-const commandPrefix = /^(?:show|find|highlight|locate|where(?: is| are|'s)|open|go to|navigate to|take me to|visit|click(?: on)?) /;
-const controlWord = / (button|link|tab|menu|field|icon|page|section|option)$/;
+const commandPrefix = /^(?:show|find|highlight|locate|where(?: is| are|'s)|open|go to|navigate to|take me to|visit|click(?: on)?|filter by) /;
+const controlWord = / (button|link|tab|menu|field|icon|page|section|option|filter|chip|pill)$/;
 const nameKey = text => foldLabel(text).replace(/\s+/g, ' ').trim().replace(/[.!?…]+$/, '').trim();
 
 // A singular “Message” button often starts a conversation with a person.
@@ -24,24 +24,28 @@ function controlRequest(text) {
   const target = prompt.replace(locationQuestion, '').replace(commandPrefix, '');
   const label = target.replace(controlWord, '');
   const qualifier = target.match(controlWord)?.[1];
-  const subject = label.replace(/^(?:the|my|our) /, '');
+  // In a personal filter, “My” is part of the name. Dropping it would
+  // select a generic Posts tab or even the singular Post action.
+  const personal = /^(?:the )?(?:my|our) (?:posts|stories|articles|headlines|guides)$/.test(label);
+  const subject = personal ? label.replace(/^the /, '') : label.replace(/^(?:the|my|our) /, '');
   const keys = new Set([target, label, subject]);
   const family = destinations.find(group => group.noun.test(subject));
   const aliases = family && qualifier !== 'field' && !action.test(prompt) ? family.names : [];
   // Singular/plural variants are useful for "where is my invoice?" on an
   // Invoices tab. Never use these variants to open a destination directly.
-  if (!family && target !== phrase && /^[a-z ]{4,}$/.test(subject) && !/ss$/.test(subject)) {
+  if (!family && !personal && target !== phrase && /^[a-z ]{4,}$/.test(subject) && !/ss$/.test(subject)) {
     keys.add(subject.endsWith('s') ? subject.slice(0, -1) : subject + 's');
   }
   const destination = aliases.length && !qualifier && (locationQuestion.test(prompt) || /^where\b/.test(prompt));
-  return { phrase, target, qualifier, subject, keys, aliases, destination };
+  return { phrase, target, qualifier, subject, keys, aliases, destination, personal };
 }
 
 // Only compact, whole names are suitable for a second look at a toolbar.
 // Longer topics and actions must not leak a keyword into control selection.
 export function controlNames(text) {
-  const { phrase, subject, keys, aliases } = controlRequest(text);
-  if (action.test(phrase) || /\b(?:articles?|headlines?|stories|story|posts?|about|regarding|guides?|where|how|what|why|search for|read)\b/.test(subject)) return [];
+  const { phrase, subject, keys, aliases, personal } = controlRequest(text);
+  if (action.test(phrase)) return [];
+  if (!personal && /\b(?:articles?|headlines?|stories|story|posts?|about|regarding|guides?|where|how|what|why|search for|read)\b/.test(subject)) return [];
   return [...new Set([...keys, ...aliases])].filter(key =>
     key.length <= 48 && /^[\p{L}\p{N}'-]+(?: [\p{L}\p{N}'-]+){0,2}$/u.test(key));
 }
@@ -49,17 +53,18 @@ export function controlNames(text) {
 // A known destination with no usable target should get a control-specific
 // diagnostic instead of silently turning into a full-text search.
 export function destinationRequest(text) {
-  const { aliases, qualifier } = controlRequest(text);
-  return aliases.length > 0 && !qualifier;
+  const { aliases, qualifier, personal, phrase } = controlRequest(text);
+  return (aliases.length > 0 && !qualifier) || (personal && !action.test(phrase));
 }
 
 export function matchControls(text, entries) {
   const controls = entries.filter(i => ['nav', 'button', 'field', 'link'].includes(i.kind));
-  const { phrase, target, qualifier, keys, aliases, destination } = controlRequest(text);
+  const { phrase, target, qualifier, keys, aliases, destination, personal } = controlRequest(text);
   const count = controls.length;
-  const category = phrase === target &&
+  const category = !personal && phrase === target &&
     entries.some(i => i.kind === 'article' && i.section && nameKey(i.section) === phrase);
-  const kind = qualifier === 'button' || qualifier === 'field' ? qualifier : 'nav';
+  const kind = qualifier === 'field' ? 'field' :
+    ['button', 'filter', 'chip', 'pill'].includes(qualifier) || personal && !qualifier ? 'button' : 'nav';
   function prefer(matches) {
     const visible = matches.filter(i => !i.offscreen);
     if (visible.length) matches = visible;

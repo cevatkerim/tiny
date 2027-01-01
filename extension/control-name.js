@@ -27,7 +27,7 @@ class Skip extends Error {}
 
 // Only short, static labels for local highlighting. Never read field values,
 // surrounding prose or arbitrary hidden text to fill in a missing name.
-export function controlName(el, field = false) {
+export function controlName(el, field = false, choice) {
   const doc = el.ownerDocument, view = doc.defaultView;
   const names = new Map(), icons = [];
   let budget = 96, range, bounds;
@@ -69,7 +69,7 @@ export function controlName(el, field = false) {
         }
         return;
       }
-      if (node.nodeType !== 1 || reference && node === el) return;
+      if (node.nodeType !== 1 || reference && node === el || node === choice) return;
       if (privateLabelNode(node)) throw new Skip('Private or editable label.');
       if (node !== el && node.matches('a[href],button,[role="button"],[role="link"],[role="tab"],[onclick]')) {
         throw new Skip('Label includes another control.');
@@ -152,6 +152,13 @@ export function controlName(el, field = false) {
     if (ids === null && !el.hasAttribute('aria-label')) add(spoken, 'Accessible text');
     for (const icon of icons) add(...icon);
     if (el.hasAttribute('title')) add(el.getAttribute('title'), 'Title');
+    // A wrapping <label> may contain its own hidden radio. Only skip the
+    // exact verified input. Check its ARIA references and titles separately.
+    if (choice && (choice.matches('[aria-label],[aria-labelledby],[title]') || choice.ariaLabelledByElements?.length)) {
+      const label = controlName(choice, true);
+      if (label.reason) return label;
+      for (const text of [label.name, ...label.aliases]) add(text, label.source);
+    }
     const [primary, ...rest] = names.values();
     if (!primary) return { reason: 'No short control label.' };
     return { ...primary, aliases: rest.map(entry => entry.name) };

@@ -10,6 +10,7 @@ import { controlBox } from './control-geometry.js';
 
 function install() {
   let snapshot, remove, updates, overlay, appearance;
+  let routeEvents, routeTimer, shownToken;
   // Firefox and Safari cannot target a documentId through scripting.
   // Bind all requests, including cleanup, to this isolated document.
   const documentId = import.meta.env.EVENT_PAGE ? crypto.getRandomValues(new Uint32Array(4)).join('-') : undefined;
@@ -28,25 +29,64 @@ function install() {
       reply(true);
       return;
     }
-    if (!document.hidden && snapshot && snapshot.href === location.href) {
-      if (!overlay) {
-        overlay = mountOverlay((action, value) => {
-          const op = ['debug','disable'].includes(action) ? action : 'overlay';
-          chrome.runtime.sendMessage({ to: 'broker', op, action, value, documentId }).catch(() => {});
-        }, msg.prefs);
-      }
-      const current = JSON.stringify(msg.prefs);
-      if (current !== appearance) overlay.configure(msg.prefs);
-      appearance = current;
-      overlay.update(msg.state);
-      if (msg.reveal) overlay.reveal();
+    if (document.hidden || !snapshot || snapshot.stale || snapshot.href !== location.href || snapshot.token !== msg.token) {
+      reply(false);
+      return;
     }
+    if (!overlay?.connected) {
+      overlay?.destroy();
+      overlay = mountOverlay(notify, msg.prefs);
+    }
+    const current = JSON.stringify(msg.prefs);
+    if (current !== appearance) overlay.configure(msg.prefs);
+    appearance = current;
+    overlay.update(msg.state);
+    shownToken = msg.token;
+    if (msg.reveal) overlay.reveal();
     reply(true);
   });
+
+  function notify(action, value) {
+    if (!snapshot || !chrome.runtime?.sendMessage) return;
+    if (['suggest','follow','previous','next'].includes(action) &&
+        (snapshot.stale || snapshot.href !== location.href || snapshot.token !== shownToken)) return;
+    const op = ['debug','disable'].includes(action) ? action : 'overlay';
+    chrome.runtime.sendMessage({ to: 'broker', op, action, value, documentId }).catch(() => {});
+  }
+
+  // A client router can replace the app without replacing the document.
+  // Invalidate immediately, even when the previous target (a shared header)
+  // is still mounted. A normal tabs.onUpdated scan cancels the fallback.
+  function routeChanged(event) {
+    if (!snapshot || (snapshot.href === location.href && !event?.persisted && !snapshot.stale)) return;
+    snapshot.stale = true;
+    remove?.();
+    stopWatching();
+    reader.cancel();
+    controls.reset();
+    clearTimeout(routeTimer);
+    if (!document.hidden) routeTimer = setTimeout(() => notify('route'), 80);
+  }
+  // Observe only the host's immediate parent. Request at most one repair
+  // per scan if the app repeatedly removes extension UI.
+  const mountWatch = new MutationObserver(() => {
+    if (!overlay || overlay.connected) return;
+    mountWatch.disconnect();
+    if (!document.hidden && snapshot?.href === location.href) notify('restore');
+  });
+  function watchRoute() {
+    clearTimeout(routeTimer);
+    mountWatch.observe(document.documentElement, { childList: true });
+    if (routeEvents) return;
+    routeEvents = new AbortController();
+    const options = { signal: routeEvents.signal };
+    window.navigation?.addEventListener('currententrychange', routeChanged, options);
+    for (const name of ['popstate','hashchange','pageshow']) window.addEventListener(name, routeChanged, options);
+    document.addEventListener('visibilitychange', routeChanged, options);
+  }
   const controls = createControlIndex(() => {
-    if (snapshot && snapshot.href === location.href && chrome.runtime?.sendMessage) {
-      chrome.runtime.sendMessage({ to: 'broker', op: 'overlay', action: 'controlsChanged', documentId }).catch(() => {});
-    }
+    if (snapshot && snapshot.href !== location.href) routeChanged();
+    else notify('controlsChanged');
   });
   const reader = linkedReader();
   const scan = () => discover(document, { includeLinks: true });
@@ -73,12 +113,16 @@ function install() {
   }
 
   function release() {
+    clearTimeout(routeTimer);
+    routeEvents?.abort();
+    routeEvents = null;
+    mountWatch.disconnect();
     controls.reset();
     stopWatching();
     reader.cancel();
     remove?.();
     overlay?.destroy();
-    overlay = snapshot = null;
+    overlay = snapshot = shownToken = null;
   }
 
   function highlight(element, control = false) {
@@ -150,6 +194,8 @@ function install() {
     }
     if (location.href !== request.href || document.hidden) return null;
     if (request.op === 'scan') {
+      if (snapshot && snapshot.href !== location.href && !snapshot.stale) routeChanged();
+      watchRoute();
       const items = scan();
       const index = controls.scan(items, request.names);
       snapshot = { token: request.token, href: location.href, items, targets: index.targets };
@@ -161,7 +207,7 @@ function install() {
       }));
       return request.controlReport ? { items: projected, controls: index.report } : projected;
     }
-    if (!snapshot || snapshot.token !== request.token || snapshot.href !== location.href) return null;
+    if (!snapshot || snapshot.stale || snapshot.token !== request.token || snapshot.href !== location.href) return null;
     if (request.op === 'content') {
       watchStories();
       snapshot.linkId = request.linkId || null;

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
-import { matchControls } from '../engine/selection.js';
+import { controlNames, matchControls } from '../engine/selection.js';
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
 try {
@@ -75,7 +75,7 @@ try {
   const request = (op, options = {}) => page.evaluate(message => window.__tinyGuide(message),
     { href: page.url(), token: 'fixture', op, ...options });
   assert.ok(Array.isArray(await request('scan')));
-  const { items, controls } = await request('scan', { controlReport: true });
+  let { items, controls } = await request('scan', { controlReport: true });
   assert.ok(controls.shadows >= 1 && controls.frames >= 1);
   assert.ok(Object.hasOwn(controls, 'limited') && !controls.limited);
   assert.ok(Number.isFinite(controls.ms) && controls.ms >= 0);
@@ -116,6 +116,83 @@ try {
   const fresh = await request('scan', { token: 'next', controlReport: true });
   assert.ok(fresh.items.some(item => item.name === 'Insights'));
   assert.ok(!fresh.items.some(item => item.name === 'Reports'));
+
+  // Filter strips live in main, below the navigation bar. Hidden native
+  // inputs, ARIA toggles and delegated pills should all highlight in place.
+  await page.locator('main').evaluate(main => {
+    main.style.paddingTop = '140px';
+    main.innerHTML = `
+      <style>
+        .line { display:flex; gap:12px; padding:6px; }
+        .line > * { padding:5px 12px; }
+        .rounded > * { border-radius:20px; background:#ddd; }
+      </style>
+      <div class="line" role="radiogroup">
+        <label><input hidden type="radio" name="scope" checked>All</label>
+        <label id="jobs-choice"><input hidden type="radio" name="scope">Job alerts</label>
+        <input hidden type="radio" name="scope" id="posts" aria-label="Show only my posts" value="Value sentinel">
+        <label id="posts-choice" for="posts"><span aria-hidden="true">My posts</span></label>
+        <div id="mentions" aria-pressed="false" aria-label="Filter by mentions">Mentions</div>
+        <span id="option" role="option" aria-selected="false">Unread</span>
+        <div id="priority" role="radio" aria-label="Sort by priority">Priority</div>
+      </div>
+      <div role="feed"><div class="line filters"><div>Feed sentinel</div><div>My posts</div></div></div>
+      <div class="line"><span>Ordinary prose</span><span>Prose sentinel</span></div>
+      <div data-private class="line filters"><div>Hidden</div><div>Private sentinel</div></div>
+      <div role="listbox"><div role="option">Field sentinel</div></div>
+      <input id="restricted" type="radio" hidden data-sensitive><label for="restricted">Choice sentinel</label>
+      <label><input type="checkbox" hidden disabled>Disabled sentinel</label>
+      <form><label><input type="checkbox" hidden>Form sentinel</label></form>
+      <div class="line filters"><div aria-label="Delete all">Unsafe</div><div>Clear all</div></div>`;
+    Object.defineProperty(main.querySelector('#posts'), 'value', { get() { throw Error('Read input'); } });
+  });
+  async function checkFilter(text, selector) {
+    ({ items, controls } = await request('scan', { controlReport: true, names: controlNames(text) }));
+    assert.doesNotMatch(JSON.stringify({ items, controls }), /sentinel/i);
+    assert.ok(!items.some(item => /^(?:Unsafe|Clear all)$/.test(item.name)));
+    assert.equal(matchControls(text, items).matches.length, 1);
+    const item = await check(text, page.locator(selector));
+    assert.ok(item.caption && !item.canOpen);
+    assert.ok(!await request('follow', { id: item.id }));
+    return item;
+  }
+  await checkFilter('Job alerts', '#jobs-choice');
+  await checkFilter('Mentions', '#mentions');
+  await checkFilter('Priority', '#priority');
+  await checkFilter('Unread', '#option');
+  const posts = await checkFilter('my posts', '#posts-choice');
+  assert.equal(await page.locator('#posts').isChecked(), false);
+  await page.locator('#posts').evaluate(input => { input.disabled = true; });
+  assert.ok(!await request('highlight', { id: posts.id }));
+
+  await page.locator('main .line').first().evaluate(row => {
+    row.setAttribute('role', 'group');
+    row.className = 'line filters';
+    row.innerHTML = '<div>All</div><div>Jobs</div><div id="mine"><span>My posts</span></div><div>Mentions</div>';
+  });
+  const delegated = await checkFilter('my posts', '#mine');
+  await page.locator('#mine').evaluate(cell => { cell.parentElement.className = 'line'; });
+  assert.ok(!await request('highlight', { id: delegated.id }));
+  await page.locator('#mine').evaluate(cell => { cell.parentElement.className = 'line rounded'; });
+  await checkFilter('my posts', '#mine');
+
+  // An all-div shell with a delegated click listener has no landmark or
+  // filter attributes. Do not retain adjacent or unrequested paragraph text.
+  await page.locator('#mine').evaluate(cell => {
+    const row = cell.parentElement;
+    row.className = 'line';
+    row.innerHTML = '<div><p>First sentinel</p></div><div><p>Jobs</p></div>' +
+      '<div id="mine"><p>My posts</p></div><div><p>Mentions</p></div>';
+    for (const child of row.children) {
+      child.style.cursor = 'pointer';
+      child.firstElementChild.style.margin = '0';
+    }
+    document.body.append(row);
+  });
+  assert.ok(!(await request('scan')).some(item => item.name === 'My posts'));
+  const bare = await checkFilter('my posts', '#mine');
+  await page.locator('#mine').evaluate(el => { el.style.cursor = 'default'; });
+  assert.ok(!await request('highlight', { id: bare.id }));
   assert.equal(await page.evaluate(() => !!window.clicked), false);
   assert.equal(page.url(), origin + '/');
   console.log('Control discovery, matching, privacy, nested highlights and stale targets passed.');

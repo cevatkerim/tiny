@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.0
+# Tiny Assistant browser extension 0.9.1
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -58,6 +58,7 @@ Tiny checks the current page again on each command. A matching control name take
 | “Where can I see my messages?” | Tiny looks for **Messages**, **Messaging** or **Inbox**. A toolbar takes priority over a floating chat launcher with the same label. |
 | “Where can I see my notifications?” | Tiny checks the toolbar for **Notifications** or **Alerts**, including captions below icons and unread badges. |
 | “Open Notifications” | Tiny follows a unique, eligible same-site navigation link with that name. Buttons and tabs implemented with JavaScript alone require a click from you. |
+| “My posts” or “Where can I see my posts?” | Tiny looks for the whole label, including **My**, on the current page. It can outline a visible filter without applying it. |
 | “Where can I find my invoices?” | Tiny highlights the **Invoices** control on the current page, even with no pages in the search index. |
 | “Find an article about notifications” | Tiny searches headlines and, if enabled, indexed content. |
 
@@ -66,7 +67,8 @@ Tiny checks the current page again on each command. A matching control name take
 1. Open a web app, enable Tiny on that site and choose **Open debug panel → Controls**. No model, API key, content indexing or prefetch setting is required for label matching.
 2. On LinkedIn, try **Messaging** in the **Found** search box. Check which row belongs to navigation and which belongs to the floating chat panel. Select a row to outline the control without clicking it.
 3. In the on-page bar, type or say **“Where can I see my messages?”** and **“Notifications.”** The selected control gets a gold outline. The **Controls** view marks the selected row. **Commands** shows the final transcript, local match count and timing.
-4. If a target is missing, switch to **Skipped**. Search by label, role, area or reason. Clear the search to see entries with withheld labels. Private, hidden or invalid labels can have a reason without showing the original text. A control that the browser has not rendered will have no row.
+4. Open **Notifications** using the site's navigation. Without refreshing, try **“My posts”** when the filters appear. The old outline should clear and the new one should surround the filter. Select the filter yourself to apply it.
+5. If a target is missing, switch to **Skipped**. Search by label, role, area or reason. Clear the search to see entries with withheld labels. Private, hidden or invalid labels can have a reason without showing the original text. A control that the browser has not rendered will have no row.
 
 <p>
   <img src="../docs/images/controls-found.png" width="300" alt="Controls view showing the selected Messaging link and its alternate Inbox label">

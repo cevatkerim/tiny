@@ -317,6 +317,7 @@ export function mountOverlay(send, preferences) {
   else reveal();
   return {
     update, configure, reveal,
+    get connected() { return host.isConnected && host.ownerDocument === document; },
     destroy() {
       life.abort();
       clearTimeout(timer);

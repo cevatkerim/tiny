@@ -53,12 +53,16 @@ function overlayState() {
 }
 function draw(reveal = false) {
   if (!page) return;
-  const { tabId, documentId } = page;
-  const update = { state: overlayState(), prefs };
+  const { tabId, documentId, token } = page;
+  // An SPA can keep its document and identical suggestions across routes.
+  // A draw ignored during navigation must not suppress the next snapshot.
+  const update = { state: overlayState(), prefs, token };
   const stamp = JSON.stringify([documentId, update]);
   if (stamp === lastDraw && !reveal) return;
   lastDraw = stamp;
-  broker('draw', { tabId, documentId, update: { ...update, reveal } }).catch(() => { lastDraw = ''; });
+  broker('draw', { tabId, documentId, update: { ...update, reveal } }).catch(() => false).then(shown => {
+    if (!shown && lastDraw === stamp) lastDraw = '';
+  });
 }
 
 function notify(port) {
@@ -344,7 +348,7 @@ async function run(value, timing, shortcut) {
     const explicit = !shortcut && requestedLink(text, live.items);
     const controls = shortcut ? null : matchControls(text, live.items);
     if (controls) command.recordControls({ count: controls.count, matches: controls.matches.length,
-      caption: controls.matches[0]?.caption });
+      caption: controls.matches[0]?.caption, toolbar: controls.matches[0]?.toolbar });
     let matches = previous?.matches ?? controls?.matches;
     let item = shortcut || explicit || matches?.[0], failed;
     if (!item && destinationRequest(text)) {
@@ -478,14 +482,30 @@ function receive(msg, reply) {
 
 if (!import.meta.env.EVENT_PAGE) chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id || sender.tab || msg?.to !== 'controller') return;
-  return receive(msg, reply);
+  dispatch(msg).then(reply, () => reply(false));
+  return true;
 });
 
-// Firefox and Safari can discard an idle event page. Bring its snapshot
-// back before dispatching a command from a still-mounted content script.
+// The bar can outlive an offscreen controller or event page. A site may
+// also change routes before the browser delivers its tab update. Use the
+// broker's authorized URL and document, never a URL supplied by the site.
 export async function dispatch(msg) {
-  if (msg.op === 'overlay' && !page) await sync();
-  if (msg.op === 'overlay' && (!page || page.documentId !== msg.documentId || page.tabId !== msg.tabId)) return false;
+  if (msg.op === 'overlay') {
+    const samePage = () => page && page.tabId === msg.tabId && page.documentId === msg.documentId &&
+      (!msg.href || page.href === msg.href);
+    if (!samePage() || msg.action === 'route') {
+      await sync();
+      // Only a new command may cross a refresh. Never replay a follow,
+      // suggestion, or result pager against a different set of targets.
+      if (!['type', 'talk', 'speech', 'preferences'].includes(msg.action)) return false;
+    }
+    if (!samePage()) return false;
+    if (msg.action === 'restore') {
+      lastDraw = '';
+      draw();
+      return true;
+    }
+  }
   return new Promise(resolve => receive(msg, resolve));
 }
 

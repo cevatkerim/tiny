@@ -217,7 +217,7 @@ async function route(msg, sender) {
   if (msg.op === 'disable') return configure({ ...site, op: 'enable', enabled: false });
   if (msg.op === 'overlay' || msg.type === 'tiny-stories-changed') {
     if (!await controller(true)) return;
-    await toController('overlay', { tabId: site.tabId, documentId,
+    await toController('overlay', { tabId: site.tabId, documentId, href: site.href,
       action: msg.type === 'tiny-stories-changed' ? 'rescan' : msg.action, value: msg.value });
   }
 }

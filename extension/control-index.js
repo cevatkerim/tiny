@@ -3,12 +3,13 @@ import { bars, grid, opaque, privateNode, sensitive, words } from '../engine/dis
 import { operationPath } from '../engine/content-path.js';
 import { controlName, privateLabelNode } from './control-name.js';
 import { controlBox, parentOf } from './control-geometry.js';
+import { filterRow, hiddenChoice, needsRequest, possibleRow, toggles } from './control-filters.js';
 
 // Keep element references inside the owning document. Only the small,
 // sanitized projection below may cross the extension bridge.
 const candidates = 'a[href],button,input,textarea,select,summary,[role="button"],[role="link"],[role="tab"],' +
-  '[role="menuitem"],[role="switch"],[role="checkbox"],[role="radio"],[role="searchbox"],[role="textbox"],' +
-  '[role="combobox"],[role="listbox"],[role="slider"],[role="spinbutton"],[onclick],[tabindex="0"]';
+  '[role="menuitem"],[role="switch"],[role="checkbox"],[role="searchbox"],[role="textbox"],' +
+  '[role="combobox"],[role="listbox"],[role="slider"],[role="spinbutton"],[onclick],[tabindex="0"],' + toggles;
 const own = '[data-tiny-assistant],[data-tiny-guide-highlight]';
 const regions = 'article,[role="article"],[role="feed"],[role="comment"],[role="log"]';
 const topHeight = () => Math.min(innerHeight / 4, 160);
@@ -44,8 +45,9 @@ function linkReason(el) {
   } catch { return 'Unreadable address'; }
 }
 
-function inspectControl(el, prior, pointer = false) {
-  const role = roleOf(el);
+function inspectControl(el, prior, pointer, row, choice) {
+  const filter = row || choice || el.matches(toggles) && !el.matches('a,input,select,textarea,option');
+  const role = filter ? 'Filter' : roleOf(el);
   let region = 'Page', toolbar = false, disabled = false, inForm = false, bodyRegion = false;
   const boundary = (el.getRootNode().host ? ' · Shadow' : '') + (el.ownerDocument !== document ? ' · Frame' : '');
   const skip = (reason, name) => ({ role, area: region + boundary, reason, name });
@@ -58,7 +60,7 @@ function inspectControl(el, prior, pointer = false) {
     if (node.matches('main,aside,footer,[role=main],[role=complementary]')) bodyRegion = true;
     if (node.matches(grid)) return skip('Table or grid may contain private data');
     if (node.matches(regions)) return skip('Article or user feed content');
-    if (node.matches('form')) inForm = true;
+    if (node.matches('form,[role="form"]')) inForm = true;
     if (node.matches('[data-private],[data-sensitive],[data-user-generated],[data-user-id],[data-comment],[data-nosnippet],[data-user-content],[contenteditable],[data-guide-ignore]') ||
         privateNode(node) || (!node.matches('form,input,textarea,select') && privateLabelNode(node))) {
       return skip('Private or editable region');
@@ -73,7 +75,7 @@ function inspectControl(el, prior, pointer = false) {
   if (role === 'Frame') return skip('Cross-origin or unavailable frame');
   // Existing named fields go through discover's field and autocomplete checks.
   // Never recover new labels from inside forms or read input values.
-  if (!prior && (inForm || role === 'Field' || el.matches('input,textarea,select'))) return skip('Form or sensitive field');
+  if ((!prior || filter) && (inForm || role === 'Field' || el.matches('input,textarea,select'))) return skip('Form or sensitive field');
   const box = controlBox(el);
   if (!box.reason && !box.offscreen && !toolbar && box.top < topHeight() && box.width <= 340 && box.height <= 120 &&
       !bodyRegion) {
@@ -82,14 +84,17 @@ function inspectControl(el, prior, pointer = false) {
   }
   if (pointer && (!toolbar || box.offscreen)) return skip('No control role outside the toolbar');
   const linkSkip = !prior && linkReason(el);
-  const label = controlName(el, prior?.kind === 'field' || el.matches('input,textarea,select'));
+  const label = controlName(el, !filter && prior?.kind === 'field' || el.matches('input,textarea,select'), choice);
   if (label.reason) return skip(label.reason);
   const { name, aliases, source } = label;
+  if (filter && (row || choice) && (source !== 'Visible text' || box.offscreen || name.split(' ').length > 4)) {
+    return skip('No short visible filter caption');
+  }
   if (disabled) return skip('Disabled', name);
   if (box.reason) return skip(box.reason, name);
   if (linkSkip) return skip(linkSkip, name);
   if ([name, ...aliases].some(text => action.test(text) || operationPath(words(text)))) {
-    if (!prior) return skip('Action-like label', name);
+    if (!prior || filter) return skip('Action-like label', name);
     if (aliases.length || name !== prior.name) return skip('Conflicting action label', name);
   }
   if (!prior && role === 'Link' && !toolbar && el.matches('a[href]') && el.ownerDocument === document &&
@@ -156,11 +161,11 @@ export function createControlIndex(onChange) {
   function collect() {
     reset();
     events = new AbortController();
-    const found = { landmarks: [], ordinary: [], shadows: 0, frames: 0, limited: 0 };
+    const found = { landmarks: [], ordinary: [], rows: [], unmarked: [], labels: [], shadows: 0, frames: 0, limited: 0 };
     let remaining = 24000;
     function visit(root) {
       observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true,
-        attributeFilter: ['aria-label','aria-labelledby','role','aria-disabled','hidden','disabled','aria-hidden','inert','title','alt','href','tabindex','data-private'] });
+        attributeFilter: ['aria-label','aria-labelledby','aria-pressed','for','role','aria-disabled','hidden','disabled','aria-hidden','inert','title','alt','href','tabindex','data-private'] });
       root.addEventListener('slotchange', invalidate, { signal: events.signal });
       // Give navigation priority even if the app appends it after a long feed.
       for (const control of root.querySelectorAll(':is(' + bars + ') :is(' + candidates + '),[role="tab"]')) {
@@ -171,6 +176,13 @@ export function createControlIndex(onChange) {
         if (--remaining < 0) { found.limited++; break; }
         if (el.matches(own)) continue;
         if (el.matches(candidates)) found.ordinary.push(el);
+        if (el.localName === 'label' && found.labels.length < maxRows) found.labels.push(el);
+        // A large app shell can have many incidental rows before <main>.
+        // Reserve a separate budget for marked groups and main content.
+        if ((found.rows.length < 96 || found.unmarked.length < 96) && possibleRow(el)) {
+          const bucket = needsRequest(el) ? found.unmarked : found.rows;
+          if (bucket.length < 96) bucket.push(el);
+        }
         if (!el.shadowRoot && el.localName !== 'iframe') continue;
         if (el.closest(own + ',[data-private],[data-sensitive],[data-guide-ignore]')) continue;
         if (found.shadows + found.frames >= 80) { found.limited++; continue; }
@@ -195,23 +207,33 @@ export function createControlIndex(onChange) {
     const start = performance.now();
     const pool = roots ??= collect();
     const prior = new Map(items.filter(i => !['article','heading'].includes(i.kind)).map(i => [i.element, i]));
-    const all = new Set([...topControls(names), ...pool.landmarks, ...prior.keys(), ...pool.ordinary]);
+    const groups = new Map(), choices = new Map();
+    for (const row of names.length ? pool.rows.concat(pool.unmarked) : pool.rows) {
+      for (const cell of filterRow(row)) if (!cell.matches(candidates)) groups.set(cell, row);
+    }
+    for (const label of pool.labels) {
+      const input = hiddenChoice(label);
+      if (input) choices.set(label, input);
+    }
+    const all = new Set([...topControls(names), ...pool.landmarks, ...choices.keys(), ...groups.keys(), ...prior.keys(), ...pool.ordinary]);
     const rows = [], targets = new Map();
     const local = [];
     let limited = pool.limited;
     for (const element of all) {
       const existing = prior.get(element);
       if (rows.length >= maxRows && !existing) { limited++; continue; }
-      const pointer = !existing && !element.matches(candidates + ',iframe');
-      const info = inspectControl(element, existing, pointer);
+      const row = groups.get(element), choice = choices.get(element);
+      const pointer = !existing && !row && !choice && !element.matches(candidates + ',iframe');
+      const info = inspectControl(element, existing, pointer, row, choice);
       const { name, area, source, role, reason, toolbar, aliases, offscreen } = info;
+      if (row && needsRequest(row) && (!name || !names.includes(foldLabel(name)))) continue;
       if (reason) {
         rows.push({ name, area, role, reason });
         continue;
       }
       if (!existing && !ids.has(element)) ids.set(element, 'control-' + ++nextId);
       const id = existing?.id || ids.get(element);
-      const sameName = existing?.name === name;
+      const sameName = existing?.name === name && role !== 'Filter';
       const kind = pointer || role === 'Link' && toolbar ? 'nav' : role === 'Link' ? 'link' : 'button';
       // Local-only entries can be selected by name but never join the
       // provider menu, history, semantic index or linked-page reader.
@@ -219,7 +241,7 @@ export function createControlIndex(onChange) {
         id, element, name, kind, caption: true, label: (toolbar ? 'Toolbar' : role) + ' · ' + name,
       };
       Object.assign(item, { aliases, toolbar, offscreen });
-      targets.set(id, { item, existing, pointer, role });
+      targets.set(id, { item, existing, pointer, role, row, choice });
       rows.push({ id, name, role, area, source });
       if (!existing) local.push(item);
     }
@@ -232,8 +254,9 @@ export function createControlIndex(onChange) {
   }
 
   function validate(target) {
-    const { item, existing, pointer, role } = target;
-    const fresh = inspectControl(item.element, existing, pointer);
+    const { item, existing, pointer, role, row, choice } = target;
+    if (choice && hiddenChoice(item.element) !== choice || row && !filterRow(row).includes(item.element)) return false;
+    const fresh = inspectControl(item.element, existing, pointer, row, choice);
     return !fresh.reason && fresh.name === item.name && fresh.role === role && (!pointer || fresh.toolbar) &&
       JSON.stringify(fresh.aliases) === JSON.stringify(item.aliases);
   }

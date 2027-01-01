@@ -51,6 +51,30 @@ test('location questions match visible tabs without treating billing actions as 
   }
 });
 
+test('personal filters retain the complete label without turning a topic into a control', () => {
+  const filter = { name: 'My posts', kind: 'button', caption: true };
+  const accessible = { ...filter, name: 'Posts by you', aliases: ['My posts'] };
+  const decoys = [{ ...link, name: 'Posts' }, { kind: 'button', name: 'Post' },
+    { kind: 'article', section: 'My posts', name: 'Understanding my posts' }];
+  for (const phrase of ['my posts', 'Where can I see my posts?', 'My posts.', 'Show me the My posts filter',
+    'Filter by my posts', 'Open my posts']) {
+    assert.ok(controlNames(phrase).includes('my posts'), phrase);
+    assert.ok(!controlNames(phrase).includes('posts'));
+    assert.ok(destinationRequest(phrase));
+    for (const row of [filter, accessible]) {
+      assert.deepEqual(matchControls(phrase, [...decoys, row]).matches, [row]);
+      assert.equal(requestedLink(phrase, [...decoys, row]), null);
+    }
+    assert.deepEqual(matchControls(phrase, decoys).matches, []);
+  }
+  for (const phrase of ['Find my posts about rockets', 'Show me posts about alerts',
+    'What about my posts?', 'Read my posts', 'Delete my posts', 'Find an article about my posts']) {
+    assert.deepEqual(controlNames(phrase), [], phrase);
+    assert.equal(destinationRequest(phrase), false);
+    assert.deepEqual(matchControls(phrase, [...decoys, filter]).matches, []);
+  }
+});
+
 test('a bare news category may still describe a topic, explicit control requests select its tab', () => {
   const category = { ...link, name: 'Cars' };
   const cards = [category, { name: 'A new electric car', kind: 'article', section: 'cars' }];
