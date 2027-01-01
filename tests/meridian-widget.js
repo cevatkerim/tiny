@@ -93,8 +93,19 @@ try {
   await checkBar();
   assert.ok(downloads.some(file => file.endsWith('.wasm')));
   assert.ok(downloads.includes('models/en-ru-uk.tzf.gz') && downloads.includes('models/silero_vad.onnx.gz'));
+  const count = downloads.length;
+  await page.locator('.tiny-badge').click();
+  await page.getByRole('link', { name: 'Privacy', exact: true }).click();
+  await page.waitForURL(new URL('/privacy', home).href);
+  await page.getByRole('heading', { name: 'Tiny Assistant privacy policy' }).waitFor();
+  assert.equal(await page.locator('script, #tiny-guide').count(), 0);
+  assert.equal(downloads.length, count);
+  for (const width of [320, 390, 1220]) {
+    await page.setViewportSize({ width, height: 750 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
   assert.deepEqual(errors, []);
-  console.log('Meridian widget highlights, manual navigation and local speech passed with no provider requests.');
+  console.log('Meridian highlights, navigation, local speech and script-free privacy page passed.');
 } finally {
   await browser.close();
 }

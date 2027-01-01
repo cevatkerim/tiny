@@ -25,7 +25,9 @@ a { color:inherit; text-underline-offset:.2em }
 a:hover { color:#983807 }
 </style>
 <nav><a href="/"><img src="/tiny.svg" alt="" width="34" height="34">Tiny Assistant</a>
-<a href="https://github.com/cevatkerim/tiny">GitHub ↗</a></nav>
+<a href="https://github.com/cevatkerim/tiny">GitHub
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+ stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a></nav>
 <main>${import.meta.env.PRIVACY_HTML}</main></html>`;
 
 const files = new Map([
