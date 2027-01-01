@@ -7,18 +7,24 @@ import { linkedReader, pageSnapshot } from './linked-content.js';
 import { mountOverlay } from './overlay.js';
 import { createControlIndex } from './control-index.js';
 import { controlBox } from './control-geometry.js';
+import { activate, scrollPage } from './page-actions.js';
 
 function install() {
   let snapshot, remove, updates, overlay, appearance;
+  let outlined, mask, maskTimer, voiceKey;
   let routeEvents, routeTimer, shownToken, deliveryError = false;
   let repairTimer, lastRepair = 0, repairs = 0;
   // Firefox and Safari cannot target a documentId through scripting.
   // Bind all requests, including cleanup, to this isolated document.
-  const documentId = import.meta.env.EVENT_PAGE ? crypto.getRandomValues(new Uint32Array(4)).join('-') : undefined;
+  const identifier = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
+  const documentId = import.meta.env.EVENT_PAGE ? identifier() : undefined;
   chrome.runtime.onMessage?.addListener((msg, sender, reply) => {
     if (msg?.to !== 'overlay' || sender.id !== chrome.runtime.id || sender.tab) return;
     if (import.meta.env.EVENT_PAGE) {
-      if (msg.identify) { reply(documentId); return; }
+      if (msg.identify) {
+        reply(msg.voiceKey && msg.voiceKey !== voiceKey ? null : documentId);
+        return;
+      }
       if (msg.documentId !== documentId) return;
       if (msg.request) {
         Promise.resolve().then(() => globalThis.__tinyGuide(msg.request)).then(reply, () => reply(null));
@@ -67,6 +73,10 @@ function install() {
         (snapshot.stale || snapshot.href !== location.href || snapshot.token !== shownToken)) return;
     const op = ['debug','disable'].includes(action) ? action : 'overlay';
     const href = location.href, token = shownToken;
+    // A detached voice window can outlive an SPA route or a highlight.
+    // Bind it to this interaction without storing a URL or page label.
+    if (import.meta.env.EVENT_PAGE && action === 'talk') value = voiceKey = identifier();
+    if (['dismiss','type','follow','previous','next','suggest'].includes(action)) voiceKey = null;
     try {
       const reply = await chrome.runtime.sendMessage({ to: 'broker', op, action, value, documentId, href });
       if (reply?.ok && reply.result === true) return;
@@ -85,6 +95,7 @@ function install() {
   function routeChanged(event) {
     if (!snapshot || (snapshot.href === location.href && !event?.persisted && !snapshot.stale)) return;
     snapshot.stale = true;
+    voiceKey = null;
     remove?.();
     stopWatching();
     reader.cancel();
@@ -156,6 +167,8 @@ function install() {
   }
 
   function release() {
+    voiceKey = null;
+    unmask();
     clearTimeout(routeTimer);
     clearTimeout(repairTimer);
     repairTimer = null;
@@ -171,7 +184,16 @@ function install() {
     overlay = snapshot = shownToken = null;
   }
 
-  function highlight(element, control = false) {
+  function unmask() {
+    clearTimeout(maskTimer);
+    mask = null;
+    overlay?.mask(false);
+  }
+
+  function highlight(item, target, key) {
+    voiceKey = null;
+    const { element } = item;
+    const control = !!target;
     remove?.();
     if (!control || controlBox(element).offscreen) {
       const anchor = getComputedStyle(element).display === 'contents' ? element.firstElementChild || element : element;
@@ -188,12 +210,15 @@ function install() {
       'border: 3px solid #ffc23d; border-radius: 10px; background: #ffc23d12; box-shadow: 0 0 0 1px #392305a8,0 0 0 6px #ffc23d48,0 0 24px #ffae2566;';
     document.documentElement.append(ring);
     const events = new AbortController();
+    outlined = { item, target, key, ring, until: performance.now() + 20000 };
     const timer = setTimeout(clear, 20000);
     function clear() {
+      if (remove !== clear) return;
       clearTimeout(timer);
       events.abort();
       observer.disconnect();
       ring.remove();
+      outlined = null;
       remove = null;
     }
     function position() {
@@ -219,6 +244,26 @@ function install() {
     return !!remove;
   }
 
+  function interact(request) {
+    const live = outlined;
+    // Consume this particular outline before running any site code. A
+    // later result, even in the same scan, has a different action key.
+    if (!live || !live.key || live.key !== request.key) return 'stale';
+    const { item, target, ring, until } = live;
+    const style = getComputedStyle(ring);
+    const outline = ring.getBoundingClientRect();
+    const visible = ring.isConnected && outline.width && outline.height && performance.now() < until &&
+      style.visibility === 'visible' && style.opacity !== '0';
+    remove();
+    snapshot.highlighted = null;
+    if (!visible || !item.element.isConnected) return 'stale';
+    if (item.caption || item.kind === 'field' || item.kind === 'heading') return 'manual';
+    if (target && !controls.validate(target)) return 'stale';
+    const current = scan().find(entry => sameItem(entry, item));
+    if (!current) return 'stale';
+    return activate(item, canOpen(current), request.action === 'context', outline);
+  }
+
   return request => {
     if (request.op === 'cancelRead') {
       reader.cancel(request.job);
@@ -239,6 +284,10 @@ function install() {
       if (snapshot) snapshot.highlighted = null;
       return true;
     }
+    if (request.op === 'unmask') {
+      if (mask && mask === request.key) unmask();
+      return true;
+    }
     if (location.href !== request.href || document.hidden) return null;
     if (request.op === 'scan') {
       if (request.scanner && snapshot?.scanner === request.scanner && request.scanId <= snapshot.scanId) return null;
@@ -246,6 +295,8 @@ function install() {
       watchRoute();
       const items = scan();
       const index = controls.scan(items, request.names);
+      if (outlined && (snapshot?.scanner !== request.scanner ||
+          !index.items.some(item => sameItem(item, outlined.item)))) remove?.();
       // An infinite feed can refresh the scan before the visitor confirms
       // a link. Carry the highlight only while the original node survives.
       const previous = !snapshot?.stale && snapshot?.scanner === request.scanner && snapshot?.highlighted;
@@ -263,6 +314,30 @@ function install() {
       return request.controlReport ? { items: projected, controls: index.report } : projected;
     }
     if (!snapshot || snapshot.stale || snapshot.token !== request.token || snapshot.href !== location.href) return null;
+    if (request.op === 'interact' && ['click', 'context'].includes(request.action)) return interact(request);
+    if (request.op === 'scroll') {
+      const element = outlined?.item.element;
+      remove?.();
+      snapshot.highlighted = null;
+      return scrollPage(request.direction, element);
+    }
+    if (request.op === 'mask' && request.key && !mask && overlay?.connected) {
+      remove?.();
+      snapshot.highlighted = null;
+      mask = request.key;
+      overlay.mask(true);
+      // Restore even if a background page goes away mid-capture. A hidden
+      // document may stop receiving animation frames, so bound the wait.
+      maskTimer = setTimeout(unmask, 5000);
+      return new Promise(resolve => {
+        const timeout = setTimeout(() => resolve(false), 1200);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          clearTimeout(timeout);
+          resolve(mask === request.key && !document.hidden);
+        }));
+      });
+    }
+    if (request.op === 'captureReady') return !!mask && mask === request.key && overlay?.connected;
     if (request.op === 'content') {
       watchStories();
       snapshot.linkId = request.linkId || null;
@@ -287,14 +362,14 @@ function install() {
     if (target) {
       if (!controls.validate(target) || request.op === 'follow' && target.item.aliases.length) return null;
       if (target.item.caption) {
-        return request.op === 'highlight' && highlight(target.item.element, true);
+        return request.op === 'highlight' && highlight(target.item, target, request.key);
       }
     }
     const old = snapshot.items.find(it => it.id === request.id);
     const item = old && scan().find(it => sameItem(it, old));
     if (!item || (!target && !['article','heading'].includes(item.kind))) return null;
     if (request.op === 'highlight') {
-      const shown = highlight(item.element, !!target);
+      const shown = highlight(target?.item || item, target, request.key);
       if (shown && canOpen(item)) snapshot.highlighted = { token: request.token, item };
       return shown;
     }

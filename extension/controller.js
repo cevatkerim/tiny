@@ -3,6 +3,7 @@
 import { createVoice } from '../engine/voice.js';
 import { normalizeSilenceMs } from '../engine/endpoint.js';
 import { createLedger } from '../engine/ledger.js';
+import { browsingAction } from '../engine/browsing.js';
 import { matchWithAI } from '../engine/match.js';
 import { controlNames, destinationRequest, matchControls, pickTarget, requestedLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
@@ -16,7 +17,7 @@ import { matchLocally, unload } from './local.js';
 import { defaults, preferences } from './preferences.js';
 import { displayKey } from './site-access.js';
 
-let page, map, voice, operation, landing, syncTimer, results, library, onFollow;
+let page, map, voice, operation, landing, syncTimer, results, library, onFollow, outlineKey;
 let mode = 'idle', revision = 0, selected = '', toggling = false;
 let message = '', follow = '', call = '', progress = 0, level = 0, spoken;
 let prefs = defaults, silenceMs = normalizeSilenceMs(), kev = !!import.meta.env.KEV;
@@ -114,6 +115,7 @@ function state(next) {
   publish();
 }
 function cancel() {
+  outlineKey = null;
   operation?.abort();
   operation = null;
   if (mode !== 'idle' && mode !== 'looking') {
@@ -300,24 +302,67 @@ async function arrive(current) {
     return;
   }
   landing = null;
-  if (matches.length !== 1 || !await send(current, 'highlight', { id: matches[0].id })) {
+  const key = crypto.randomUUID();
+  if (matches.length !== 1 || !await send(current, 'highlight', { id: matches[0].id, key })) {
     response('That control has changed. Rescan this page to look again.');
     return;
   }
   if (current === page) {
+    outlineKey = key;
     publish();
     selected = matches[0].id;
     response('Highlighted “' + matches[0].name + '”');
   }
 }
 
+async function browse(current, action, key, signal, finish) {
+  if (action === 'click' || action === 'context') {
+    if (!key) return finish('Highlight a link or button first.');
+    const outcome = await send(current, 'interact', { action, key });
+    switch (outcome) {
+      case 'clicked': return finish('Clicked the highlighted control.', 'action');
+      case 'opened': return finish('Opening the highlighted link…', 'action');
+      case 'context': return finish('Sent a right-click to the site.', 'action');
+      case 'unhandled': return finish('Right-click sent. For the browser menu, right-click manually.', 'action');
+      case 'manual': return finish('This target needs a manual click.');
+      default: return finish('The highlight expired or changed. Highlight the target again.');
+    }
+  }
+  if (action === 'screenshot') {
+    const key = crypto.randomUUID();
+    const restore = () => send(current, 'unmask', { key }).catch(() => {});
+    signal.addEventListener('abort', restore, { once: true });
+    let outcome;
+    try {
+      if (!await send(current, 'mask', { key })) throw new Error();
+      signal.throwIfAborted();
+      const { tabId, windowId, documentId, href, token } = current;
+      outcome = await broker('capture', { tabId, windowId, documentId, href, token, key });
+    } finally {
+      signal.removeEventListener('abort', restore);
+      await restore();
+    }
+    if (outcome === 'preview') return finish('Screenshot opened in a private preview.', 'action');
+    if (outcome === 'unavailable') return finish('Screenshots are unavailable in this browser.');
+    if (outcome === 'denied') return finish('Click Tiny in the toolbar on this tab, then try the screenshot again.');
+    return finish('The page changed. Screenshot discarded.');
+  }
+  const result = await send(current, 'scroll', { direction: action });
+  if (!result) throw new Error();
+  if (result === 'edge') return finish('No further to scroll in that direction.');
+  return finish('Scrolled ' + (['top', 'bottom'].includes(action) ? 'to the ' : '') + action + '.', 'action');
+}
+
 async function run(value, timing, shortcut) {
   const submittedAt = performance.now();
   const text = value.trim().slice(0, 500);
   if (!text || mode !== 'idle' || !page || !library) return;
+  const key = outlineKey;
+  outlineKey = null;
   if (/sk-or-|\bbearer\s/i.test(text)) return response('Use the settings button to enter a key.');
   if (/\b(?:do not|don['’]?t|never|cancel)\b/i.test(text)) return response('Cancelled.');
   const current = page;
+  const action = !shortcut && value.trim().length <= 500 && browsingAction(text);
   const turn = results && !shortcut &&
     text.match(/^(?:show me (?:the )?)?(next|previous|another)(?: (?:one|article|story|result|match))?[.!?]*$/i);
   const previous = turn && results;
@@ -348,6 +393,10 @@ async function run(value, timing, shortcut) {
     const active = await activeSite();
     signal.throwIfAborted();
     if (active?.tabId !== current.tabId || active.href !== current.href) throw new Error();
+    if (action) {
+      selected = '';
+      return await browse(current, action, key, signal, finish);
+    }
     // Refresh on every spoken/typed command. For row clicks retain the old
     // snapshot so stale controls fail revalidation instead of being retargeted.
     const live = shortcut ? current : await inspect(active, controlNames(text));
@@ -415,8 +464,10 @@ async function run(value, timing, shortcut) {
       finish((item.possible ? 'Possible match' : 'From this site') + ' · “' + item.name + '”', 'result',
         item.kind === 'article' ? 'Open article' : 'Open page', () => openSaved(live, item));
     } else {
-      if (!await send(live, 'highlight', { id: item.id })) throw new Error();
+      const key = crypto.randomUUID();
+      if (!await send(live, 'highlight', { id: item.id, key })) throw new Error();
       signal.throwIfAborted();
+      outlineKey = key;
       selected = item.id;
       const follow = item.canOpen ? async () => {
         // Use the current scan for authorization and the original highlight
@@ -452,6 +503,7 @@ function command(action, value) {
   if (mode !== 'idle') return;
   switch (action) {
     case 'dismiss':
+      outlineKey = null;
       selected = '';
       landing = null;
       response('');

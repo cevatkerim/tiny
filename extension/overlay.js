@@ -327,6 +327,9 @@ export function mountOverlay(send, preferences) {
   else reveal();
   return {
     update, configure, reveal,
+    mask(value) {
+      for (const el of [dock, handle]) el.style.display = value ? 'none' : '';
+    },
     get connected() { return host.isConnected && host.parentElement === document.documentElement; },
     destroy() {
       life.abort();

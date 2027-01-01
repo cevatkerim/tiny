@@ -13,7 +13,7 @@ const portable = firefox || safari;
 const edition = firefox ? 'Firefox' : safari ? (kev ? 'Safari-Kev' : 'Safari') : kev ? 'Kev' : 'Chrome';
 const target = firefox ? 'firefox140' : safari ? 'safari18' : 'chrome116';
 const outDir = 'dist/extension' + (edition === 'Chrome' ? '' : '-' + edition.toLowerCase());
-for (const name of ['panel', 'page', portable ? 'voice' : 'controller', 'popup', 'background']) {
+for (const name of ['panel', 'page', portable ? 'voice' : 'controller', 'popup', 'background', 'screenshot']) {
   const entry = name === 'background' && portable ? 'event-page' : name;
   await build({
     configFile: false, publicDir: false, define: {
@@ -34,7 +34,7 @@ function copy(directory, names, subdirectory = '') {
   for (const name of names) copyFileSync(directory + '/' + name, outDir + '/' + subdirectory + name);
 }
 copy('extension', portable ? ['voice.html'] : ['controller.html', 'microphone.html', 'microphone.js']);
-copy('extension', ['manifest.json', 'popup.html', 'panel.html',
+copy('extension', ['manifest.json', 'popup.html', 'panel.html', 'screenshot.html', 'screenshot.css',
   'icon16.png', 'icon32.png', 'icon48.png', 'icon128.png']);
 copy('public', ['capture.js', 'recognizer.js', 'tinyasr.wasm', 'tinyasr-relaxed.wasm']);
 copy('public/models', ['en-ru-uk.tzf.gz', 'silero_vad.onnx.gz', 'tinylid.bin.gz'], 'models/');

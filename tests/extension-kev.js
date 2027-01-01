@@ -71,6 +71,11 @@ try {
     // TinyASR can finalize a short command with an ellipsis.
     await bar('.dismiss').click();
     await decide('I want to look up keywords...', /Highlighted.*Search/);
+    assert.ok(await site.locator('#topics').isHidden());
+    const click = await ask('Click it.', /Clicked the highlighted control/);
+    assert.doesNotMatch(await click.innerText(), /Kev evaluated/);
+    assert.ok(await site.locator('#topics').isVisible(), 'A separate user command opens the popover');
+    await site.evaluate(() => document.querySelector('#topics').hidePopover());
   }
   await site.evaluate(() => {
     document.body.innerHTML = '<main><button>Compare prices</button><button>Search catalog</button><button>Help</button></main>';

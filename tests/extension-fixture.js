@@ -379,6 +379,7 @@ export async function fixture(browser, options = {}) {
       if (portable && (role === 'voice' || role === 'panel')) {
         sender.tab = { id: role === 'panel' ? 22 : 33, windowId: role === 'panel' ? 2 : 3 };
       }
+      if (role === 'preview') sender.tab = { id: 44, windowId: 1 };
       switch (method) {
         case 'message': return notify(arg.to === 'controller' ? host : background, 'message', arg, sender);
         case 'connect':
@@ -450,6 +451,11 @@ export async function fixture(browser, options = {}) {
           return { id };
         }
         case 'newTab': {
+          if (arg.url.startsWith(origin + '/screenshot.html#') && arg.windowId === 1) {
+            const preview = await surface('preview');
+            await preview.goto(arg.url);
+            return { id: 44, windowId: 1 };
+          }
           const next = await surface('microphone');
           await next.goto(arg.url);
           return;
