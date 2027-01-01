@@ -163,6 +163,12 @@ async function listen(download) {
     return response(speechLanguages[language] + ' needs a ' + megabytes(pack.size) +
       ' download from Hugging Face. It’s saved on your device for next time.', 'Download', () => listen(language));
   }
+  // A deleted language can still be loaded here. Start over so that the
+  // download the visitor just accepted is fetched and saved.
+  if (pack) {
+    voice?.destroy();
+    voice = null;
+  }
   downloading = pack ? speechLanguages[language] : '';
   voice ??= createVoice({
     isLong: continuesSpeaking,
