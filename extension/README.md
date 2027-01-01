@@ -73,7 +73,7 @@ Tiny checks the current page again on each command. A matching control name take
 | “Notifications” or “Show me the Notifications tab” | Tiny highlights the control. Choose **Open link** to follow an eligible destination. For repeated matches, use the arrows to check the other controls. |
 | “Where can I see my messages?” | Tiny looks for **Messages**, **Messaging** or **Inbox**. A toolbar takes priority over a floating chat launcher with the same label. |
 | “Where can I see my notifications?” | Tiny checks the toolbar for **Notifications** or **Alerts**, including captions below icons and unread badges. |
-| “Open Notifications” | Tiny follows a unique, eligible same-site navigation link with that name. Buttons and tabs implemented with JavaScript alone require a click from you. |
+| “Open Notifications” | Tiny follows a unique, eligible same-site navigation link with that name. For a highlighted button or tab, review it first, then try “Click it.” |
 | “My posts” or “Where can I see my posts?” | Tiny looks for the whole label, including **My**, on the current page. It can outline a visible filter without applying it. |
 | “Where can I find my invoices?” | Tiny highlights the **Invoices** control on the current page, even with no pages in the search index. |
 | “Find an article about notifications” | Tiny searches headlines and, if enabled, indexed content. |
@@ -140,7 +140,22 @@ The service worker follows the active tab in the focused window. Switching tabs 
 - **Type.** Use this on trusted sites. The host page may observe keystrokes, so keep secrets out of typed commands. Select the keyboard icon, enter a command and press **Enter**. Try “Highlight search” or “Where is pricing?” With the bar focused, **Esc** closes the current view, cancels a command, dismisses a result or minimizes the bar.
 - **Navigate.** Try “Find an article about cars.” Use the arrows or say “Next article” to review matches. Confirm with **Open article**, **Open page** or **Open link**. An explicit command such as “Open Products” can go directly to a unique, eligible same-site navigation link with that exact name. Model choices alone only highlight results.
 
-Tiny rechecks the page and target before acting. If the feed updates while you review a link, Tiny can still open the original, unchanged link. If the site replaces the target, ask again. Tiny never submits forms, types into the site or clicks arbitrary buttons. Chrome internal pages, restricted viewers, frames, shadow roots and some scripted controls may be unavailable.
+Tiny rechecks the page and target before acting. If the feed updates while you review a link, Tiny can still open the original, unchanged link. If the site replaces the target, ask again. Chrome internal pages, restricted viewers, frames, shadow roots and some scripted controls may be unavailable.
+
+### Browsing commands
+
+Say or type these English commands in the 0.9.3 extension test builds. A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
+
+| Command | What happens |
+| --- | --- |
+| “Click” or “Click it” | Tiny follows an eligible same-site link or sends a synthetic click to an eligible button, tab or menu item. |
+| “Right click” | Tiny sends a `contextmenu` event to the highlighted control. This can open a custom site menu. It cannot open the browser’s native menu. |
+| “Scroll down”, “Scroll up”, “Scroll to top” or “Scroll to bottom” | Tiny scrolls the page or a scrollable panel. |
+| “Take a screenshot” | A local extension preview shows the visible part of the active tab. Choose **Save PNG** or **Close**. Nothing saves automatically. |
+
+**Check the highlight before clicking.** Try “Highlight Search” on Meridian, then “Click it” while the gold outline is visible. Each highlight allows one click or right click within 20 seconds. Tiny rechecks the original target and skips replaced, covered or hidden controls, caption-only matches, fields, forms and obvious actions such as deleting an item. Sites can ignore synthetic events or use them to change data. Use these commands only on sites you trust.
+
+**Screenshots can include private details**, even in areas excluded from search. Tiny uses its existing temporary tab access (`activeTab`). If the browser denies capture, click Tiny’s toolbar icon on that tab and retry. No extra permissions are requested.
 
 ## Search inside unopened pages
 
@@ -173,6 +188,7 @@ The Kev edition has a **Use Kev** switch. To try optional paid matching, open **
 
 - **Saved sites.** A remembered origin and its three display choices live in extension-local storage until you turn off remembering or revoke access. Chrome manages the host grant. The list is local to this browser profile.
 - **Session.** Restarting Chrome or reloading the extension clears temporary access, temporary display preferences, prefetch permission, maps and session indexes. A map holds up to 20 routes with 32 labels each. Debug keeps the latest 50 commands in memory until cleared or the tab or site changes. Tiny discards audio after recognition.
+- **Screenshots.** Tiny keeps the image in the local preview, out of Debug logs and persistent extension storage. It never sends the image to the website, a model or a provider. Delete any PNG you save from your device separately.
 - **Search.** Tiny keeps up to six site indexes, each with up to 160 pages. Entries include titles, paths, source flags, content fingerprints and compact numeric embeddings. Tiny discards raw passages after encoding. These records can reveal reading interests.
 - **Optional saved copy.** Turn on **Keep index for 7 days** in the popup or **Debug → Index**. Tiny saves this site’s index in the extension’s local IndexedDB. It expires seven days after the last write and is pruned on the next cache access. After a restart, activating the site restores search from an unexpired copy. **Prefetch stays off** until you enable it again. Persistent caching is unavailable in Incognito.
 - **Erase data.** Switching off **Keep index for 7 days** deletes the saved copy while keeping session search active. **Turn off & clear** removes both copies. Disabling the bar alone leaves saved data in place. Clear the index and map before changing accounts on a shared device.
@@ -205,6 +221,8 @@ Run `release:prepare` in a Git checkout. It creates `dist/extension/`, `dist/ext
 
 The [browser fixture](../tests/extension-fixture.js) simulates Chrome grants and a microphone, runs local models and mocks OpenRouter. Also check the native toolbar, permission prompts, tab changes and site changes in desktop Chrome.
 
+Run `npm run test:actions` for the [browsing command checks](../tests/extension-actions.js). With `CHROME_BIN` pointing to a full Chromium build supporting `Extensions.triggerAction`, `npm run test:native-actions` loads the extension in a disposable profile. It tests the actual toolbar grant, keyboard input, click and menu events, scrolling, screenshot pixels and PNG download on a synthetic page. Only the test browser enables extension debugging.
+
 ### Test Firefox and Safari builds
 
 After installing the dependencies above, run these commands to create the three archives in `portable/` and test their contents.
@@ -215,6 +233,7 @@ npm run package:safari
 npm run package:safari-kev
 npx playwright-core install firefox webkit
 npm run test:portable-extension
+npm run test:actions -- firefox
 npm run test:safari-kev
 ```
 

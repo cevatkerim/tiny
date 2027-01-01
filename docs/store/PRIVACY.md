@@ -22,6 +22,10 @@ All editions can request linked pages if you turn on prefetch. The following sec
 
 **Voice and keyboard.** You start each voice command and the browser controls microphone access. On Firefox and Safari, select **Start speaking** in the voice window. Tiny processes audio in memory, stops capture at the end of a turn or on cancellation and saves no recording. It uses the transcript or your typed text to match the request. The bar responds to pointer movement, clicks and keyboard shortcuts. A website may observe keystrokes on its page. Avoid entering secrets or using Tiny on sensitive pages.
 
+**Browsing commands.** You can say or type an English command to scroll or to click or right-click a recent highlight. Tiny rechecks the visible target before acting. A page label or model prediction alone cannot issue these commands. The site can observe scrolling and respond to clicks or custom menu requests, including by making network requests or changing your data.
+
+**Screenshots.** “Take a screenshot” uses temporary tab access to capture the visible part of the active tab. The image may include sensitive information, even in areas excluded from page search. Tiny opens a local extension preview and never sends the image to the website, a model or a provider. The image stays out of Debug logs and persistent extension storage. Choose **Close** to discard it or **Save PNG** to save a file. Tiny never saves it automatically. Delete any saved file separately on your device.
+
 ## Local records and deletion
 
 Tiny uses the browser profile’s extension storage. Anyone with access to that profile may learn about your interests from page titles, paths, commands or search records. Clear them before sharing a profile or changing site accounts.

@@ -51,6 +51,8 @@ Use Tiny on sites you choose, even if they haven’t installed the widget. Pick 
 
 In a web app, ask **“Where can I see my messages?”** to highlight **Messaging**, **Messages** or **Inbox**. **“Open Notifications”** follows a unique, eligible same-site navigation link. If Tiny can only verify a visible toolbar caption, it highlights it for you to click. **“Find an article about notifications”** searches content. [How label matching works](extension/README.md#web-app-navigation).
 
+In the **0.9.3 extension test builds**, say or type **“Scroll down”** or **“Take a screenshot”** in English. Screenshots open in a local preview and save only if you choose **Save PNG**. After checking a highlight, say **“Click it”** to activate an eligible target or **“Right click”** to request the site’s own menu. [Commands and limits](extension/README.md#browsing-commands).
+
 Open **Debug → Controls** to see which controls Tiny found or skipped and why. Search by name or reason, then select a found row to highlight it. [Try the toolbar checks](extension/README.md#test-a-web-app-toolbar).
 
 [Verify or update your installation](extension/README.md#install-one-chrome-edition) · [Site permissions](extension/README.md#remember-a-site) · [Build from source](#development)

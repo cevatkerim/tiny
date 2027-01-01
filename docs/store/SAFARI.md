@@ -20,6 +20,10 @@ Use your voice or keyboard to find a control, story or help page in Safari. Tiny
 
 Try “Show me something about spacewalks” on a news page. Choose Open article to read the story. On a site you enable, Tiny keeps a temporary map of eligible page paths and visible labels to help you return to a control.
 
+Try “Scroll down” in English. After reviewing a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests the site’s own menu. Sites can ignore clicks or respond by changing data.
+
+Where tab capture is available, “Take a screenshot” opens a local preview of the visible tab. Check for private details before choosing Save PNG or Close. Tiny never uploads or automatically saves the image.
+
 Turn on Search by meaning to find details inside pages as you browse. Keep the index for seven days if you want to search again after a restart. Debug lets you review and erase the saved copy.
 
 On trusted sites, you can separately enable Prefetch linked pages to search eligible pages before opening them. These requests go to the same site without cookies. Sites see the requests and checks can miss action links.
@@ -46,6 +50,7 @@ Apple defines collection in terms of off-device transmission that allows access 
 
 - Speech audio is processed on-device. Search vectors, site preferences, the visit map and debug history stay local. The extension has no advertising identifier, tracking SDK, analytics endpoint or cross-app advertising feature. The manifest disables private browsing.
 - The toolbar requests access to the active tab. The packaged script discovers visible labels, highlights a result and reads eligible passages for local search when enabled. Optional site access supports returning to a chosen host. Storage supports site settings, search and navigation. Voice uses a visible window and the browser’s microphone permission. Suggested usage description if requested by the packager or native container is “Use the microphone to recognize a voice command on this Mac after you select Start speaking.”
+- Explicit commands can scroll or send a click or context menu event to a revalidated highlight. Verify visible-tab capture with temporary access on macOS. The local preview can include sensitive content. Tiny keeps images out of logs, persistent extension storage and provider requests.
 - Prefetch is off initially. Enabling it sends direct page requests to the active website. Sites receive requested paths and ordinary connection information. The extension omits cookies and credentials and blocks redirects.
 - **Review cloud matching before choosing Data Not Collected.** The app can send a personal API key, request text and short page labels to OpenRouter over HTTPS. A selected inference provider may process text. Determine applicable retention and access from the final integration, contracts and settings. Optional use does not automatically qualify for Apple’s optional disclosure exception.
 - If retained by the publisher or a partner, evaluate **Other User Content** for commands, **Browsing History** for visible page labels, **Search History** for queries and **Identifiers** or **Other Data** for account and request metadata under Apple’s definitions. Review any IP logs. The feature’s purpose is **App Functionality**. Assess linkage to a user, including the provider account associated with a key. Confirm tracking answers and any privacy manifest requirements from the final binary. Avoid certifying another party’s practices without evidence.
@@ -55,6 +60,8 @@ Apple defines collection in terms of off-device transmission that allows access 
 No sign-in or paid account is needed to test local features. In a regular Safari window, enable Tiny Assistant in Safari settings and visit https://tiny-guide-reading-room.k-324.workers.dev/. Open the extension and turn on **Enable on this site**. Grant access if prompted.
 
 Type “Find dental insurance” in the bottom bar. The dental story should be highlighted. Select **Talk to Tiny**, confirm the original host in the new window, press **Start speaking** and grant microphone access. Say “Highlight Search” and pause or select **Finish**. The voice window returns the command to the original page.
+
+While Search is highlighted, type “Click it” within 20 seconds. Test “Scroll down” and “Scroll to top.” Try “Take a screenshot” and choose **Close** if a preview opens. If access is denied, click Tiny’s toolbar icon in the same tab and retry.
 
 Visit https://tiny-guide-reading-room.k-324.workers.dev/help in the same tab. Enable **Search by meaning** and **Prefetch linked pages**. Open Debug in its own window and wait for nine ready. Ask “How do I recover a deleted file?” Tiny should highlight **Version history**. Choose **Open page** to follow the link.
 

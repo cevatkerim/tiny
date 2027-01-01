@@ -35,7 +35,9 @@ You control what Tiny remembers.
 
 • Prefetch linked pages is optional and starts off. It requests eligible pages from the same site without cookies so you can search inside them before opening them. Sites see these requests. Checks can miss action links, so use this only on trusted sites.
 
-Tiny highlights matches for you to review. An explicit command such as “Open Products” can go directly to a unique matching navigation link. Tiny does not fill in forms or press arbitrary buttons.
+Tiny highlights matches for you to review. “Open Products” can go directly to a unique, eligible same-site navigation link. After checking a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests a custom site menu. Sites can ignore these commands or respond by changing data.
+
+Try “Scroll down” or “Take a screenshot” in English. Screenshots show the visible part of the tab and can include private details. Review the image locally and choose Save PNG or Close. Tiny never uploads or automatically saves the image.
 
 Optional AI matching uses your own OpenRouter key. When connected, OpenRouter can receive your command text and up to 32 short visible labels per request. Provider charges may apply. Audio stays on your device.
 

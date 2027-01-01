@@ -4,14 +4,14 @@ These are draft responses for the publisher. Review the current dashboard wordin
 
 ## Single purpose
 
-Help people find and navigate controls and content on websites they enable by matching a spoken or typed request to the current page or to eligible pages indexed from that site.
+Help people browse websites they enable by voice or keyboard. They can find and activate eligible controls, scroll, review a local screenshot of the current view and search eligible pages indexed from the site.
 
 ## Why each permission is needed
 
 | Manifest entry | Justification for the dashboard |
 | --- | --- |
-| `activeTab` | On a toolbar click, identify the active site and allow the user to enable Tiny in just this tab. The user can try navigation without granting persistent site access. |
-| `scripting` | Inject the packaged bar and page reader in the active, enabled document. Read eligible labels, highlight a result, follow an eligible link or extract text for search when enabled. Recheck the active document before acting. |
+| `activeTab` | On a toolbar click, identify the active site and allow the user to enable Tiny in just this tab. Use the temporary grant to capture the visible tab for a local preview only on an explicit screenshot command. |
+| `scripting` | Inject the packaged bar and page reader in the active, enabled document. Read eligible labels, highlight a result, follow an eligible link or extract text for search when enabled. On explicit commands, scroll or send a click or context menu event to a revalidated highlight. |
 | `sidePanel` | Let the user inspect matches, commands, indexed pages and skipped links, manage the map and index, adjust the speech delay and choose optional AI matching while viewing the page. |
 | `storage` | Keep temporary access, maps, search indexes and settings in extension session storage. Store the exact origins and display choices users ask Tiny to remember in extension-local storage. The optional seven-day index uses local IndexedDB. |
 | `offscreen` | Keep the user-started microphone session and bundled speech and search workers running while the popup and Debug panel are closed. Tiny uses the USER_MEDIA and WORKERS reasons. It stops capture when the turn ends or the active tab changes. |
@@ -27,7 +27,7 @@ Disclose local handling as well as optional transfers. Use the dashboard definit
 
 | Category | Suggested response and scope |
 | --- | --- |
-| Website content | **Yes.** Visible labels, titles, links, eligible passages and local search vectors. Optional OpenRouter requests can include up to 32 short visible labels. |
+| Website content | **Yes.** Visible labels, titles, links, eligible passages, local search vectors and user-requested screenshots. A screenshot can include private details excluded from search. Optional OpenRouter requests can include up to 32 short visible labels. |
 | Web history | **Yes.** Enabled site origins, selected URLs and paths, visited-page titles and timestamps for navigation and search. Tiny has no access to the browser’s full history database. |
 | User activity | **Yes.** Commands, interactions that reveal or control the bar, tab changes and local diagnostic events. Audio is processed on-device. There is no behavioral analytics service. |
 | Authentication information | **Yes.** Users can provide an OpenRouter key. Tiny sends it to OpenRouter for verification and matching, keeps it in memory while connected and excludes it from logs and persistent storage. |
@@ -39,8 +39,11 @@ Disclose local handling as well as optional transfers. Use the dashboard definit
 
 If the form separately lists audio, disclose voice commands in English, Russian or Ukrainian, optional local language identification and temporary on-device microphone processing. A score or vector derived from user data remains subject to the same use restrictions as its source.
 
+**Screenshot handling.** The image stays in the extension preview unless the user chooses **Save PNG**. Tiny excludes images from logs and persistent extension storage and never sends them to the website, a model or a provider.
+
 ## Optional transfers
 
+- **Site interactions.** Sites can respond to scrolling, clicks and custom menu requests with network activity or changes to account data.
 - **Prefetch.** The current website receives requests for direct same-origin HTML. No cookies, credentials, referrer or redirect following. Server logs can contain IP addresses and requested paths. The user chooses this separately from search.
 - **AI matching.** The extension checks a personal key at `https://openrouter.ai/api/v1/key`. Matching uses `/api/v1/decisions` or `/api/v1/chat/completions`. The user’s request text and short visible labels can reach OpenRouter and its selected inference provider. Combined mode may try Mistral after Jev. Raw audio and the site index stay local.
 

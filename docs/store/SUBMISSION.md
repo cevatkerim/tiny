@@ -32,5 +32,6 @@ All three 1280 × 800 screenshots show the built extension with the project’s 
 ## Final checks
 
 - Install the exact ZIP contents in a clean Chrome profile and follow the [review steps](REVIEW.md). Verify the real toolbar, microphone permission, single-tab fallback, site revocation, restart and data clearing. The Chromium fixture cannot verify Chrome’s native prompts.
+- On a sample page, verify that a dismissed or expired highlight cannot be clicked. Check that the screenshot preview shows the intended tab, that **Close** discards the image and that only **Save PNG** writes a file.
 - Keep all license notices in the archive. Check the final package against [the project licensing notes](../LICENSING.md) and verify that no credentials, test files or alternate models were included.
 - Confirm public contact and policy links, provider disclosures and any required publisher certifications before submission. This kit records no store approval or submission.
