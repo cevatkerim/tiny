@@ -121,8 +121,21 @@ try {
   await settings.locator('#remove-languages').waitFor({ state: 'hidden' });
   await settings.close();
   await site.bringToFront();
-  await offer(await speak());
+  view = await speak();
+  await offer(view);
   assert.equal(downloads.length, 3);
+
+  // A controller that outlives the deletion must save the next download too.
+  if (!portable) {
+    await accept(view);
+    for (let i = 0; i < 2; i++) {
+      await bar('.bar[data-mode=listening]').waitFor({ timeout: 60000 });
+      await bar('.cancel').click();
+      await bar('.bar[data-mode=idle]').waitFor();
+      if (!i) await speak();
+    }
+    assert.equal(downloads.length, 4);
+  }
   assert.deepEqual(errors, []);
   console.log((portable ? 'Voice window' : 'On-page bar') + ': language consent, verification, Spanish speech, reuse and removal passed');
 } finally { await app.close(); await browser.close(); }

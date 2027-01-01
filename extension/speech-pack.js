@@ -7,7 +7,8 @@ import { isBundled, packFor, speechPacks } from '../engine/languages.js';
 const cacheName = 'tiny-language-packs-v1';
 // Cache keys need an HTTP address, unlike the extension's own. This reserved
 // name is never requested.
-const store = modelStore(cacheName, 'https://tiny-assistant.invalid');
+const openStore = () => modelStore(cacheName, 'https://tiny-assistant.invalid');
+const { keys: packKeys } = openStore();
 
 async function savedKeys() {
   try {
@@ -15,7 +16,7 @@ async function savedKeys() {
     return new Set((await (await caches.open(cacheName)).keys()).map(request => request.url));
   } catch { return new Set(); }
 }
-const complete = (pack, keys) => store.keys(pack).every(key => keys.has(key));
+const complete = (pack, keys) => packKeys(pack).every(key => keys.has(key));
 
 // The pack a visitor still has to download for this language, if any.
 export async function missingPack(language) {
@@ -27,7 +28,9 @@ export async function missingPack(language) {
 // Without permission this reads the saved copy only, and never the network.
 export function loadPack(pack, { download, signal, onProgress }) {
   let loaded = 0;
-  return store.verified(pack.url, pack, download ? [pack.digest] : [], bytes => {
+  // The popup can delete the cache while this page stays open. A store keeps
+  // its first cache handle, so use a new one for each load.
+  return openStore().verified(pack.url, pack, download ? [pack.digest] : [], bytes => {
     loaded += bytes;
     onProgress(loaded / pack.size);
   }, 'follow', signal);
