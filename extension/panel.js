@@ -1,7 +1,8 @@
-import { ArrowUp, ArrowUpRight, Check, ChevronRight, CircleDot, Crosshair, FileText, Heading,
-  Link2, Mic, MousePointer2, RefreshCw, Settings, ShieldCheck, TextCursorInput, X, createElement } from 'lucide';
+import { ArrowUp, ArrowUpRight, Check, ChevronLeft, ChevronRight, CircleDot, Crosshair, FileText, Heading,
+  Link2, Mic, MousePointer2, Newspaper, RefreshCw, Settings, ShieldCheck, TextCursorInput, X, createElement } from 'lucide';
 import { createVoice } from '../engine/voice.js';
 import { pickTarget, requestedLink } from '../engine/selection.js';
+import { rank } from '../engine/ranking.js';
 import { findPage, safeRoute } from '../engine/site-map.js';
 import { setupDebug } from '../widget/debug.js';
 import { setupMatching } from '../widget/settings.js';
@@ -29,12 +30,14 @@ root.append(style);
 const list = $('.list'), input = $('.type input'), wave = ribbon($('canvas'));
 const kinds = {
   nav: [ArrowUpRight, 'Navigation'], link: [Link2, 'Link'], heading: [Heading, 'Heading'],
+  article: [Newspaper, 'Article'],
   button: [MousePointer2, 'Button'], field: [TextCursorInput, 'Field'], page: [FileText, 'Visited page'],
 };
 for (const [selector, glyph] of [['.settings', Settings], ['.cancel', X], ['.dismiss', X],
+  ['.previous', ChevronLeft], ['.next', ChevronRight],
   ['#refresh', RefreshCw], ['.submit', ArrowUp]]) $(selector).append(icon(glyph));
 
-let page, map, voice, resolver, operation, landing, syncTimer;
+let page, map, voice, resolver, operation, landing, syncTimer, results;
 let mode = 'idle', mapView = false, revision = 0, selected = '';
 function setMatching(online, label) {
   const useKev = !online && import.meta.env.KEV && $('.kev input').checked;
@@ -53,6 +56,7 @@ $('.matching-key').textContent = 'Your key goes directly to OpenRouter. Switchin
 settings.disconnect();
 
 function response(message, action, callback) {
+  $('.pager').hidden = true;
   $('.response').hidden = !message;
   $('[role=status]').textContent = message || '';
   $('.follow').hidden = !callback;
@@ -82,6 +86,7 @@ function state(next) {
 function cancel() {
   operation?.abort();
   operation = null;
+  results = null;
   if (mode !== 'idle' && mode !== 'looking') {
     voice?.destroy();
     voice = null;
@@ -191,7 +196,7 @@ function render() {
     }
     return;
   }
-  if (!page.items.length) return empty('No controls found', 'Try rescanning when the page loads. Tiny checks headings, links, buttons and labeled fields in the main document.');
+  if (!page.items.length) return empty('Nothing found yet', 'Rescan after the page loads. Tiny checks headlines, headings, links, buttons and labeled fields.');
   for (const item of page.items) {
     row(item.kind, item.name, kinds[item.kind][1] + (item.current ? ' · Here' : ''),
       () => run(item.name, null, item), item.id);
@@ -200,6 +205,7 @@ function render() {
 function select(item) {
   selected = item.id;
   for (const button of list.children) button.classList.toggle('active', button.dataset.id === selected);
+  if (item.kind === 'article') list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
 }
 async function remember(operation) {
   const current = page;
@@ -276,7 +282,10 @@ async function sync() {
     if (version !== revision || mode !== 'idle') return;
     const nextMap = await updateMap(current);
     if (version !== revision || mode !== 'idle') return;
-    if (changed || current.documentId !== previous?.documentId) response('');
+    if (changed || current.documentId !== previous?.documentId) {
+      results = null;
+      response('');
+    }
     page = current;
     map = nextMap;
     state('idle');
@@ -297,6 +306,15 @@ async function run(value, timing, shortcut) {
   if (/sk-or-|\bbearer\s/i.test(text)) return response('Use the settings button to enter a key.');
   if (/\b(?:do not|don['’]?t|never|cancel)\b/i.test(text)) return response('Cancelled.');
   const current = page;
+  const turn = results && !shortcut &&
+    text.match(/^(?:show me (?:the )?)?(next|previous|another)(?: (?:one|article|story|result|match))?[.!?]*$/i);
+  const previous = turn && results;
+  results = null;
+  if (previous) {
+    const step = /^previous$/i.test(turn[1]) ? -1 : 1;
+    const { matches, index } = previous;
+    shortcut = matches[(index + step + matches.length) % matches.length];
+  }
   ++revision;
   landing = null;
   const command = inspector.ledger.beginCommand({
@@ -329,13 +347,14 @@ async function run(value, timing, shortcut) {
       signal.throwIfAborted();
     }
     const explicit = !shortcut && requestedLink(text, live.items);
-    const found = !shortcut && !explicit && findPage(map.pages, text, map.path);
+    const ranked = !shortcut && !explicit && rank(text, live.items);
+    const found = ranked && !ranked.matches && findPage(map.pages, text, map.path);
     if (found) {
       return finish('“' + found.target.name + '” was on ' + found.page.title + '.', 'result',
         'Open and highlight', () => visit(map.pages.find(p => p.path === found.page.path), found.target));
     }
-    const { item, failed } = shortcut || explicit ? { item: shortcut || explicit }
-      : await pickTarget(text, live.items, { resolve: resolver, signal, command,
+    const { item, failed, matches } = shortcut || explicit ? { item: shortcut || explicit, matches: previous?.matches }
+      : await pickTarget(text, live.items, { resolve: resolver, signal, command, ranked,
         onModel: name => {
           $('.call').textContent = name + '…';
           if (name === 'Loading Kev') response('Starting Kev on this device. The first command can take several seconds.');
@@ -343,6 +362,7 @@ async function run(value, timing, shortcut) {
         },
       });
     signal.throwIfAborted();
+    if (!item && ranked.matches) return finish('No matching headline on this page. Try another topic or load more stories.');
     if (!item) return finish(failed ? 'AI unavailable. Try a label on this page.' : 'No clear match. Try a label on this page.');
     if (explicit) {
       if (!await send(live, 'follow', { id: item.id })) throw new Error();
@@ -354,7 +374,13 @@ async function run(value, timing, shortcut) {
     const follow = item.canOpen ? async () => {
       if (!await send(live, 'follow', { id: item.id }).catch(() => false)) response('Rescan the page and try again.');
     } : null;
-    finish('Highlighted “' + item.name + '”', 'action', 'Open link', follow);
+    finish('Highlighted “' + item.name + '”', 'action', item.kind === 'article' ? 'Open article' : 'Open link', follow);
+    if (matches?.length > 1) {
+      const index = matches.indexOf(item);
+      results = { matches, index };
+      $('.pager span').textContent = (index + 1) + ' of ' + matches.length;
+      $('.pager').hidden = false;
+    }
   } catch {
     if (signal.aborted) return;
     finish('The page changed. Try again after rescanning.');
@@ -371,7 +397,10 @@ $('.cancel').onclick = cancel;
 $('.settings').onclick = () => settings();
 input.oninput = () => { $('.submit').disabled = !input.value.trim(); };
 $('.type').onsubmit = event => { event.preventDefault(); run(input.value); };
+$('.previous').onclick = () => run('Previous article');
+$('.next').onclick = () => run('Next article');
 $('.dismiss').onclick = () => {
+  results = null;
   landing = null;
   response('');
   if (page) send(page, 'clear').catch(() => {});

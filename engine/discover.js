@@ -1,7 +1,12 @@
+import { isArticleRoute } from './article-route.js';
+
 // Only semantic names are candidates. Never collect surrounding prose, row
 // contents, control values, selected options, placeholders or editable text.
 const candidates = 'h1,h2,h3,h4,button,a[href],input,textarea,select,[role]';
 const nav = 'nav,[role="navigation"]';
+const headline = 'h1,h2,h3,h4,h5,h6,[role="heading"],[itemprop~="headline"]';
+const card = 'article,[role="article"]';
+const grid = 'table,[role="row"],[role="grid"]';
 const excluded = [
   '[data-guide-ignore]', '[data-private]', '[hidden]', '[inert]', '[aria-hidden="true" i]',
   'dialog', '[role="dialog"]', '[role="alertdialog"]', '[aria-modal="true" i]',
@@ -9,7 +14,9 @@ const excluded = [
 ].join(',');
 const privateRegion = /\b(?:private|account|avatar|profile|user ?(?:name|info|menu|details)|contact|personal)\b/i;
 const sensitive = /\b(?:password|passcode|passwd|secret|token|(?:api ?)?key|auth|pin|otp|credentials?|contact|e ?mail|phone|mobile|telephone|address|ssn|card number|cvv|credit card|bank account|birth(?:day)?|(?:full|first|last|user) ?name)\b/i;
-const opaque = /[@<>\x00-\x1f\u202a-\u202e\u2066-\u2069]|:\/\/|\bsk-[\w-]{8,}|\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b|\d(?:[ ().+-]*\d){6}|[\w-]{25,}/i;
+const identifier = /[@<>\x00-\x1f\u202a-\u202e\u2066-\u2069]|:\/\/|\bsk-[\w-]{8,}|\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b|\d(?:[ ().+-]*\d){6}/i;
+const longToken = /[\w-]{25,}/;
+const opaque = text => identifier.test(text) || longToken.test(text);
 const risky = /\b(?:log ?(?:out|off|in)|sign ?(?:out|off|in|up)|delete|remove|revoke|destroy|unsubscribe|reset|cancel|pay|purchase|checkout|transfer|send|submit|confirm|accept|authorize|oauth|download|export|upload|execute|approve|activate|action|redirect|next|return|url|nonce|session(?: ?id)?|signature|csrf|code)\b/i;
 
 const words = text => text.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_+]/g, ' ');
@@ -57,9 +64,9 @@ function accessibleName(el, field) {
   return labelText(el);
 }
 
-// A link may only navigate within the current site, and only through a
-// navigation landmark. Everything else is at most a highlight target.
-function safeHref(el, name) {
+// Discovery and navigation have separate gates. The widget follows only
+// navigation landmarks. The panel checks routes again before offering a link.
+function safeHref(el, name, article = false) {
   const raw = el.getAttribute('href')?.trim();
   const target = el.getAttribute('target') ?? document.querySelector('base[target]')?.target;
   if (!raw || raw === '#' || el.onclick || target && target.toLowerCase() !== '_self' ||
@@ -70,23 +77,73 @@ function safeHref(el, name) {
         /^#page=[a-z-]+$/.test(raw) && url.href.split('#')[0] === location.href.split('#')[0]) return url.href;
     if (!/^https?:$/.test(url.protocol) || url.origin !== location.origin || url.username || url.password) return;
     const route = decodeURIComponent(url.pathname + url.search + url.hash);
-    if (opaque.test(route) || /[%\\]|\.(?:pdf|zip|csv|exe|docx?|xlsx?|json)(?:$|[?#])/i.test(route) ||
-        sensitive.test(words(route)) || risky.test(words(route + ' ' + name))) return;
+    // Test the individual words of a headline slug, keeping the opaque
+    // identifier checks on all other paths, query strings and fragments.
+    const slug = article && !url.search && !url.hash && /\/[a-z\d]+(?:-[a-z\d]+){2,}\/?$/i.test(route);
+    const check = slug ? route.replace(/[^/]+\/?$/, part => part.replaceAll('-', ' ')) : route;
+    if (identifier.test(route) || longToken.test(check) || /[%\\]|\.(?:pdf|zip|csv|exe|docx?|xlsx?|json)(?:$|[?#])/i.test(route) ||
+        sensitive.test(words(route))) return;
+    if (risky.test(words(route + ' ' + name))) {
+      // Action words can be part of a news title. Keep such a headline
+      // highlight-only, without retaining its URL or granting a follow action.
+      if (slug) return null;
+      return;
+    }
     return url.href;
   } catch { return; }
+}
+
+// Read the headline itself, never a card's concatenated text, byline,
+// teaser, image description or comments. Both <h2><a> and <a><h2> occur.
+function articleTargets(root) {
+  const titles = [];
+  const handled = new Set(), seen = new Set();
+  for (const el of root.querySelectorAll(headline + ',a[href]')) {
+    const heading = el.matches(headline);
+    const anchor = el.closest('a[href]') || el.querySelector('a[href]');
+    if (!heading && (el.closest(headline) || el.querySelector(headline))) continue;
+    // Dashboards also wrap ordinary metrics in <article>. An unlinked
+    // heading needs explicit headline markup to enter the news index.
+    if (!anchor && !el.matches('[itemprop~="headline"]')) continue;
+    if (el.closest(nav + ',' + grid) || anchor?.matches('[rel~="author"],[rel~="tag"],[role="button"]')) continue;
+    const marked = el.matches('[itemprop~="headline"]') || anchor?.matches('[rel~="bookmark"]');
+    const articleRoute = anchor && isArticleRoute(anchor.getAttribute('href'), location.origin);
+    const container = el.closest(card);
+    if (!heading && !marked && !articleRoute && (!container || container.querySelector(headline))) continue;
+    const title = anchor && el.contains(anchor) ? anchor : el;
+    if (!visible(title) || (anchor && anchor !== title && !visible(anchor))) continue;
+    const name = labelText(title).replace(/\s+/g, ' ').trim();
+    if (!name || name.length > 200 || opaque(name) || sensitive.test(words(name))) continue;
+    if (!marked && (!heading || !container && !articleRoute) && name.split(' ').length < 3) continue;
+    const href = anchor ? safeHref(anchor, name, true) : undefined;
+    if (anchor && href === undefined) continue;
+    handled.add(el);
+    if (anchor) handled.add(anchor);
+    const key = href || name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    // Keep the full headline for local matching, but cap the provider menu.
+    const label = 'Article · ' + (name.length > 96 ? name.slice(0, 95) + '…' : name);
+    // Only the readable category, never the full address, can inform local topic matching.
+    const section = href && articleRoute && new URL(href).pathname.match(/^\/([a-z-]+)\//)?.[1];
+    titles.push({ element: title, name, href, kind: 'article', label, articleRoute, section: section || '' });
+    if (titles.length === 120) break;
+  }
+  return { titles, handled };
 }
 
 function describe(el, includeLinks = false) {
   const role = el.getAttribute('role');
   // Only an explicitly named action may be shown in a table. Row and cell
   // text often identify customers or contain transaction data.
-  if (el.closest('table,[role="row"],[role="grid"]') &&
+  if (el.closest(grid) &&
       !el.matches(':is(button,[role=button])[aria-label]')) return;
   let kind, prefix;
   if (role === 'button' || el.matches('button,input:is([type=button],[type=submit],[type=reset])')) {
     kind = 'button';
     prefix = 'Button';
   } else if (role === 'link' || el.matches('a[href]')) {
+    if (el.matches('[rel~="author"]')) return;
     if (!includeLinks && !el.closest(nav + ',main,[role="main"]')) return;
     kind = 'link';
     prefix = 'Link';
@@ -103,7 +160,7 @@ function describe(el, includeLinks = false) {
   } else return;
   if (!visible(el) || el.matches('input:is([type=password],[type=hidden],[type=email],[type=tel],[type=url],[type=file])')) return;
   const name = accessibleName(el, kind === 'field').replace(/\s+/g, ' ').trim();
-  if (!name || name.length > 96 || opaque.test(name) || sensitive.test(words(name))) return;
+  if (!name || name.length > 96 || opaque(name) || sensitive.test(words(name))) return;
 
   const item = { element: el, name, kind, label: prefix + ' · ' + name };
   if (el.matches('a[href]')) {
@@ -131,16 +188,22 @@ function identity(key) {
 export function discover(root = document, { includeLinks = false } = {}) {
   const results = [];
   const counts = new Map();
+  // Keep a separate budget so a large menu cannot crowd out the entire feed.
+  const { titles, handled } = articleTargets(root);
   for (const el of root.querySelectorAll(candidates)) {
+    if (handled.has(el)) continue;
     const item = describe(el, includeLinks);
     if (!item) continue;
-    const key = identity(location.href + '\n' + item.label + '\n' + (item.href || ''));
-    const index = (counts.get(key) || 0) + 1;
-    counts.set(key, index);
-    results.push({ ...item, id: key + '-' + index });
+    results.push(item);
     if (results.length === 200) break;
   }
-  return results;
+  return results.concat(titles).map(item => {
+    const key = identity(location.href + '\n' + item.label + '\n' + (item.href || '') +
+      (item.kind === 'article' ? '\n' + item.name : ''));
+    const index = (counts.get(key) || 0) + 1;
+    counts.set(key, index);
+    return { ...item, id: key + '-' + index };
+  });
 }
 
 export function canFollow(item) {

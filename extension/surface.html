@@ -12,13 +12,18 @@
     <progress max="1" aria-label="Preparing voice" hidden></progress>
   </div>
   <form class="type">
-    <input aria-label="Type a command" placeholder="Find a control or open a page…" maxlength="500" spellcheck="false" autocomplete="off" disabled>
+    <input aria-label="Type a command" placeholder="Find a topic, control or page…" maxlength="500" spellcheck="false" autocomplete="off" disabled>
     <button type="submit" class="submit" aria-label="Run command" disabled></button>
   </form>
   <div class="response" hidden>
     <div role="status"></div>
-    <button class="follow" hidden></button>
     <button class="dismiss" aria-label="Dismiss result" title="Dismiss result"></button>
+    <div class="pager" role="group" aria-label="Matching articles" hidden>
+      <button class="previous" aria-label="Previous article" title="Previous article"></button>
+      <span aria-live="polite"></span>
+      <button class="next" aria-label="Next article" title="Next article"></button>
+    </div>
+    <button class="follow" hidden></button>
   </div>
 </section>
 <section class="browse">

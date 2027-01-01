@@ -81,6 +81,25 @@ const sources = { voice: [Mic, 'Voice'], typed: [Keyboard, 'Typed'], shortcut: [
 const stageNames = { asr: 'TinyASR finish', pause: 'Silence wait', page: 'Page & widget',
   warmup: 'Load Kev', device: 'Kev · on device' };
 
+function labelList(title, labels, selected) {
+  const details = document.createElement('details');
+  details.className = 'debug-labels';
+  const summary = document.createElement('summary');
+  summary.textContent = title;
+  const list = document.createElement('ol');
+  for (const [id, label] of labels) {
+    const option = document.createElement('li');
+    option.textContent = label;
+    if (selected === id) {
+      option.className = 'chosen';
+      option.setAttribute('aria-current', 'true');
+    }
+    list.append(option);
+  }
+  details.append(summary, list);
+  return details;
+}
+
 function commandEntry(row) {
   const { stages, calls, pending, unpriced, cost } = summarizeCommand(row);
   const details = document.createElement('details');
@@ -121,11 +140,17 @@ function commandEntry(row) {
   $('.command-total').textContent = row.duration === null ? '' : (row.pause === null ? '' : '≈') + milliseconds(row.duration);
   $('.command-cost').textContent = pending && cost === null ? '…' : money(cost) + (cost !== null && (pending || unpriced) ? '*' : '');
   const notes = [];
+  if (row.articles) {
+    const { count, matches } = row.articles;
+    notes.push((matches ? 'Matched ' + number(matches) + ' of ' : 'Checked ') +
+      number(count) + (count === 1 ? ' headline' : ' headlines') + ' locally.');
+  }
   if (row.local) {
-    const { confidence, matched, count } = row.local;
+    const { confidence, matched, count, labels, index } = row.local;
     notes.push(confidence == null ? 'Kev unavailable. Used local word matching.'
-      : 'Kev evaluated ' + count + ' labels. ' + (matched ? 'Selected target' : 'Abstained') +
+      : 'Kev evaluated ' + count + (count === 1 ? ' label. ' : ' labels. ') + (matched ? 'Selected target' : 'Abstained') +
         ' · top score ' + Math.round(confidence * 100) + '%.');
+    if (labels?.length) $('.command-note').after(labelList('Kev shortlist', labels.entries(), index));
   }
   if (unpriced) notes.push(unpriced + ' unpriced ' + (unpriced === 1 ? 'call' : 'calls') + '.');
   if (voice) notes.push(row.pause === null ? 'Speech end unknown. Timed from mic stop.' : 'Speech end estimated from audio.');
@@ -171,7 +196,6 @@ function entry(row) {
       <div class="debug-question"></div>
       <div class="debug-answer"></div>
       <div class="debug-usage"></div>
-      <details class="debug-labels"><summary></summary><ol></ol></details>
       <div class="debug-body"><div>Request JSON<button title="Copy request JSON" aria-label="Copy request JSON"></button></div><pre tabindex="0"></pre></div>
     </div>`;
   const $ = sel => details.querySelector(sel);
@@ -188,20 +212,14 @@ function entry(row) {
   $('.debug-path').textContent = (keyCheck ? 'GET ' : 'POST ') + row.path;
   if (keyCheck) {
     $('.debug-question').textContent = 'No request body. Credentials and account details are hidden.';
-    $('.debug-labels').remove();
     $('.debug-body').remove();
     return details;
   }
   const body = JSON.parse(row.body);
   const { query, options } = sentFields(body);
   const labels = Object.entries(options || {}).filter(([id]) => id !== 'none');
-  $('.debug-labels summary').textContent = labels.length + ' page label' + (labels.length === 1 ? '' : 's') + ' sent';
-  for (const [id, label] of labels) {
-    const option = document.createElement('li');
-    option.textContent = label;
-    if (row.choice === id) option.className = 'chosen';
-    $('.debug-labels ol').append(option);
-  }
+  const title = labels.length + ' page label' + (labels.length === 1 ? '' : 's') + ' sent';
+  $('.debug-body').before(labelList(title, labels, row.choice));
   $('.debug-question').textContent = query || '';
   if (row.choice) {
     const label = row.choice === 'none' ? 'No selection' : options?.[row.choice];

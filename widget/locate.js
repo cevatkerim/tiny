@@ -23,11 +23,11 @@ export function pageLocator(scope) {
   }
   function suggestions() {
     const entries = scan().filter(item => !item.current);
-    const priority = { nav: 0, field: 1, button: 2, heading: 3, link: 4 };
+    const priority = { nav: 0, field: 1, button: 2, heading: 3, article: 4, link: 5 };
     return entries.sort((a,b) => priority[a.kind] - priority[b.kind]).slice(0, 6);
   }
 
-  async function find({ text, choice, current, resolve, signal, beforeNavigation, onModel }) {
+  async function find({ text, choice, current, command, resolve, signal, beforeNavigation, onModel }) {
     let failed = false;
     async function pick(afterNavigation) {
       signal.throwIfAborted();
@@ -36,7 +36,7 @@ export function pageLocator(scope) {
       if (!afterNavigation && current && /^(show me again|where is it|again)[.?!]?$/i.test(text)) {
         return entries.find(i => i.id === current);
       }
-      const match = await pickTarget(text, entries, { resolve: !choice && !failed ? resolve : null, signal, onModel });
+      const match = await pickTarget(text, entries, { resolve: !choice && !failed ? resolve : null, signal, onModel, command });
       if (match.failed) failed = true;
       const selected = match.item;
       if (!selected) return null;
@@ -67,7 +67,7 @@ export function pageLocator(scope) {
     }
     signal.throwIfAborted();
     const local = rank(text, items.filter(i => i.kind !== 'nav')).local;
-    return { item, failed, direct: !choice && !!item && item === local };
+    return { item, failed, direct: !choice && !!item && item.kind !== 'article' && item === local };
   }
   return { items, scan, suggestions, consume, followUp, find };
 }

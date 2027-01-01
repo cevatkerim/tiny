@@ -1,0 +1,60 @@
+// Article search is a retrieval task. A topic can have several good answers,
+// and a reply like "the story about X" shouldn't activate a site's About link.
+const topicRequest = /\b(?:articles?|story|stories|posts?|headlines?|news|read)\b/i;
+const filler = new Set(('please can could will would should i we you is are was were my our here there this that these those your ' +
+  'the and or an of in at to from by on about around with for as it me any some show want like need find see look looking ' +
+  'search get take go highlight point locate have read tell open give link page articles article stories story headlines headline ' +
+  'news post posts latest recent related something anything one ones more what which who where how do does did regarding ' +
+  'covering called titled than out up into just has am interested new right now going mentions mentioning talks talking ' +
+  'wrote written concerning discusses discussing stuff things').split(' '));
+
+function terms(value) {
+  const clean = value.toLowerCase().replace(/['’](?:s|re|ve|ll)\b/g, '').replace(/\bspace[ -]?walk(ing)?/g, 'spacewalk')
+    .replace(/\bextra[ -]?vehicular activit(?:y|ies)\b/g, 'spacewalk');
+  return new Set((clean.match(/[a-z0-9]{2,}/g) || []).filter(w => !filler.has(w)).map(w =>
+    w.endsWith('ies') && w.length > 4 && w !== 'movies' ? w.slice(0, -3) + 'y'
+      : w.length >= 4 && !/(ss|us|is|os)$/.test(w) ? w.replace(/s$/, '') : w));
+}
+
+// Prefer literal topic words over related vocabulary and section names.
+// No site-specific titles, selectors or destinations are needed.
+const families = [
+  'car vehicle auto automobile automotive sedan suv ev truck', 'spacewalk eva',
+  'astronaut cosmonaut', 'movie cinema film', 'electric ev',
+  'tech technology', 'gaming game videogame', 'health medical medicine',
+  'cybersecurity security', 'mobile smartphone phone', 'climate warming',
+].map(group => new Set(group.split(' ')));
+
+export function rankArticles(text, entries, destination) {
+  const articles = entries.filter(item => item.kind === 'article');
+  if (!articles.length) return;
+  const explicit = topicRequest.test(text);
+  if (!explicit && /\b(?:menu|section|button|field|input|navigation|control)\b/i.test(text)) return;
+  if (destination !== text.toLowerCase().replace(/[.!?]+$/, '') &&
+      entries.some(i => i.kind !== 'article' && i.name.toLowerCase() === destination)) return;
+
+  const topic = text.match(/\b(?:about|around|related to|regarding)\s+(.+)/i)?.[1];
+  const topics = terms(topic || text);
+  const hits = articles.map(item => {
+    const title = terms(item.name);
+    const section = terms(item.section || '');
+    let score = 0, matched = 0;
+    for (const word of topics) {
+      if (title.has(word)) score += 12;
+      else if (families.some(group => group.has(word) && [...group].some(term => title.has(term)))) score += 6;
+      else if (section.has(word)) score += 3;
+      else continue;
+      matched++;
+    }
+    return { item, score, matched };
+  }).sort((a, b) => b.score - a.score);
+
+  // Loose overlap in a longer command is useful for shortlisting, but not
+  // enough to skip the resolver and highlight a possibly unrelated story.
+  const best = Math.max(...hits.map(hit => hit.matched));
+  const minimum = /\bor\b/i.test(text) ? 1 : Math.max(1, best, Math.ceil(topics.size / 2));
+  const matches = hits.filter(hit => hit.matched >= minimum).map(hit => hit.item);
+  if (!best && !explicit && !topic) return;
+  if (!topics.size && explicit) matches.push(...articles);
+  return { local: matches[0] ?? null, ordered: hits.map(hit => hit.item), matches };
+}

@@ -285,7 +285,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
       if (page) {
         if (resolve && !choice) mode('resolving');
         ({item, failed, direct} = await page.find({
-          text, choice, current, resolve: lookup, signal: pending.signal,
+          text, choice, current, command, resolve: lookup, signal: pending.signal,
           onModel(name) {
             if (request !== pending) return;
             $('.stage-title').textContent = 'Finding with ' + name + '…';

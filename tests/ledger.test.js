@@ -221,3 +221,50 @@ test('local inference separates model load from the decision without a provider 
     { kind: 'warmup', duration: 3000 }, { kind: 'device', duration: 1080 }, { kind: 'page', duration: 20 },
   ]);
 });
+
+test('Kev keeps a bounded, redacted copy of its shortlist with the selected position', () => {
+  const ledger = createLedger();
+  const command = ledger.beginCommand({ text: 'Show prices', source: 'typed' });
+  const labels = ['Bearer private-token', 'Button · Prices', 'sk-or-v1-secret', 'a'.repeat(500),
+    { secret: true }, ...Array(5).fill('Other'), 'not shortlisted'];
+  command.recordLocal({ labels, index: 1, duration: 12, confidence: 0.94, details: 'private' });
+  labels[1] = 'edited';
+  command.end('Found');
+  command.recordLocal({ labels: ['late'], index: 0 });
+  const { local } = ledger.snapshot().entries[0];
+  assert.equal(local.count, 10);
+  assert.equal(local.index, 1);
+  assert.equal(local.matched, true);
+  assert.equal(local.labels[local.index], 'Button · Prices');
+  assert.equal(local.labels[3].length, 120);
+  assert.doesNotMatch(JSON.stringify(local), /private|secret|not shortlisted/);
+  assert.ok(Object.isFrozen(local.labels));
+
+  const next = ledger.beginCommand({ text: 'Other', source: 'typed' });
+  next.recordLocal({ labels: ['Only option'], index: 5, confidence: 0.4 });
+  const unmatched = ledger.snapshot().entries[0].local;
+  assert.equal(unmatched.index, -1);
+  assert.equal(unmatched.matched, false);
+});
+
+test('headline lookups store only valid totals and cannot change completed commands', () => {
+  const ledger = createLedger();
+  const command = ledger.beginCommand({ text: 'Find articles', source: 'typed' });
+  for (const [count, matches] of [[-1, 0], [1, 2], [1, -1], [1, 0.5], ['10', 2], [1, ['secret']]]) {
+    command.recordArticles({ count, matches });
+    assert.equal(ledger.snapshot().entries[0].articles, undefined);
+  }
+  command.recordArticles({ count: 38, matches: 2, headlines: ['private'] });
+  command.end('Found');
+  command.recordArticles({ count: 1, matches: 0 });
+  const { entries, ...totals } = ledger.snapshot();
+  assert.deepEqual(totals, empty);
+  assert.deepEqual(entries[0].articles, { count: 38, matches: 2 });
+  assert.doesNotMatch(JSON.stringify(entries), /secret|private/);
+  const next = ledger.beginCommand({ text: 'Find news', source: 'typed' });
+  next.recordArticles({ count: 0, matches: 0 });
+  assert.deepEqual(ledger.snapshot().entries[0].articles, { count: 0, matches: 0 });
+  ledger.clear();
+  next.recordArticles({ count: 1, matches: 0 });
+  assert.deepEqual(ledger.snapshot(), { ...empty, entries: [] });
+});

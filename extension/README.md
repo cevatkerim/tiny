@@ -1,6 +1,6 @@
 # Tiny Guide for Chrome
 
-Open the side panel on a regular web page, then use speech or text to find a heading, field, link or button. The site needs no widget or page map. This is an unpacked Manifest V3 prototype for desktop Chrome 116 or later.
+Open the side panel on a regular web page, then use speech or text to find a story, heading, field, link or button. The site needs no widget or page map. This is an unpacked Manifest V3 prototype for desktop Chrome 116 or later.
 
 ## Install one edition
 
@@ -15,6 +15,14 @@ Open the side panel on a regular web page, then use speech or text to find a hea
 | Tiny-Guide-Kev.zip | Optional Kev Browser Use 0.6B in a separate worker | Try paraphrases offline. Uncheck **Use Kev on device** to compare with word matching. The first inference loads a large model and can take several seconds. |
 
 Both editions package TinyASR and run without a key. The settings gear enables optional paid matching through OpenRouter. Connecting a provider replaces the on-device matcher for model requests. Disconnect to return to local mode. More about [Kev and Jev](../engine/jev-options.md).
+
+To update an existing unpacked installation, replace the files in the folder Chrome already uses, click **Reload** on the Tiny Guide card at `chrome://extensions`, refresh your site and reopen the side panel. The small Kev 0.1.0 to 0.2.0 update contains only the changed files. Copy them into the existing Kev folder and keep the original model and runtime files.
+
+## Find articles by topic
+
+On a news page, try “Find an article about cars” or “Show me the space walks story.” Tiny looks through the loaded headlines, including stories below the fold. It matches plural forms, selected related words and readable section names. If several stories match, use the arrows or say “Next article” or “Previous article.” **Open article** follows an eligible same-site link after checking the target again. Saying “Open Cars” can still open a uniquely named navigation section.
+
+Clear topic matches work locally in both editions, even with Kev or OpenRouter enabled. For an unresolved story request, the selected model can choose from a shortlist of headlines. **Debug** shows the local match count and, when Kev runs, its shortlist. Only content already loaded on this page is searched. Scroll to load more stories and ask again. The extension does not crawl the site, fetch article bodies or save the article index to your site map.
 
 ## Try a few commands
 
@@ -33,7 +41,7 @@ If a site changes after loading, press the rescan button. Spoken and typed comma
 - Uncheck **Remember visits this session** to pause learning for a site. Choose **Forget map** to erase the current site’s entries. If learning stays enabled the next visit or rescan can add the page again. Maps are scoped to the site origin, so clear the map before changing accounts on a shared computer.
 - The map skips complex or sensitive-looking URLs and labels. These filters are heuristic. A public-looking heading could still identify a person. The extension avoids form values, raw page bodies and credentials. It does not retain audio. The debug log lives in panel memory and resets on tab or site changes.
 - In online mode, the command and up to 32 short labels from the current page can go to OpenRouter. The provider receives no cached map, audio or page URLs. Avoid online matching on sensitive sites. A tab or site change, closing the panel or **Disconnect** clears the provider key.
-- Chrome internal pages, the Web Store, PDFs with restricted viewers, iframes, shadow roots and controls with no accessible name can be unavailable. Discovery examines up to 200 visible semantic targets. The map favors simple alphabetic paths and selected section queries or hash routes. Some sites will support highlighting only.
+- Chrome internal pages, the Web Store, PDFs with restricted viewers, iframes, shadow roots and controls with no accessible name can be unavailable. Discovery keeps up to 200 visible controls and headings plus 120 distinct headlines. The map favors simple alphabetic paths and selected section queries or hash routes. A separate check allows confirmed opening of readable article paths, including dated permalinks. Some sites will support highlighting only.
 
 ## Build and test
 

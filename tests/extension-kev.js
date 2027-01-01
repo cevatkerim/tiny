@@ -25,13 +25,19 @@ try {
     console.log(await details.innerText());
     assert.match(await details.locator('.command-note').textContent(), /Kev evaluated 3 labels/);
     assert.equal(await details.locator('.command-cost').textContent(), '$0.00');
+    assert.equal(await details.locator('.debug-labels li').count(), 3);
   }
   await ask('where can I compare costs');
   assert.match(await ui('[role=status]').textContent(), /Highlighted.*Compare prices/);
+  const shortlist = ui('.debug-command').first().locator('.debug-labels');
+  await shortlist.locator('summary').click();
+  assert.match(await shortlist.locator('.chosen').innerText(), /Compare prices/);
+  await shortlist.locator('summary').click();
   assert.equal(await ui('.command-stages [data-tone=warmup]').count(), 1);
   if (process.env.KEV_SCREENSHOT) await panel.screenshot({path: process.env.KEV_SCREENSHOT});
   await ask('show me my invoices');
   assert.match(await ui('[role=status]').textContent(), /No clear match/);
+  assert.equal(await shortlist.locator('.chosen').count(), 0);
   assert.equal(await ui('.command-stages [data-tone=warmup]').count(), 1);
   await ui('.kev input').uncheck();
   assert.equal(await ui('.model').textContent(), 'Local mode');

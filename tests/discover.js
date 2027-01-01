@@ -6,6 +6,9 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN |
 try {
   const page = await browser.newPage();
   await page.route('https://example.test/**', route => {
+    if (route.request().url().endsWith('/article-route.js')) {
+      return route.fulfill({ path: 'engine/article-route.js', contentType: 'text/javascript' });
+    }
     if (route.request().url().endsWith('/discover.js')) {
       return route.fulfill({ path: 'engine/discover.js', contentType: 'text/javascript' });
     }
@@ -20,6 +23,7 @@ try {
       </div>
       <main>
         <h1>Overview</h1><h2 style="opacity:0">Hidden</h2>
+        <article><h2>Weekly site traffic</h2><strong>42 visits</strong></article>
         <div role="heading" aria-level="3">Orders</div>
         <a href="/docs">Read docs</a><button>Print</button><button>Print</button>
         <select aria-label="Period"><option>Hidden value</option></select>
@@ -44,7 +48,7 @@ try {
   });
   await page.goto('https://example.test/home');
   assert.deepEqual(await page.evaluate(() => items.map(i => i.label)), [
-    'Navigation · Home', 'Navigation · Reports', 'Heading · Overview', 'Heading · Orders',
+    'Navigation · Home', 'Navigation · Reports', 'Heading · Overview', 'Heading · Weekly site traffic', 'Heading · Orders',
     'Link · Read docs', 'Button · Print', 'Button · Print', 'Select · Period', 'Field · Filter',
     'Button · Settings', 'Button · Save receipt',
   ]);

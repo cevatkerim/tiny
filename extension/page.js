@@ -7,7 +7,7 @@ function install() {
   let snapshot, remove;
   const scan = () => discover(document, { includeLinks: true });
   const canOpen = item => !!item.href && !item.current && item.href !== location.href &&
-    !!safeRoute(item.href, location.origin);
+    (!!item.articleRoute || !!safeRoute(item.href, location.origin));
 
   function highlight(element) {
     remove?.();
@@ -58,7 +58,7 @@ function install() {
       snapshot = { token: request.token, href: location.href, items };
       return items.map(item => ({
         id: item.id, name: item.name, kind: item.kind, label: item.label,
-        current: !!item.current, canOpen: canOpen(item),
+        current: !!item.current, canOpen: canOpen(item), section: item.section,
       }));
     }
     if (!snapshot || snapshot.token !== request.token || snapshot.href !== location.href) return null;
@@ -70,7 +70,7 @@ function install() {
     }
     const old = snapshot.items.find(it => it.id === request.id);
     const item = old && scan().find(it => it.id === old.id && it.element === old.element &&
-      it.label === old.label && it.href === old.href);
+      it.label === old.label && it.name === old.name && it.href === old.href);
     if (!item) return null;
     if (request.op === 'highlight') {
       highlight(item.element);

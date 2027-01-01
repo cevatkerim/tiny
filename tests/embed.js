@@ -57,6 +57,13 @@ try {
   });
   await ask('Find browse authors');
   await check('button:last-child');
+  await page.evaluate(() => {
+    document.querySelector('main').insertAdjacentHTML('beforeend',
+      '<article><h2><a href="/news/2026/12/work-outside-the-station-in-orbit/">A day of spacewalks</a></h2></article>');
+  });
+  await ask('Show the story about space walks');
+  await check('article a');
+  assert.equal(new URL(page.url()).pathname, '/shelves');
   assert.deepEqual(errors, []);
   console.log('Independent embed, native navigation, refresh and dynamic controls passed');
 } finally { await browser.close(); }

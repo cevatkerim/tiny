@@ -9,7 +9,9 @@ export async function decideTarget(kev, text, labels) {
   const { destination } = await kev.decide(text, {
     destination: {
       type: 'choice',
-      instructions: 'Which control matches this request?',
+      instructions: labels.every(label => label.startsWith('Article · '))
+        ? 'Which article headline best matches the topic? Choose none if unrelated.'
+        : 'Which control matches this request?',
       options: [...elements, 'none'],
     },
   });

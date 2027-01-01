@@ -2,7 +2,7 @@ const keyPath = '/api/v1/key';
 const decisionsPath = '/api/v1/decisions';
 const chatPath = '/api/v1/chat/completions';
 const emptyTotals = () => ({ calls: 0, total: 0, unpriced: 0, pending: 0, input: 0, output: 0 });
-const tokens = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
+const nonnegativeInt = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
 
 // Redact credentials even when a user accidentally speaks or pastes one into
 // a query. Preserve the request's original JSON formatting everywhere else.
@@ -92,7 +92,24 @@ export function createLedger(onChange = () => {}, now = () => performance.now())
     return {
       recordLocal(details) {
         if (session !== totals || group.state !== 'pending') return;
-        group.local = Object.freeze({ ...details });
+        const { duration, loadMs, confidence, index } = details;
+        // Preserve the model's positions even when a label needs redaction.
+        const labels = Array.isArray(details.labels) ? details.labels.slice(0, 10).map(label =>
+          typeof label === 'string' ? redact(label.slice(0, 120)).slice(0, 120) : '[redacted]') : [];
+        const selected = Number.isInteger(index) && index >= 0 && index < labels.length ? index : -1;
+        group.local = Object.freeze({
+          duration: Number.isFinite(duration) ? Math.max(0, duration) : 0,
+          loadMs: Number.isFinite(loadMs) ? Math.max(0, loadMs) : 0,
+          confidence: Number.isFinite(confidence) && confidence >= 0 && confidence <= 1 ? confidence : null,
+          count: labels.length || nonnegativeInt(details.count) || 0,
+          matched: labels.length ? selected >= 0 : details.matched === true,
+          labels: Object.freeze(labels), index: selected,
+        });
+      },
+      recordArticles({ count, matches = 0 }) {
+        if (session !== totals || group.state !== 'pending') return;
+        if (nonnegativeInt(count) === null || nonnegativeInt(matches) === null || matches > count) return;
+        group.articles = Object.freeze({ count, matches });
       },
       start(options) {
         if (session !== totals || group.state !== 'pending') return () => {};
@@ -144,8 +161,8 @@ export function createLedger(onChange = () => {}, now = () => performance.now())
         totals.pending--;
         if (typeof choice === 'string' && /^(?:none|option_[1-9]\d*)$/.test(choice)) entry.choice = choice;
         if (Number.isFinite(confidence) && confidence >= 0 && confidence <= 1) entry.confidence = confidence;
-        entry.input = tokens(path === decisionsPath ? usage?.input_tokens : usage?.prompt_tokens);
-        entry.output = tokens(path === decisionsPath ? usage?.output_tokens : usage?.completion_tokens);
+        entry.input = nonnegativeInt(path === decisionsPath ? usage?.input_tokens : usage?.prompt_tokens);
+        entry.output = nonnegativeInt(path === decisionsPath ? usage?.output_tokens : usage?.completion_tokens);
         totals.input += entry.input ?? 0;
         totals.output += entry.output ?? 0;
         if (Number.isFinite(usage?.cost) && usage.cost >= 0) {

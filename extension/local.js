@@ -9,6 +9,7 @@ export function unload() {
 export async function matchLocally(text, { choices, signal, command, onModel }) {
   signal.throwIfAborted();
   const shortlist = choices.slice(0, 10);
+  const labels = shortlist.map(item => item.label);
   const start = performance.now();
   let confidence, index = -1, loadMs, timer, fail;
   const cold = !worker;
@@ -29,7 +30,7 @@ export async function matchLocally(text, { choices, signal, command, onModel }) 
       };
       current.onerror = fail;
       current.onmessageerror = fail;
-      current.postMessage({ text, labels: shortlist.map(item => item.label) });
+      current.postMessage({ text, labels });
     });
     signal.throwIfAborted();
     ({ index, confidence } = answer);
@@ -43,7 +44,7 @@ export async function matchLocally(text, { choices, signal, command, onModel }) 
     if (worker) worker.onmessage = worker.onerror = worker.onmessageerror = null;
     command.recordLocal({
       duration: performance.now() - start, loadMs,
-      confidence, count: shortlist.length, matched: index >= 0,
+      confidence, labels, index, count: labels.length, matched: index >= 0,
     });
   }
 }

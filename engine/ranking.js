@@ -1,3 +1,5 @@
+import { rankArticles } from './articles.js';
+
 // Lexical fallback when the visitor hasn't connected a provider. No page
 // routes, selectors, action IDs or product-specific configuration live here.
 const related = [
@@ -22,10 +24,14 @@ function words(value) {
 }
 
 export function rank(text, entries) {
+  const destination = text.toLowerCase().replace(/^(?:please,? )?(?:go to|navigate to|take me to|open|visit) (?:the )?/, '')
+    .replace(/[.!?]+$/, '');
+  const articles = rankArticles(text, entries, destination);
+  if (articles) return articles;
   const tokens = words(text);
   const preferControl = /\b(button|field|input|link|control|chart|heading)\b/i.test(text);
   const preferNavigation = /\b(go to|take me to|navigate to|open)\b/i.test(text);
-  const results = entries.map(item => {
+  const results = entries.filter(item => item.kind !== 'article').map(item => {
     const terms = words(item.name);
     let score = 0;
     for (const word of tokens) {
@@ -40,7 +46,7 @@ export function rank(text, entries) {
       if (item.kind === 'button' || item.kind === 'field') score += 2;
       if (tokens.has('export') && terms.has('export')) score += 8;
       if (tokens.has('invoice') && terms.has('latest')) score += 2;
-      if (item.name.toLowerCase() === text.toLowerCase()) score += 7;
+      if (item.name.toLowerCase() === destination) score += 7;
     }
     return { item, score };
   }).sort((a,b) => b.score - a.score);
