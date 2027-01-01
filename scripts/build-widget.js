@@ -26,7 +26,7 @@ const read = file => readFileSync(file, 'utf8');
 const files = {};
 for (const name of ['index.html', 'site.js', 'site.css', 'guide.js', 'tiny-guide.js', 'licenses.txt']) {
   if (name === 'licenses.txt') {
-    const notices = ['tinyasr', 'silero', 'lucide'].map(pkg => pkg + '\n' + read('public/licenses/' + pkg + '.txt'));
+    const notices = ['tinyasr', 'silero', 'lucide', 'build-tools'].map(pkg => pkg + '\n' + read('public/licenses/' + pkg + '.txt'));
     writeFileSync(outDir + '/' + name, notices.join('\n\n'));
   } else if (name !== 'tiny-guide.js' && name !== 'guide.js') {
     copyFileSync('widget/site/' + name, outDir + '/' + name);

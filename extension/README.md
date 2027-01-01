@@ -1,27 +1,43 @@
-# Tiny Assistant for Chrome 0.5.0
+# Tiny Assistant for Chrome 0.6.0
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Tiny Assistant is an unpacked Manifest V3 extension for desktop Chrome 116 or later.
 
 ## Install one edition
 
-| Full download | Included on-device matching |
+[Build the unpacked extension from source](../README.md#install-the-chrome-extension) or use a ZIP from a trusted build. There is no Chrome Web Store release. Choose one edition to avoid two overlays.
+
+| Full build | Included on-device matching |
 | --- | --- |
-| `Tiny-Assistant-Chrome.zip` | Word matching and MiniLM search. Start here for articles and navigation. |
-| `Tiny-Assistant-Kev.zip` | Adds Kev Browser Use 0.6B for matching paraphrases to controls. Its first command can take several seconds. |
+| `Tiny-Assistant-Chrome.zip` | About 54 MiB. Word matching and MiniLM search. Start here for articles and navigation. |
+| `Tiny-Assistant-Kev.zip` | About 367 MiB. Adds Kev Browser Use 0.6B for matching paraphrases to controls. Its first command can take several seconds. |
 
 Both editions include TinyASR. The model weights stay on your device. No API key is required.
 
-1. Extract the full ZIP into a folder you can keep. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`.
+1. If using a ZIP, extract it into a folder you can keep. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`.
 2. Pin **Tiny Assistant** from Chrome’s Extensions menu. Open a regular HTTP or HTTPS website, click the toolbar icon and turn on **Enable on this site** in the popup.
 3. Close the popup. The assistant appears at the bottom of the page. You can leave the debug side panel closed.
 
-The toolbar click grants [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) access to the current tab on that origin. Click again for a new tab or origin. The extension requests no permanent host permissions. Each protocol, hostname and port has separate site preferences for the Chrome session.
+## Remember a site
 
-### Update from 0.4.0
+The toolbar click gives Tiny [temporary access](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) to the current tab. The popup tells you which host you are choosing. Tiny does not inject a script until you enable it.
 
-1. Use the update for your installed edition, either `Tiny-Assistant-Chrome-0.4.0-to-0.5.0.zip` or `Tiny-Assistant-Kev-0.4.0-to-0.5.0.zip`. For other versions or a change of edition, use the full download.
-2. Close the side panel and extension popup. Extract the update and **merge its contents into the existing 0.4.0 folder** that contains `manifest.json`. Replace matching files, add new files and preserve the folder structure. Keep every other file, including all models and runtimes.
-3. At `chrome://extensions`, click **Reload** on the existing extension card and check that it shows **Tiny Assistant** version **0.5.0**. Refresh the website tab, click the toolbar icon and enable the site again.
+| Goal | What to do |
+| --- | --- |
+| Show the bar on return | Leave **Remember this site** checked when enabling. Approve Chrome’s prompt for this host. Activate a different tab on the same origin or restart the browser. The bar returns with your visibility, dimming and suggestion choices. |
+| Use Tiny once | Uncheck **Remember this site** first, or decline the Chrome prompt. Access lasts for this tab while you stay on the origin. Incognito only supports temporary activation. |
+| Restore search results after a restart | Enable **Search by meaning** and **Keep index for 7 days**. Tiny loads any unexpired copy when the site activates, including when you activate it manually. Prefetch stays off after restart. |
+| Keep working without future automatic access | Uncheck **Remember this site** while enabled. Tiny keeps the current tab active and removes its saved preference. |
+| Stop using Tiny on this site | Turn off **Enable on this site**, or choose **Disable on this site** in the bar. This removes automatic access. To also erase the search index and map, clear them in Debug before disabling. |
+
+Chrome’s [optional host permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions) allow a scheme and hostname across ports. Tiny additionally checks the **exact origin**. Enabling `https://docs.example.org` leaves `http://docs.example.org`, `https://docs.example.org:8443` and `https://shop.example.org` disabled. Tiny releases the Chrome permission when the last saved origin sharing it is removed. You can also revoke access through Chrome’s extension settings.
+
+The service worker follows the active tab in the focused window. Switching tabs stops any microphone session and releases the previous overlay. Selecting a remembered tab restores it. Saving a site does not start recording, send a command, enable prefetch or store a provider key.
+
+### Update from 0.5.0
+
+1. If using a patch, choose the matching `Tiny-Assistant-Chrome-0.5.0-to-0.6.0.zip` or `Tiny-Assistant-Kev-0.5.0-to-0.6.0.zip`. For another version or a change of edition, use a full build.
+2. Close Debug and the popup. **Merge** the extracted patch into the existing folder containing `manifest.json`. Replace matching files, add new files and keep the existing models and runtimes. Keep the same extension folder and Chrome profile to retain extension storage.
+3. At `chrome://extensions`, choose **Reload** and confirm **0.6.0**. Refresh the website tab. Enable each site once to grant access. A previous temporary grant cannot authorize future visits.
 
 ## Use the on-page bar
 
@@ -60,10 +76,21 @@ The Kev edition has a **Use Kev** switch. To try optional paid matching, open **
 
 ## Storage and privacy
 
-- **Session.** Restarting Chrome or reloading the extension clears site activation, display preferences, prefetch permission, maps and session indexes. A map holds up to 20 routes with 32 labels each. Debug keeps the latest 50 commands in memory until cleared or the tab or site changes. Tiny discards audio after recognition.
+- **Saved sites.** A remembered origin and its three display choices live in extension-local storage until you turn off remembering or revoke access. Chrome manages the host grant. The list is local to this browser profile.
+- **Session.** Restarting Chrome or reloading the extension clears temporary access, temporary display preferences, prefetch permission, maps and session indexes. A map holds up to 20 routes with 32 labels each. Debug keeps the latest 50 commands in memory until cleared or the tab or site changes. Tiny discards audio after recognition.
 - **Search.** Tiny keeps up to six site indexes, each with up to 160 pages. Entries include titles, paths, source flags, content fingerprints and compact numeric embeddings. Tiny discards raw passages after encoding. These records can reveal reading interests.
 - **Optional saved copy.** Turn on **Keep index for 7 days** in the popup or **Debug → Index**. Tiny saves this site’s index in the extension’s local IndexedDB. It expires seven days after the last write and is pruned on the next cache access. After a restart, activating the site restores search from an unexpired copy. **Prefetch stays off** until you enable it again. Persistent caching is unavailable in Incognito.
 - **Erase data.** Switching off **Keep index for 7 days** deletes the saved copy while keeping session search active. **Turn off & clear** removes both copies. Disabling the bar alone leaves saved data in place. Clear the index and map before changing accounts on a shared device.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| The bar did not return | Open the popup on the exact site. Confirm both switches, Chrome’s site access grant and the selected browser profile. In **Manually** mode, tap the gold handle or use the shortcut. |
+| A remembered site has an empty index | Check **Keep index for 7 days**. A saved copy can expire or be evicted. Revisit a page or enable prefetch where appropriate. |
+| A page is missing | Check **Debug → Page** for the visible label and **Prefetch** for skipped links. Sign-in pages and content rendered only by scripts often need a manual visit. |
+| A sentence gets cut off | In **Debug → Commands**, increase the silence delay, then try another turn. |
+| The microphone doesn’t start | Visit a normal website, allow the extension microphone prompt, check the system microphone permission and start another turn. Type with the keyboard button to test search separately. |
 
 ## Build and test
 
@@ -82,3 +109,13 @@ npm run test:kev
 The two editions build into `dist/extension/` and `dist/extension-kev/`. Full ZIPs go to `portable/`. The build verifies pinned model files and license notices and caches them under `portable/kev-cache/`.
 
 The [browser fixture](../tests/extension-fixture.js) simulates Chrome grants and a microphone, runs local models and mocks OpenRouter. Also check the native toolbar, permission prompts, tab changes and site changes in desktop Chrome.
+
+### Check a release in desktop Chrome
+
+Use a fresh profile or a test profile without sensitive data. This run exercises the parts the automated fixture simulates.
+
+1. Load a single edition. On [Meridian](https://tiny-guide-reading-room.k-324.workers.dev/), enable Tiny and decline the optional host request. The bar should work in the current tab. A new tab on Meridian should have no bar.
+2. In the first tab, check **Remember this site**, allow access and choose **Always**. Enable search and seven-day storage. Open [the spacewalk story](https://tiny-guide-reading-room.k-324.workers.dev/orbit) and check the index. Leave prefetch off.
+3. Restart Chrome. Open [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help) without clicking the toolbar. The bar should already be visible. Ask “Find the story about torn gloves.” Check the result and confirm that **Prefetch linked pages** is off.
+4. Choose **Talk to Tiny**. Allow the extension to use the microphone, return to Meridian and try “Highlight Search” on the news page. Check that the microphone stops after the turn. Start a second turn and switch tabs to check cancellation.
+5. Turn off **Enable on this site** and reload. The bar should be gone. Repeat the test using Chrome’s site access controls to revoke the grant. Confirm automatic access ends in both cases.

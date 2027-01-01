@@ -1,87 +1,150 @@
-# TinyASR Live
+<p align="center">
+  <img src="extension/icon128.png" alt="" width="76" height="76">
+</p>
+<h1 align="center">Tiny Assistant</h1>
+<p align="center">
+  Find a control, a help page or a story by describing it out loud.<br>
+  Speech recognition and search run in your browser.
+</p>
+<p align="center">
+  <a href="https://tinyasr-orbit-guide.k-324.workers.dev/"><strong>Try the live widget</strong></a> ·
+  <a href="#install-the-chrome-extension">Install for Chrome</a> ·
+  <a href="widget/README.md">Embed on your site</a> ·
+  <a href="docs/RECORDER.md">Run the recorder</a>
+</p>
 
-A browser transcription prototype with an optional, text-only conversational assistant. A complete language pack ships with the app, so you can test the actual recognizer without downloading weights separately.
+![Tiny Assistant offering three headline suggestions above its voice bar on Meridian](docs/images/voice-bar.png)
 
-## Chrome extension
+Ask **“How do I recover a deleted file?”** and Tiny can highlight **Version history**, even when those words never appear in your question. Speak or type into the bar, review the match and choose whether to follow the link. You can try the local features without an account or API key.
 
-Use [Tiny Assistant](extension/README.md) on a site without the widget. Enable the site from the toolbar, then speak or type into the floating bar. The side panel shows diagnostics and can be closed while you work. Both editions run speech recognition and MiniLM search locally. The [Kev edition](engine/jev-options.md) also packages an open-source decision model for offline inference. Both use the [shared engine](widget/README.md#how-the-shared-engine-works).
+| What you want to do | Where to start |
+| --- | --- |
+| Navigate websites you use | The [Chrome extension](extension/README.md) adds the bar to sites you choose. It can remember the site and search a saved index when you return. |
+| Add voice navigation to your own product | The [JavaScript widget](widget/README.md) discovers page controls. Site owners can connect specific app actions. |
+| Transcribe a recording or measure latency | The [recorder](docs/RECORDER.md) streams drafts and final text, exports subtitles and supports optional text replies. |
 
-Try [Meridian news](https://tiny-guide-reading-room.k-324.workers.dev/) or [Meridian Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help). Enable **Search by meaning** to index pages you visit. On trusted sites, you can separately enable **Prefetch linked pages** to search inside unopened public pages. [Inspect action detection](https://tiny-guide-reading-room.k-324.workers.dev/checks) in **Debug → Prefetch → Actions**. [Read about safeguards and try example questions](extension/README.md#search-inside-unopened-pages).
+## Try a voice command
 
-## Embedded voice guide
+Open the [Orbit demo](https://tinyasr-orbit-guide.k-324.workers.dev/) in a recent browser. The demo has the widget built in. Choose **Talk to Orbit** and allow microphone access, or use the keyboard button. The first voice command downloads about 36 MB of speech assets.
 
-[Try the Orbit dashboard](https://tinyasr-orbit-guide.k-324.workers.dev/) or read the [site owner integration guide](widget/README.md). The floating voice bar uses TinyASR, discovers controls from the visible page and can use Jev with Mistral 5 Nano for navigation. It remembers the last command and highlight across page loads in one tab.
+| Try saying | What to look for |
+| --- | --- |
+| “Where is the reporting period?” | A highlight around the date selector on Overview. |
+| “Show the last seven days of workflow activity.” | The dashboard changes its reporting period. |
+| “Where can I download my invoice?” | Orbit opens Billing and points to the latest invoice control. |
 
-[Inspect commands and costs](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) to see the delay from speech end to action, including silence detection, TinyASR finalization, individual model calls and page work. To run the dashboard entirely offline, use `npm ci` and `npm run offline:widget`, then open `portable/Orbit-offline.html`. The [offline guide](widget/README.md#run-entirely-offline) includes browser requirements and tests.
+Orbit uses fictional data and a [small action adapter](widget/site/actions.js). The extension can highlight controls on other sites. It never submits forms or presses arbitrary buttons on your behalf.
 
-## Try the recorder
+<details>
+<summary>See the embedded widget on Orbit</summary>
 
-Use Node.js 22.12+ or 24, a recent browser and localhost.
+![The Orbit dashboard with its voice command bar](docs/images/widget.png)
+
+[Open the timing inspector](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) and compare the same command with a 920 ms and a 400 ms silence delay. A shorter wait can cut off a natural pause. [How to read the timing breakdown](widget/README.md#read-the-timing-breakdown)
+
+</details>
+
+## Install the Chrome extension
+
+Use desktop Chrome 116 or later, Node.js 24, npm and `curl`. Run these commands from a checkout. The first build downloads pinned model files and verifies their checksums.
 
 ```sh
 npm ci
-npm run dev
+npm ci --prefix extension/kev --ignore-scripts
+npm run build:extension
 ```
 
-Open the local address printed by Vite. Choose **Try sample** for 15 seconds of English speech, or select a microphone and language and click **Start recording**. Purple words are drafts. Stop to finalize the text, then copy it or export it as plain text, SRT or WebVTT. Subtitle times are relative to the captured audio and exclude pauses. Copying or exporting during recording includes the current draft.
+1. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select `dist/extension/`. Pin Tiny Assistant in the toolbar.
+2. Visit [Meridian news](https://tiny-guide-reading-room.k-324.workers.dev/). Click the toolbar icon, leave **Remember this site** checked, turn on **Enable on this site** and approve Chrome’s site access prompt.
+3. Move the pointer to the bottom center or press **Alt+Shift+S** (**Option+Shift+S** on Mac). Choose **Talk to Tiny** or the keyboard. For the first microphone permission, follow the extension tab and then return to the page.
 
-- The bundled pack covers **English, Russian and Ukrainian**. Select one per recording. The sample always uses English.
-- History lives in the current tab's memory and disappears on reload. Opening a transcript and clearing it removes that entry. The app does not save microphone audio.
-- Microphone access requires a secure context, typically HTTPS or localhost. This app needs AudioWorklet, WebAssembly SIMD and DecompressionStream. Let the browser use the microphone when prompted.
-- For local use without Node, open the generated `portable/TinyASR.html` in a recent browser. If your browser restricts local files, serve that directory with `python3 -m http.server 3000 --bind 127.0.0.1 --directory portable` and open [TinyASR](http://127.0.0.1:3000/TinyASR.html). The portable version includes all speech assets. Its optional OpenRouter chat modes need an internet connection.
+**Standard** includes TinyASR and MiniLM. **Kev** adds an experimental 0.6B model for matching paraphrases to controls. Build it with `npm run package:kev` and load `dist/extension-kev/`. Both run locally. [Edition sizes, installation and updates](extension/README.md#install-one-edition)
 
-## Read the latency
+### Remember a site and search it again
 
-- **First draft** estimates the delay between the start of the first word and the first visible draft. It uses the model's word timestamp and a 40 ms audio frame clock, excluding microphone setup, initial silence and manual pauses.
-- **Stop to final** measures the time between stopping or reaching the end of the sample and receiving the final transcript.
-- **First text** in the assistant panel measures the most recent request from submission to first visible text. The speaker also experiences the time TinyASR waits to finalize a turn, the short grouping interval and any pending requests. For an end-to-end comparison, repeat a short question, pause and wait for the assistant to answer before speaking again.
+**Remember this site** brings the bar back when you revisit the same origin, open a new tab there or restart Chrome. Tiny saves your bar preferences and checks the Chrome grant each time. Uncheck the option before enabling to try it in one tab.
 
-## Use an OpenRouter key
+**Search by meaning** indexes eligible content as you browse. Switch on **Keep index for 7 days** to reuse titles, paths and embeddings after a restart. The index lives in extension-owned IndexedDB. Sites cannot read it. Raw passages are discarded after encoding.
 
-Click **Assistant**, select a model, enter your [OpenRouter key](https://openrouter.ai/settings/keys) and choose **Enable assistant**. The app checks the key against OpenRouter's key endpoint without generating a response. Use a personal key with a spending limit. Disable the assistant or reload the tab to forget the key. Credentials never enter the transcript, browser storage, logs, project files or URL.
+**Prefetch linked pages** is a separate choice. It lets Tiny read eligible public links from the active page. It starts off and stays off after a restart, even when the bar and index return.
 
-| Model | Where the key and text go | Tools |
+[Site permissions and data removal](extension/README.md#remember-a-site) · [Storage limits](extension/README.md#storage-and-privacy)
+
+### Test the search
+
+The [Meridian example](examples/reading-room.mjs) contains ordinary HTML with no Tiny integration. Use the hosted links below or run `npm run demo` to serve the same pages on your machine at `http://127.0.0.1:4174`.
+
+| Page | Say or type | Expected result |
 | --- | --- | --- |
-| Mistral 5 Nano (default), GPT-5.4 Nano or GPT-4.1 Mini | The browser calls [OpenRouter streaming chat](https://openrouter.ai/docs/api_reference/streaming) directly with the new turn and up to five preceding exchanges. | The selected model can request local time and unit conversions in the browser. |
-| GPT Realtime 2.1 mini · Alpha | The local Vite bridge receives the key in memory for that WebSocket session and connects to [OpenRouter Realtime](https://openrouter.ai/docs/guides/overview/multimodal/realtime). This requires Realtime alpha access in the Global region. | GPT can delegate time and conversion requests to Mistral 5 Nano via the same OpenRouter key. |
+| [News](https://tiny-guide-reading-room.k-324.workers.dev/) | “Show me something about spacewalks.” | **Two spacewalks to keep a station cool** |
+| [News](https://tiny-guide-reading-room.k-324.workers.dev/) | “Paying for teeth treatment” | **What dental insurance really covers** |
+| [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help) | “How do I recover a deleted file?” | **Version history** |
+| [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help) | “How do I stop white borders after trimming?” | **Print proofs** |
 
-The Realtime option is available through the loopback server and forwarded preview. The static and portable builds support the three chat models. If an account lacks alpha access, select a chat model manually. The app never falls back to another paid model automatically.
+Turn on **Search by meaning** for these examples. For questions about details inside a guide, open it once or enable **Prefetch linked pages** on the demo and wait for indexing to finish.
 
-The assistant only receives finalized text. Audio stays on the device. It groups commits received within 200 ms, flushes any remainder at stop, and ignores draft revisions. A long utterance may remain a draft until a pause or stop. Every recording or sample starts a new conversation. Moving to a different transcript or starting a new session cancels pending replies. Enabling the assistant also applies to the sample. Provider billing and data policies apply.
+![Tiny highlights the Version history guide on the Studio Help page](docs/images/search-result.png)
 
-## Optional direct provider keys
+**Try a detail that is missing from the headline.** Open [the spacewalk story](https://tiny-guide-reading-room.k-324.workers.dev/orbit) with search and seven-day storage enabled. Wait for the story to appear in **Debug → Index**. Restart Chrome and open [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help) in a new tab. Ask “Find the story about torn gloves.” Tiny can find the story from the saved index while prefetch is off.
 
-To use GPT Realtime through OpenAI directly, add the following variables to the shell or an untracked `.env.local` at the project root. Keep these server credentials out of the frontend and never prefix them with `VITE_`.
+### Inspect a decision
 
-```dotenv
-OPENAI_API_KEY=
-MISTRAL_API_KEY=
+On the [action check demo](https://tiny-guide-reading-room.k-324.workers.dev/checks), enable search and prefetch. Choose **Open debug panel → Prefetch → Actions**. Expand a row to see the evidence.
+
+* **Rules** skip explicit actions such as “Add to cart”, “Delete” and “Order now”.
+* **MiniLM** checks remaining candidates against local examples. “Take my money” scored **0.741** against “Take my payment”, above the **0.50** cutoff. The score measures similarity to an action example.
+* **Read** and **Skipped** show outcomes for other links, including duplicates, blocked URLs and unsuitable responses.
+
+Only enable prefetch on trusted sites. The browser requests direct same-origin HTML without credentials or redirects. A server can still change state on a GET request, and the classifier can miss actions. [Read the safeguards and limits](extension/README.md#search-inside-unopened-pages).
+
+The **Commands** tab groups speech timing, optional provider requests, token counts and reported cost by command. The bar works with Debug closed.
+
+<p align="center">
+  <img src="docs/images/remember-site.png" width="328" alt="Chrome popup with Remember this site, Search by meaning and Keep index for 7 days enabled">
+  &nbsp;
+  <img src="docs/images/prefetch-actions.png" width="277" alt="Prefetch audit explaining why MiniLM blocked Take my money">
+</p>
+
+## Embed the bar
+
+Run `npm run build:widget` and serve `dist/widget/tiny-guide.js` and `dist/widget/licenses.txt` from your own HTTPS site. With the module at the site root, add this after the page UI renders.
+
+```html
+<script type="module">
+  import { mountGuide } from '/tiny-guide.js'
+
+  mountGuide({ name: 'Help', scope: 'my-app' })
+</script>
 ```
 
-Restart Vite and choose **Assistant → GPT Realtime 2.1 mini · Server key**. The OpenAI key enables text-only [Realtime](https://developers.openai.com/api/docs/guides/realtime-conversations/) replies. Adding the Mistral key enables delegation. Try “What time is it in Tokyo?” or “How many kilometers are in twenty miles?”
+Start with ordinary headings, links and accessible names. Use `data-guide-ignore` to exclude sensitive sections. See [integration examples](widget/README.md#site-owner-controls) for private backend matching, explicit destinations and app-specific actions. Never ship a shared provider key in client JavaScript.
 
-For either Realtime route, the server verifies the local host, peer address and WebSocket origin. GPT can call `delegate_lookup` with a request up to 500 characters. This may include details from the conversation. The bridge sends that request to [Mistral 5 Nano](https://docs.mistral.ai/models/mistral-5-nano) for [function selection](https://docs.mistral.ai/inference/conversations/function-calling), validates the arguments and computes the result locally. Further calls are disabled for the follow-up. Delegation adds an extra model call and a GPT follow-up. Direct time and unit tools may be cheaper and faster.
+## How it works
 
-This is a local prototype. Before offering a shared service, add authentication, usage limits per user, consent and retention rules, and session rollover. Realtime sessions currently last up to 30 minutes on OpenRouter and 60 minutes on OpenAI. If the assistant disconnects, local transcription continues.
+| Stage | Implementation |
+| --- | --- |
+| Capture | [AudioWorklet](public/capture.js) produces 16 kHz audio frames. [TinyASR](public/recognizer.js) streams draft and final words. The [pause detector](engine/endpoint.js) ends a turn after silence and a stable draft. |
+| Discover | The [page scanner](engine/discover.js) collects visible controls, headings and links. Tiny [ranks labels](engine/ranking.js) locally and can return a highlight without calling a model. |
+| Retrieve | The extension [encodes text](extension/kev/embed-worker.js) in a worker and [ranks matches](engine/semantic.js) by meaning. Its [site index](extension/search.js) can reuse an [IndexedDB snapshot](extension/page-cache.js). |
+| Act | The [extension controller](extension/controller.js) checks the active document and the [page adapter](extension/page.js) verifies the target again. The [widget](widget/entry.js) uses the same speech and matching modules. |
 
-## Speech pipeline and observations
+**Privacy.** Audio stays on the device. Optional OpenRouter matching in the extension and widget can send command text and up to 32 page labels. The recorder has its own [conversation and provider settings](docs/RECORDER.md#use-an-openrouter-key). Keep secrets out of typed commands because the host page can observe keystrokes.
 
-The audio worklet downmixes through Web Audio and resamples to 16 kHz float PCM. It transfers 40 ms frames to the page for the level display and then to a dedicated worker. The worker loads [TinyASR](https://github.com/dkaraush/tinyasr) API version 10 and Silero VAD once. It creates a new speech session per recording. The faster relaxed SIMD runtime is preferred when supported, with baseline SIMD as a fallback. Single-threaded WASM avoids shared-memory deployment requirements. The recognizer uses low-CPU interim updates with the standard beam of four on final passes. The [event handling rules](https://github.com/dkaraush/tinyasr/blob/main/INTEGRATION.md) distinguish partial, committed and replacement words.
+## Development
 
-In one headless Chromium run on the Cloud CPU, the 15-second sample produced the first draft about 1.3 seconds after playback began and its first complete sentence around 6.2 seconds. Finishing took another 2.6 seconds after playback ended. All 34 words matched the script, with a trailing ellipsis. This is a short, clean synthetic sample, not a general accuracy or latency benchmark. Measure end-of-speech to first assistant token on target hardware before promising conversational latency. Neither provider was called during these tests.
-
-## Build and verification
+[Build and test the extension](extension/README.md#build-and-test) · [Run the offline widget](widget/README.md#run-entirely-offline) · [Recorder setup and exports](docs/RECORDER.md) · [Compare Kev and Jev](engine/jev-options.md)
 
 ```sh
-npm test
-npm run portable
-npm run test:browser
+npm test                       # Unit tests, no browser required
+npm run build:widget
+npm run test:widget
+npm run build:extension
+npm run test:extension
+npm run screenshots            # Refresh docs/images using the local demos
 ```
 
-The build verifies the pinned binary hashes. `npm run build` emits a static site in `dist/` suitable for serving at an HTTPS origin root. `npm run portable` also emits the self-contained HTML. `npm run preview` serves the production frontend with the same optional localhost bridge. For automated tests set `CHROME_BIN` to a Chromium executable if it is not at `/usr/bin/chromium`. The browser test serves the portable file in isolation on loopback. It exercises the real model, a simulated microphone with recorded speech, pause/resume, denied permission, transcript exports and a simulated assistant connection. Unit tests cover provider protocols, tool validation, timing and subtitle formatting. To test the OpenRouter settings, run `npm run preview -- --host 127.0.0.1 --port 4173 --strictPort`, then `node tests/preview.js` in another terminal. It uses a simulated microphone and intercepts all OpenRouter requests.
+The commands above assume both npm installs from the [Chrome setup](#install-the-chrome-extension). Browser tests use Chromium at `/usr/bin/chromium` or the path in `CHROME_BIN`. The [fixture](tests/extension-fixture.js) runs the packaged scripts and local models with simulated Chrome APIs. Test browser permission prompts and microphone access in Chrome before distributing a build.
 
-## Sources and licenses
+## License
 
-- The unmodified [WebAssembly builds](https://dkaraush.github.io/tinyasr/web/), [English/Russian/Ukrainian model](https://huggingface.co/TelegramMessenger/TinyASR) and voice detector were obtained from the upstream demo's `web/` and `models/` directories. Exact names and SHA-256 digests are in `scripts/check-assets.js`. TinyASR and its language pack use [Apache 2.0](public/licenses/tinyasr.txt). [Silero VAD](https://github.com/snakers4/silero-vad) uses the [MIT license](public/licenses/silero.txt).
-- Inter uses the [SIL Open Font License](public/licenses/inter.txt). Lucide icons use [ISC and MIT licenses](public/licenses/lucide.txt). These notices are included in both builds.
-- The English sample is original synthesized speech generated with Sound, trimmed to 15 seconds and converted to mono 16 kHz PCM. The transcript is computed live.
+The project’s original code has no license grant yet. The [licensing guide](docs/LICENSING.md) explains the proposed Apache 2.0 license, lists third-party terms and identifies checks required before public distribution.

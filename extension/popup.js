@@ -1,10 +1,16 @@
 import { Bug, ArrowUpRight, createElement } from 'lucide';
 import { connect } from './view.js';
+import { hostPattern } from './site-access.js';
 import css from './ui.css?inline';
 const root = document.querySelector('#tiny').attachShadow({ mode: 'open' });
 root.innerHTML = `<style>${css}</style><main class="popup">
   <header><img src="icon48.png" width="32" height="32" alt=""><div><h1>Tiny Assistant</h1><div id="host">Checking this tab…</div></div></header>
   <label class="line enable">Enable on this site<input type="checkbox" role="switch" id="enable" disabled></label>
+  <div id="access" hidden>
+    <label class="remember"><input type="checkbox" id="remember" checked disabled aria-describedby="scope">Remember this site</label>
+    <p id="scope"></p>
+    <p id="notice" role="status"></p>
+  </div>
   <div id="options" hidden>
     <div class="group">
       <label class="line">Show bar<select id="reveal" aria-label="Show bar">
@@ -30,17 +36,29 @@ const $ = sel => root.querySelector(sel);
 const icon = glyph => createElement(glyph, { 'aria-hidden': 'true', 'stroke-width': 1.8 });
 $('#debug').prepend(icon(Bug));
 $('#debug').append(icon(ArrowUpRight));
-let view;
+let view, busy = false;
+function showAccess(site) {
+  $('#access').hidden = !site;
+  $('#enable').disabled = busy || !site;
+  $('#remember').disabled = busy || !site || site.incognito;
+  if (!site) return;
+  if (site.incognito) $('#remember').checked = false;
+  else if (site.enabled && !busy) $('#remember').checked = site.remembered;
+  $('#scope').textContent = site.incognito ? 'Incognito access is temporary.' :
+    !$('#remember').checked ? 'Only in this tab while you stay on this site.' :
+    site.remembered ? 'Opens in new tabs and after restarting Chrome.' :
+    'Allow site access to open Tiny automatically on future visits and in new tabs.';
+}
 function show(state, site) {
   $('#host').textContent = site?.host || 'Open a regular website';
-  $('#enable').checked = !!site?.enabled;
-  $('#enable').disabled = !site;
+  $('#host').title = site?.origin || '';
+  if (!busy) $('#enable').checked = !!site?.enabled;
+  showAccess(site);
   const ready = state.active && state.tabId === site?.tabId && state.origin === site?.origin;
   $('#debug').disabled = !ready;
   $('#options').hidden = !ready;
-  $('#note').hidden = !!ready && !state.error;
-  $('#note').textContent = state.error || (site?.enabled ? 'Connecting to the page…' :
-    'Access applies to this tab while you stay on this site.');
+  $('#note').hidden = !state.error && (!site?.enabled || !!ready);
+  $('#note').textContent = state.error || 'Connecting to the page…';
   if (!ready) return;
   for (const id of ['dim','suggestions']) $('#' + id).checked = state.prefs[id];
   $('#reveal').value = state.prefs.reveal;
@@ -57,10 +75,33 @@ function error() {
   $('#note').hidden = false;
   $('#note').textContent = 'This tab is unavailable. Try refreshing a regular website.';
   $('#enable').disabled = true;
+  $('#remember').disabled = true;
 }
-$('#enable').onchange = async e => {
-  e.target.disabled = true;
-  try { await view.enable(e.target.checked); } catch { error(); }
+async function setAccess(enabled) {
+  const { site } = view;
+  const remember = enabled && !site.incognito && $('#remember').checked;
+  busy = true;
+  showAccess(site);
+  $('#notice').textContent = '';
+  try {
+    // Keep request() directly inside the user's trusted checkbox gesture.
+    let granted = false;
+    if (remember) {
+      granted = await chrome.permissions.request({ origins: [hostPattern(site.origin)] }).catch(() => false);
+    }
+    await view.enable(enabled, granted);
+    busy = false;
+    $('#enable').checked = view.site.enabled;
+    showAccess(view.site);
+    if (remember && !view.site.remembered) {
+      $('#notice').textContent = 'Site access wasn’t granted. Tiny is available in this tab only.';
+    }
+  } catch { busy = false; error(); }
+}
+$('#enable').onchange = e => setAccess(e.target.checked);
+$('#remember').onchange = () => {
+  if (view.site.enabled) return setAccess(true);
+  showAccess(view.site);
 };
 $('#debug').onclick = () => chrome.sidePanel.open({ windowId: view.site.windowId }).then(() => window.close()).catch(error);
 for (const id of ['reveal','dim','suggestions']) {

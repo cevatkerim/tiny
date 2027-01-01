@@ -195,7 +195,7 @@ async function sync(reveal = false) {
       const key = prefKey(current.origin);
       const [saved] = await Promise.all([session().get([key, 'tiny:delay']), local.load()]);
       if (version !== revision || mode !== 'idle') return;
-      prefs = preferences(saved[key]);
+      prefs = preferences(saved[key] ?? active.savedPrefs);
       silenceMs = normalizeSilenceMs(saved['tiny:delay']);
       library = local;
     }
@@ -414,7 +414,7 @@ function command(action, value) {
     case 'preferences':
       prefs = preferences({ ...prefs, ...value });
       publish();
-      return session().set({ [prefKey(page.origin)]: prefs });
+      return broker('display', { tabId: page.tabId, origin: page.origin, prefs });
   }
 }
 

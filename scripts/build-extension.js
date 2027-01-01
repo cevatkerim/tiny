@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 
 const kev = process.argv.includes('--kev');
 const outDir = kev ? 'dist/extension-kev' : 'dist/extension';
-for (const name of ['panel', 'page', 'controller', 'popup']) {
+for (const name of ['panel', 'page', 'controller', 'popup', 'background']) {
   await build({
     configFile: false, publicDir: false, define: { 'import.meta.env.KEV': JSON.stringify(kev) },
     build: {
@@ -21,16 +21,17 @@ function copy(directory, names, subdirectory = '') {
   mkdirSync(outDir + '/' + subdirectory, { recursive: true });
   for (const name of names) copyFileSync(directory + '/' + name, outDir + '/' + subdirectory + name);
 }
-copy('extension', ['manifest.json', 'background.js', 'controller.html', 'popup.html', 'panel.html', 'microphone.html', 'microphone.js',
+copy('extension', ['manifest.json', 'controller.html', 'popup.html', 'panel.html', 'microphone.html', 'microphone.js',
   'icon16.png', 'icon32.png', 'icon48.png', 'icon128.png']);
 copy('public', ['capture.js', 'recognizer.js', 'tinyasr.wasm', 'tinyasr-relaxed.wasm']);
 copy('public/models', ['en-ru-uk.tzf.gz', 'silero_vad.onnx.gz'], 'models/');
-copy('public/licenses', ['tinyasr.txt', 'silero.txt', 'lucide.txt'], 'licenses/');
+copy('public/licenses', ['tinyasr.txt', 'silero.txt', 'lucide.txt', 'build-tools.txt'], 'licenses/');
 copyFileSync('node_modules/@fontsource-variable/albert-sans/files/albert-sans-latin-wght-normal.woff2', outDir + '/albert.woff2');
 copyFileSync('node_modules/@fontsource-variable/albert-sans/LICENSE', outDir + '/licenses/albert-sans.txt');
 
 const manifest = JSON.parse(readFileSync(outDir + '/manifest.json'));
-if (manifest.host_permissions || manifest.content_scripts || manifest.web_accessible_resources) {
+if (manifest.host_permissions || manifest.content_scripts || manifest.web_accessible_resources ||
+    JSON.stringify(manifest.optional_host_permissions) !== JSON.stringify(['https://*/*', 'http://*/*'])) {
   throw new Error('Review any increase in extension access before packaging.');
 }
 if (kev) {

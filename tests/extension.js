@@ -11,6 +11,7 @@ const manifest = JSON.parse(readFileSync('dist/extension/manifest.json'));
 assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'offscreen', 'scripting', 'sidePanel', 'storage']);
 assert.equal(manifest.manifest_version, 3);
 assert.equal(manifest.host_permissions, undefined);
+assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'http://*/*']);
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
   args: ['--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + resolve('public/sample.wav')],
@@ -35,6 +36,7 @@ try {
   assert.equal(await popup.locator('#host').innerText(), new URL(site.url()).host);
   assert.equal(await dock.count(), 0);
   assert.equal(await site.evaluate(() => typeof globalThis.__tinyGuide), 'undefined');
+  await popup.locator('#remember').uncheck();
   await popup.locator('#enable').check();
   await popup.locator('#options').waitFor();
   await ui('.site.connected').waitFor();

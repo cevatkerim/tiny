@@ -36,6 +36,7 @@ try {
   assert.ok(!app.panel);
   assert.equal(host.url(), 'about:blank');
   assert.equal(await dock.count(), 0);
+  await menu('#remember').uncheck();
   await menu('#enable').check();
   await bar('.talk:enabled').waitFor();
   await menu('#reveal').selectOption('always');
@@ -102,6 +103,7 @@ try {
   for (const k of Object.keys(storage)) delete storage[k];
   await site.goto(home + 'checks');
   const again = await app.openPopup();
+  await again.locator('#remember:enabled').uncheck();
   await again.locator('#enable:enabled').check();
   await again.locator('#cache:checked').waitFor();
   assert.equal(await again.locator('#linked').isChecked(),false);

@@ -307,7 +307,8 @@ export function mountOverlay(send, preferences) {
   }
   document.documentElement.append(host);
   update({mode:'idle', ready:false});
-  reveal();
+  if (prefs.reveal === 'manual') collapse();
+  else reveal();
   return {
     update, configure, reveal,
     destroy() {

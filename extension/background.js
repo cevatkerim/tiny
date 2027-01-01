@@ -1,17 +1,16 @@
-// Access stays behind activeTab. No content script, host permission or
-// web-accessible extension frame is installed on every site.
+import { siteAccess, sessionStorageFor } from './site-access.js';
+
+// No blanket site access. A temporary grant or a saved site plus Chrome's
+// matching optional host permission is required for the active document.
 const url = name => chrome.runtime.getURL(name);
-const key = origin => 'tiny:enabled:' + origin;
-const store = chrome.storage.session;
+const store = sessionStorageFor(chrome);
+const access = siteAccess(chrome);
 const toController = (op, data = {}) => chrome.runtime.sendMessage({ to: 'controller', op, ...data });
 
 async function active(includeDisabled = false) {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab?.url || !/^https?:\/\//i.test(tab.url)) return;
-  const { origin, host, username, password } = new URL(tab.url);
-  if (username || password) return;
-  const enabled = !!(await store.get(key(origin)))[key(origin)];
-  if (enabled || includeDisabled) return { tabId: tab.id, windowId: tab.windowId, href: tab.url, origin, host, enabled, incognito: !!tab.incognito };
+  const site = await access.resolve(tab);
+  if (site?.enabled || includeDisabled) return site;
 }
 
 let starting;
@@ -41,10 +40,31 @@ async function refresh(reveal = false) {
 const changed = () => refresh().catch(() => {});
 chrome.tabs.onActivated.addListener(changed);
 chrome.tabs.onUpdated.addListener((id, change, tab) => {
-  if (tab.active && (change.status === 'complete' || change.url)) changed();
+  if (change.status !== 'complete' && !change.url) return;
+  changeAccess(() => access.navigated(id, tab.url));
+  if (tab.active) changed();
 });
-chrome.tabs.onRemoved.addListener(changed);
+chrome.tabs.onRemoved.addListener(id => { changeAccess(() => access.navigated(id)); changed(); });
 chrome.windows.onFocusChanged.addListener(changed);
+
+// Serialize writes so an old display change cannot restore a disabled site.
+let pending = Promise.resolve();
+function changeAccess(fn) {
+  const result = pending.then(fn);
+  pending = result.catch(() => {});
+  return result;
+}
+async function disable(origin) {
+  if (await controller(false)) await toController('disable', { origin });
+}
+function reconcile() {
+  changeAccess(async () => {
+    for (const origin of await access.revoked()) await disable(origin);
+  }).then(changed, changed);
+}
+chrome.permissions.onRemoved.addListener(reconcile);
+chrome.runtime.onStartup.addListener(reconcile);
+chrome.runtime.onInstalled.addListener(reconcile);
 
 // Injection is pinned to the document that returned the scan. Never accept
 // scripting, storage or navigation requests directly from a content script.
@@ -56,11 +76,20 @@ async function fromController(msg) {
     case 'set': return store.set(msg.data);
     case 'remove': return store.remove(msg.key);
     case 'active': return active();
+    case 'display': return changeAccess(async () => {
+      const site = await active();
+      if (site && site.tabId === tabId && site.origin === msg.origin) await access.display(site, msg.prefs);
+    });
     case 'microphone': await chrome.tabs.create({ url: url('microphone.html') }); return;
     case 'draw':
       return chrome.tabs.sendMessage(tabId, { to: 'overlay', ...msg.update }, { documentId });
   }
-  if (msg.op === 'page' && ['release','cancelRead','pauseIndex','clear'].includes(request.op)) {
+  if (msg.op === 'page' && request.op === 'release') {
+    // A site may have just lost its host grant. Tell our existing isolated
+    // script to tear down without requiring permission for a fresh injection.
+    return chrome.tabs.sendMessage(tabId, { to: 'overlay', release: true, token: request.token }, { documentId });
+  }
+  if (msg.op === 'page' && ['cancelRead','pauseIndex','clear'].includes(request.op)) {
     // Cleanup must work even after the tab is no longer active.
   } else {
     const site = await active();
@@ -80,20 +109,20 @@ async function fromController(msg) {
 
 async function configure(msg, debug = false) {
   if (debug) await controller(true);
-  const site = await active(true);
-  if (!site) return null;
+  let site;
   if (msg.op === 'enable') {
-    if (site.tabId !== msg.tabId || site.origin !== msg.origin) return null;
-    if (msg.enabled) await store.set({ [key(site.origin)]: true });
-    else {
-      await store.remove(key(site.origin));
-      if (await controller(false)) await toController('disable', { origin: site.origin });
-    }
-    site.enabled = msg.enabled;
-  }
+    site = await changeAccess(async () => {
+      const target = await active(true);
+      if (!target || target.tabId !== msg.tabId || target.origin !== msg.origin) return null;
+      await access.configure(target, msg.enabled === true, !debug && msg.remember === true);
+      if (!msg.enabled) await disable(target.origin);
+      return active(true);
+    });
+  } else site = await active(true);
+  if (!site) return null;
   await refresh(msg.op === 'enable' && msg.enabled);
-  const { tabId, windowId, origin, host, enabled } = site;
-  return { tabId, windowId, origin, host, enabled };
+  const { tabId, windowId, origin, host, enabled, remembered, incognito } = site;
+  return { tabId, windowId, origin, host, enabled, remembered, incognito };
 }
 
 async function route(msg, sender) {

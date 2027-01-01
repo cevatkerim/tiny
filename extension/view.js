@@ -23,16 +23,17 @@ export async function connect(update, debug = false) {
   if (debug || site?.enabled) subscribe();
   if (!debug) update({ active: false }, site);
   return {
-    site,
+    get site() { return site; },
     send(action, value) {
       if (!current?.active || !port) return;
       const { tabId, origin, token } = current;
       port.postMessage({ action, value, tabId, origin, token });
     },
-    async enable(enabled) {
-      site = await broker('enable', { tabId: site.tabId, origin: site.origin, enabled });
-      if (site?.enabled) subscribe();
-      else update({ active: false }, site);
+    async enable(enabled, remember = false) {
+      site = await broker('enable', { tabId: site.tabId, origin: site.origin, enabled, remember });
+      if (!site) throw new Error('Tab changed');
+      if (site.enabled) subscribe();
+      update(site.enabled && current || { active: false }, site);
     },
   };
 }

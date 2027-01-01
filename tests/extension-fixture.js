@@ -41,10 +41,9 @@ function fixtureSite(req, res) {
     </main>`);
 }
 
-// Runs in each document before its packaged scripts. Only the broker gets
-// privileged APIs. An offscreen document has runtime messaging, even for
-// operations such as reading session storage.
-function installChrome({ role, origin, extensionId }) {
+// Runs in each document before its packaged scripts. The popup may request
+// site access. An offscreen document has runtime messaging only.
+function installChrome({ role, origin, extensionId, incognito }) {
   if (self !== top || (role !== 'site' && location.origin !== origin)) return;
   const documentId = window.fixtureDocument = crypto.randomUUID();
   const api = (op, data) => window.fixtureApi(op, data, documentId);
@@ -113,23 +112,37 @@ function installChrome({ role, origin, extensionId }) {
     Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
     return;
   }
+  chrome.extension = { inIncognitoContext: incognito };
   chrome.windows = { getCurrent: async () => ({ id: 1 }), onFocusChanged: event('focus') };
   chrome.sidePanel = { open: opts => api('debug', opts) };
+  if (role === 'popup' || role === 'background') {
+    chrome.permissions = {
+      request: ({ origins }) => api('request', { origins, gesture: navigator.userActivation.isActive }),
+      contains: ({ origins }) => api('contains', origins),
+      remove: ({ origins }) => api('removePermissions', origins),
+      onRemoved: event('revoked'),
+    };
+  }
   if (role === 'popup') window.close = () => api('close');
   if (role !== 'background') return;
+  runtime.onStartup = event('startup');
+  runtime.onInstalled = event('installed');
   runtime.getContexts = filter => api('contexts', filter);
   chrome.offscreen = {
     createDocument: opts => api('createDocument', opts),
     closeDocument: () => api('closeDocument'),
   };
   chrome.tabs = {
-    query: () => api('query'), create: opts => api('newTab', opts),
+    query: opts => api('query', opts), create: opts => api('newTab', opts),
     sendMessage: (tabId, message, opts) => api('draw', { tabId, message, ...opts }),
     onActivated: event('activated'), onUpdated: event('updated'), onRemoved: event('removed'),
   };
-  chrome.storage = { session: {
-    get: key => api('get', key), set: record => api('set', record), remove: key => api('remove', key),
-  } };
+  const area = name => ({
+    get: keys => api('get', { name, keys }), set: record => api('set', { name, record }),
+    remove: keys => api('remove', { name, keys }), clear: () => api('clear', { name }),
+    setAccessLevel: async () => {},
+  });
+  chrome.storage = { session: area('session'), local: area('local') };
   chrome.scripting = {
     executeScript: ({ target, files, func, args }) =>
       api('execute', { target, files, invoke: typeof func === 'function', args }),
@@ -174,21 +187,23 @@ export async function fixture(browser, options = {}) {
     });
 
     const extensionId = 'abcdefghijklmnopabcdefghijklmnop';
-    const roles = new Map(), ports = new Map();
-    const storage = { ...options.storage };
+    const roles = new Map(), ports = new Map(), tabs = new Map();
+    const storage = { ...options.storage }, local = { ...options.local };
+    const permissions = new Set(options.permissions), prompts = [];
+    let deny = false, restarting = false;
     const notify = (view, name, ...args) => view.evaluate(([event, ...values]) =>
       window.fixtureEvent(event, ...values), [name, ...args]);
 
     async function surface(role) {
       const view = await context.newPage();
       roles.set(view, role);
-      await view.addInitScript(installChrome, { role, origin, extensionId });
+      await view.addInitScript(installChrome, { role, origin, extensionId, incognito: !!options.incognito });
       const detach = () => {
         for (const [id, peer] of ports) {
           if (peer === view || role === 'controller') disconnect(id, view);
         }
       };
-      view.on('close', detach);
+      view.on('close', () => { detach(); roles.delete(view); });
       view.on('framenavigated', frame => { if (frame === view.mainFrame()) detach(); });
       return view;
     }
@@ -210,22 +225,59 @@ export async function fixture(browser, options = {}) {
       try { return await opening; } finally { opening = null; }
     }
 
-    let id = 1, authorized = null;
-    const tab = () => ({
-      id, windowId: 1, active: true,
-      url: authorized && new URL(site.url()).origin === authorized ? site.url() : undefined,
-    });
+    let current = site;
+    const pattern = url => url.protocol + '//' + url.hostname + '/*';
+    function tab(view = current) {
+      const { id, grant } = tabs.get(view);
+      const url = new URL(view.url());
+      const visible = grant === url.origin || permissions.has(pattern(url));
+      return { id, windowId: 1, active: current === view, incognito: !!options.incognito,
+        url: visible ? view.url() : undefined };
+    }
 
-    async function activate(allowed, tabId = id) {
-      id = tabId;
-      authorized = allowed ? new URL(site.url()).origin : null;
-      await notify(background, 'activated', { tabId: id, windowId: 1 });
+    function watchSite(view, id) {
+      const record = { id, grant: null };
+      tabs.set(view, record);
+      function updated(change) {
+        if (!restarting) void notify(background, 'updated', record.id, change, tab(view)).catch(() => {});
+      }
+      view.on('framenavigated', frame => {
+        if (frame !== view.mainFrame()) return;
+        if (new URL(view.url()).origin !== record.grant) record.grant = null;
+        updated({ status: 'loading', url: tab(view).url });
+      });
+      view.on('load', () => updated({ status: 'complete' }));
+      view.on('close', () => {
+        tabs.delete(view);
+        if (view === current) current = tabs.keys().next().value;
+        if (!background.isClosed()) void notify(background, 'removed', record.id, { windowId: 1 }).catch(() => {});
+      });
+    }
+
+    async function selectSite(view) {
+      if (!tabs.has(view)) throw new Error('Unknown site tab.');
+      current = view;
+      await view.bringToFront();
+      await notify(background, 'activated', { tabId: tab().id, windowId: 1 });
+    }
+    async function openSite(url) {
+      const view = await surface('site');
+      await view.goto(url);
+      watchSite(view, Math.max(...[...tabs.values()].map(t => t.id)) + 1);
+      await selectSite(view);
+      return view;
+    }
+
+    async function activate(allowed, tabId = tab().id) {
+      const authorized = allowed ? new URL(current.url()).origin : null;
+      Object.assign(tabs.get(current), { id: tabId, grant: authorized });
+      await selectSite(current);
       if (allowed === true) {
         const view = panel && !panel.isClosed() ? panel : await openPopup();
         try {
           const reply = await view.evaluate(data => chrome.runtime.sendMessage({
             to: 'broker', op: 'enable', enabled: true, ...data,
-          }), { tabId: id, origin: authorized });
+          }), { tabId, origin: authorized });
           if (!reply?.result?.enabled) throw new Error('Broker did not enable the active site.');
         } finally {
           if (view !== panel) await view.close();
@@ -234,25 +286,26 @@ export async function fixture(browser, options = {}) {
     }
     const grant = tabId => activate('grant', tabId);
     async function openPopup() {
-      if (!tab().url) await grant();
+      if (!tabs.get(current).grant) await grant();
       const popup = await surface('popup');
       await popup.goto(origin + '/popup.html');
       return popup;
     }
 
-    async function grantedDocument(tabId, documentIds) {
-      if (tabId !== id || !tab().url) throw new Error('Missing activeTab grant.');
-      const current = await site.evaluate(() => window.fixtureDocument);
-      if (documentIds && !documentIds.includes(current)) throw new Error('No matching document.');
-      return current;
+    async function documentFor(tabId, documentIds, inject = false) {
+      const view = [...tabs.keys()].find(page => tabs.get(page).id === tabId);
+      if (!view || (inject && !tab(view).url)) throw new Error('Missing site access.');
+      const documentId = await view.evaluate(() => window.fixtureDocument);
+      if (documentIds && !documentIds.includes(documentId)) throw new Error('No matching document.');
+      return { view, documentId };
     }
     async function execute({ target, files, invoke, args }) {
-      const documentId = await grantedDocument(target.tabId, target.documentIds);
+      const { view, documentId } = await documentFor(target.tabId, target.documentIds, true);
       let result;
       if (files?.length === 1 && files[0] === 'page.js') {
-        await site.addScriptTag({ path: resolve(dist, 'page.js') });
+        await view.addScriptTag({ path: resolve(dist, 'page.js') });
       } else if (invoke) {
-        result = await site.evaluate(request => globalThis.__tinyGuide?.(request), args?.[0]);
+        result = await view.evaluate(request => globalThis.__tinyGuide?.(request), args?.[0]);
       } else throw new Error('Unexpected executeScript request.');
       return [{ documentId, frameId: 0, result }];
     }
@@ -264,6 +317,34 @@ export async function fixture(browser, options = {}) {
       void notify(source === host ? peer : host, 'disconnect', id).catch(() => {});
     }
 
+    async function revoke(patterns) {
+      const origins = [patterns].flat().filter(value => permissions.delete(value));
+      if (!origins.length) return false;
+      await Promise.all([...roles].filter(([, role]) => ['background', 'popup'].includes(role))
+        .map(([view]) => notify(view, 'revoked', { origins, permissions: [] })));
+      return true;
+    }
+
+    // Keep the extension origin and its real IndexedDB, but discard all
+    // running scripts, temporary grants, ports and session storage.
+    async function restart() {
+      restarting = true;
+      for (const [view, role] of roles) {
+        if (role === 'panel' || role === 'popup') await view.close();
+      }
+      panel = undefined;
+      await background.goto('about:blank');
+      await host.goto('about:blank');
+      for (const [view, record] of tabs) {
+        record.grant = null;
+        await view.reload();
+      }
+      for (const key of Object.keys(storage)) delete storage[key];
+      await background.goto(origin + '/background.html');
+      restarting = false;
+      await notify(background, 'startup');
+    }
+
     await context.exposeBinding('fixtureApi', async ({ page, frame }, method, arg, documentId) => {
       const role = roles.get(page);
       if (!role || frame !== page.mainFrame() || (role !== 'site' && new URL(frame.url()).origin !== origin)) {
@@ -272,7 +353,7 @@ export async function fixture(browser, options = {}) {
       const sender = role === 'background'
         ? { id: extensionId, url: origin + '/background.js' }
         : { id: extensionId, url: frame.url(), documentId };
-      if (role === 'site') Object.assign(sender, { tab: tab(), frameId: 0 });
+      if (role === 'site') Object.assign(sender, { tab: tab(page), frameId: 0 });
       switch (method) {
         case 'message': return notify(arg.to === 'controller' ? host : background, 'message', arg, sender);
         case 'connect':
@@ -291,8 +372,28 @@ export async function fixture(browser, options = {}) {
           break;
         case 'close':
           if (role === 'popup') return page.close();
+          break;
+      }
+      if (role === 'background' || role === 'popup') {
+        if (method === 'contains') return arg.every(value => permissions.has(value));
+        if (method === 'removePermissions') return revoke(arg);
+        if (method === 'request') {
+          if (!arg.gesture) throw new Error('Host access requires a user gesture.');
+          for (const value of arg.origins) {
+            const url = new URL(value);
+            const declared = manifest.optional_host_permissions || [];
+            if (value !== pattern(url) || ![value, url.protocol + '//*/*', '*://*/*'].some(v => declared.includes(v))) {
+              throw new Error('Unexpected or undeclared host permission.');
+            }
+          }
+          prompts.push(arg.origins);
+          if (deny) { deny = false; return false; }
+          for (const value of arg.origins) permissions.add(value);
+          return true;
+        }
       }
       if (role !== 'background') throw new Error('Only the broker has privileged APIs.');
+      const area = arg?.name === 'local' ? local : storage;
       switch (method) {
         case 'contexts': return host.url() === controllerURL && (!arg.contextTypes || arg.contextTypes.includes('OFFSCREEN_DOCUMENT'))
           ? [{ contextType: 'OFFSCREEN_DOCUMENT', documentUrl: controllerURL }] : [];
@@ -301,40 +402,42 @@ export async function fixture(browser, options = {}) {
           await host.goto(controllerURL);
           return;
         case 'closeDocument': await host.goto('about:blank'); return;
-        case 'query': return [tab()];
+        case 'query': return arg?.active && current ? [tab()] : [...tabs.keys()].map(tab);
         case 'newTab': {
           const next = await surface('microphone');
           await next.goto(arg.url);
           return;
         }
-        case 'draw':
-          await grantedDocument(arg.tabId, [arg.documentId]);
-          return notify(site, 'message', arg.message, sender);
+        case 'draw': {
+          // A previously injected listener can still accept cleanup messages
+          // after removal of the permission to inject new scripts.
+          const { view } = await documentFor(arg.tabId, arg.documentId && [arg.documentId]);
+          return notify(view, 'message', arg.message, sender);
+        }
         case 'execute': return execute(arg);
-        case 'get': return arg == null ? storage : Object.fromEntries([arg].flat()
-          .filter(key => Object.hasOwn(storage, key)).map(key => [key, storage[key]]));
-        case 'set': Object.assign(storage, arg); return;
-        case 'remove': for (const key of [arg].flat()) delete storage[key]; return;
+        case 'get': {
+          if (arg.keys == null) return area;
+          const defaults = typeof arg.keys === 'object' && !Array.isArray(arg.keys) ? arg.keys : null;
+          const keys = defaults ? Object.keys(defaults) : [arg.keys].flat();
+          return { ...defaults, ...Object.fromEntries(keys.filter(key => Object.hasOwn(area, key)).map(key => [key, area[key]])) };
+        }
+        case 'set': Object.assign(area, arg.record); return;
+        case 'remove': for (const key of [arg.keys].flat()) delete area[key]; return;
+        case 'clear': for (const key of Object.keys(area)) delete area[key]; return;
         default: throw new Error('Unexpected fixture API call.');
       }
     });
 
     await site.goto(siteOrigin);
+    watchSite(site, 1);
     await background.goto(origin + '/background.html');
+    await notify(background, 'installed', { reason: 'install' });
     if (options.debug !== false) await openPanel();
     if (options.granted) await activate(true);
-    function updated(change) {
-      void notify(background, 'updated', id, change, tab()).catch(() => {});
-    }
-    site.on('framenavigated', frame => {
-      if (frame !== site.mainFrame()) return;
-      if (new URL(site.url()).origin !== authorized) authorized = null;
-      updated({ status: 'loading', url: tab().url });
-    });
-    site.on('load', () => updated({ status: 'complete' }));
     return {
       get panel() { return panel; }, site, host, background, close, activate, grant,
       openPopup, openPanel, storage, requests, siteOrigin, otherOrigin,
+      local, permissions, prompts, revoke, denyNext() { deny = true; }, restart, openSite, selectSite,
     };
   } catch (error) {
     await close();

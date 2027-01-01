@@ -10,6 +10,11 @@ function install() {
   let snapshot, remove, updates, overlay, appearance;
   chrome.runtime.onMessage?.addListener((msg, sender, reply) => {
     if (msg?.to !== 'overlay' || sender.id !== chrome.runtime.id || sender.tab) return;
+    if (msg.release) {
+      if (snapshot?.token === msg.token) release();
+      reply(true);
+      return;
+    }
     if (!document.hidden && snapshot && snapshot.href === location.href) {
       if (!overlay) {
         overlay = mountOverlay((action, value) => {
@@ -47,6 +52,14 @@ function install() {
   function stopWatching() {
     updates?.disconnect();
     updates = null;
+  }
+
+  function release() {
+    stopWatching();
+    reader.cancel();
+    remove?.();
+    overlay?.destroy();
+    overlay = snapshot = null;
   }
 
   function highlight(element) {
@@ -91,18 +104,18 @@ function install() {
       reader.cancel(request.job);
       return true;
     }
-    if (request.op === 'pauseIndex' || request.op === 'release') {
+    if (request.op === 'release') {
+      release();
+      return true;
+    }
+    if (request.op === 'pauseIndex') {
       stopWatching();
       if (snapshot) snapshot.linkId = null;
       reader.cancel();
+      return true;
     }
-    if (request.op === 'pauseIndex') return true;
-    if (request.op === 'clear' || request.op === 'release') {
+    if (request.op === 'clear') {
       remove?.();
-      if (request.op === 'release') {
-        overlay?.destroy();
-        overlay = snapshot = null;
-      }
       return true;
     }
     if (location.href !== request.href || document.hidden) return null;
