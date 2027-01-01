@@ -120,12 +120,22 @@ try {
   download.resolve();
   assert.equal(await page.evaluate(() => tracks.length), 0);
 
+  // Each recording uses the delay selected before the mic was opened.
+  await ui('.debug-toggle').click();
+  const slider = ui('#silence-delay');
+  await slider.press('End');
   await ui('.talk').click();
   await ui('.bar[data-state="listening"]').waitFor({ timeout: 60000 });
+  await ui('#silence-hint').waitFor();
+  await slider.press('Home');
+  await ui('.debug-close').click();
   await ui('.draft').filter({ hasText: /early train|to the coast/i }).waitFor();
   await ui('.finish').click();
   await checkChoices();
   const recent = ui('.debug-command').first();
+  assert.equal(await slider.inputValue(), '120');
+  assert.equal(await recent.locator('.command-delay').textContent(), '2,000 ms delay');
+  assert.match(await recent.locator('[data-tone="pause"]').last().textContent(), /manual stop/);
   assert.match(await recent.locator('.command-meta').textContent(), /Voice.*Local/);
   assert.equal(await recent.locator('.command-label').textContent(), 'Speech end → result');
   assert.match(await recent.locator('.command-total').textContent(), /^≈[\d,]+ ms$/);

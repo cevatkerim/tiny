@@ -21,11 +21,21 @@ Tap the keyboard icon to type instead, see suggestions and check the last comman
 
 [Open the command inspector](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) or choose **Debug** on the right. Try a local voice command. Then use the inspector's gear to connect OpenRouter and choose **Jev → Mistral 5 Nano**. Try “I need a copy for my accountant.” Each command has its own cost, latency and outcome. The latest command opens automatically when you're at the top of the log.
 
+### Tune the silence delay
+
+1. Leave **Silence delay** at **920 ms** for the first recording. Say “Show the last seven days of workflow activity” and let the mic stop automatically.
+2. Move the slider to **400 ms** and repeat. Try again with a natural pause after “seven days.” Compare the full transcript and the action, especially if Orbit stops before the last word.
+3. Use the arrow keys to fine-tune by 40 ms from 120 to 2,000 ms. If words get cut off, increase the delay. **Reset** returns to 920 ms.
+
+The value applies when you start the next recording. Each voice entry keeps the setting it used, even after you move the slider. The setting survives reloads in the same tab when session storage is available. Clearing the log leaves the setting alone.
+
+### Read the timing breakdown
+
 **Speech end → action** starts at the end of the last detected speech frame and ends after the widget invokes the action and positions the highlight. It measures the browser's work through the DOM update. It excludes screen painting, the start-up download and any subsequent work a site performs, such as completing a file transfer. A clarification is labeled as a result. Typed commands start at submission.
 
 | Stage | What the time covers |
 | --- | --- |
-| Silence wait | From the estimated end of speech until recording stops. The detector uses 40 ms frames, a noise threshold and about 0.9 seconds of quiet. Background sounds and soft speech can affect the estimate. Tap the checkmark to finish early. If speech end is unknown, the timer starts at mic stop. |
+| Silence wait | From the estimated end of speech until recording stops. TinyASR must also have a nonempty draft that has been stable for 200 ms. That check overlaps the silence countdown, so a late draft can extend the wait. Soft speech or background sounds can affect the estimate. Manual stops and timeouts are labeled separately. If speech end is unknown, the timer starts at mic stop. |
 | TinyASR finish | From the stop signal through the audio flush and receipt of the final transcription. The separate full-recording figure sums elapsed time inside TinyASR's decoding calls. That work overlaps speech, silence and finalization, so it is excluded from the sum of stages. |
 | Jev, Mistral or GPT | Time for each model's sequential requests through reading the response, including network and provider latency. A second lookup after navigating contributes to the same command. |
 | Page & widget | Remaining time, including local matching, navigation, UI updates, action dispatch and highlighting. |
@@ -43,6 +53,16 @@ Use `debug: true` on a test embed to enable the toggle, or `debug: { open: true 
 After `npm ci`, run `npm run offline:widget`. Open the resulting `portable/Orbit-offline.html` in a recent browser and allow the mic. This single file includes the dashboard, TinyASR, its weights, local label matching, navigation, demo actions and the inspector. It has no provider settings or external requests. Commands that need semantic interpretation by Jev or Mistral may need more literal phrasing. Try “Show the last seven days of workflow activity.”
 
 If browser policy restricts local files, run `python3 -m http.server 3000 --bind 127.0.0.1 --directory portable` and open [Orbit on localhost](http://127.0.0.1:3000/Orbit-offline.html). Run `npm run test:offline` to exercise the generated HTML under Chromium with network access disabled after loading.
+
+## How the shared engine works
+
+Trace a voice command through the same modules in the hosted and offline builds.
+
+1. [Voice capture](voice.js) sends 40 ms frames to two places. The [TinyASR worker](../public/recognizer.js) turns the audio into words. The [pause detector](endpoint.js) tracks quiet frames and draft changes. When the pause and stability checks both pass, the worker finishes the transcript.
+2. [The command handler](entry.js) sends the text to the [page locator](locate.js). It discovers candidate controls, ranks them locally and optionally asks the [online matcher](match.js) to select a candidate. The selected element is checked again on the current page before highlighting.
+3. [The ledger](ledger.js) records the setting, timestamps and any provider calls. [The inspector](debug.js) shows which work happened after speech ended. The offline build runs these same steps with local matching only.
+
+To experiment with silence detection without a microphone, run `node --test tests/endpoint.test.js`. The tests feed known sequences of speech and quiet frames to the detector.
 
 ## Would an extension help?
 

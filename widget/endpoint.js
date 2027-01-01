@@ -1,6 +1,13 @@
 // The worklet delivers 40 ms frames of mono 16 kHz PCM. Count samples, not
 // timer ticks, so a busy UI thread doesn't turn speech into a false pause.
 const sampleRate = 16000;
+export const silenceDelay = Object.freeze({ min: 120, max: 2000, step: 40, defaultMs: 920 });
+
+export function normalizeSilenceMs(value) {
+  const { min, max, step, defaultMs } = silenceDelay;
+  if (!Number.isFinite(value)) return defaultMs;
+  return Math.min(max, Math.max(min, Math.round(value / step) * step));
+}
 
 export class Endpoint {
   floor = 0.002;
@@ -12,7 +19,12 @@ export class Endpoint {
   origin = Infinity;
   lastSpeech = null;
 
+  constructor(silenceMs) {
+    this.silenceMs = normalizeSilenceMs(silenceMs);
+  }
+
   update(text) {
+    text = text.trim();
     if (text === this.text) return false;
     this.text = text;
     this.stable = 0;
@@ -51,7 +63,8 @@ export class Endpoint {
     return {
       level: Math.min(1, rms * 8),
       // Require a real draft. Give late text revisions a moment to settle.
-      done: !!this.text && !this.loud && this.quiet >= 0.9 * sampleRate && this.stable >= 0.2 * sampleRate,
+      done: !!this.text && !this.loud && this.quiet >= this.silenceMs * sampleRate / 1000 &&
+        this.stable >= 0.2 * sampleRate,
     };
   }
 }

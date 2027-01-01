@@ -185,7 +185,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
       onText(text, timing) { run(text, null, { ...timing, listeningAt, firstDraft }); },
       onError(message) { show(message); },
     });
-    voice.start();
+    voice.start(inspector?.silenceMs);
   }
 
   function removeSpot() {
@@ -365,7 +365,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   };
   input.oninput = () => { $('.send').disabled = !input.value.trim(); };
   const inspector = debug ? setupDebug(root, {
-    open: debug.open, signal: events.signal, reposition: position,
+    open: debug.open, scope, signal: events.signal, reposition: position,
     onSettings: personalKey || onSettings ? () => { close(); onSettings?.(); } : null,
   }) : null;
   if (personalKey) onSettings = setupMatching(root, setResolver, events.signal, inspector?.ledger);

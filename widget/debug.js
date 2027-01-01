@@ -1,5 +1,6 @@
-import { Activity, Check, ChevronDown, Copy, KeyRound, Keyboard, Mic, MousePointer2, Settings, SquareTerminal, Trash2, X, createElement } from 'lucide';
+import { Activity, Check, ChevronDown, Copy, KeyRound, Keyboard, Mic, MousePointer2, RotateCcw, Settings, SquareTerminal, Trash2, X, createElement } from 'lucide';
 import { createLedger, summarizeCommand } from './ledger.js';
+import { normalizeSilenceMs, silenceDelay } from './endpoint.js';
 import css from './debug.css?inline';
 
 const icon = value => createElement(value, { 'aria-hidden': 'true', 'stroke-width': 1.8 });
@@ -37,6 +38,20 @@ const markup = `
         <div><span class="debug-in"></span>Tokens in</div>
         <div><span class="debug-out"></span>Tokens out</div>
       </div>
+    </div>
+    <div class="debug-silence">
+      <div class="silence-head">
+        <label for="silence-delay">Silence delay</label>
+        <output for="silence-delay"></output>
+        <button type="button" class="silence-reset" aria-label="Reset silence delay">Reset</button>
+      </div>
+      <input type="range" id="silence-delay" aria-describedby="silence-hint"
+        min="${silenceDelay.min}" max="${silenceDelay.max}" step="${silenceDelay.step}">
+      <div class="silence-scale" aria-hidden="true">
+        <span>${number(silenceDelay.min)} ms · Faster</span>
+        <span>Longer pauses · ${number(silenceDelay.max)} ms</span>
+      </div>
+      <div id="silence-hint">Changes apply to your next recording.</div>
     </div>
     <div class="debug-tools">
       <strong>Command log</strong>
@@ -93,6 +108,12 @@ function commandEntry(row) {
   $('summary').append(icon(ChevronDown));
   $('.command-meta span').append(icon(glyph), source);
   $('time').textContent = time.format(row.time);
+  if (voice && row.silenceMs !== null) {
+    const delay = document.createElement('span');
+    delay.className = 'command-delay';
+    delay.textContent = milliseconds(row.silenceMs) + ' delay';
+    $('time').after(delay);
+  }
   $('.command-meta span:last-child').textContent = calls ? calls + (calls === 1 ? ' call' : ' calls') : 'Local';
   $('.command-text').textContent = row.text;
   $('.command-label').textContent = row.state === 'pending' ? 'Working…' : from + ' → ' + to;
@@ -108,7 +129,9 @@ function commandEntry(row) {
   if (row.duration !== null) {
     for (const stage of stages) {
       const tone = stage.model?.startsWith('mistralai/') ? 'mistral' : stage.kind;
-      const name = stage.model ? models[stage.model] || stage.model : stageNames[stage.kind];
+      let name = stage.model ? models[stage.model] || stage.model : stageNames[stage.kind];
+      if (stage.kind === 'pause' && row.stopReason === 'manual') name = 'Wait to manual stop';
+      if (stage.kind === 'pause' && row.stopReason === 'timeout') name = 'Wait to timeout';
       const segment = document.createElement('i');
       segment.dataset.tone = tone;
       segment.style.flexGrow = stage.duration;
@@ -196,7 +219,7 @@ function entry(row) {
   return details;
 }
 
-export function setupDebug(root, { open, onSettings, signal, reposition }) {
+export function setupDebug(root, { open, scope, onSettings, signal, reposition }) {
   const style = document.createElement('style');
   style.textContent = css;
   const template = document.createElement('template');
@@ -208,9 +231,30 @@ export function setupDebug(root, { open, onSettings, signal, reposition }) {
   const scroller = $('.debug-scroll');
   const settings = $('.debug-config');
   for (const [sel, glyph] of [['.debug-toggle', SquareTerminal], ['.debug-brand', SquareTerminal], ['.debug-config', Settings],
-    ['.debug-close', X], ['.debug-clear', Trash2], ['.debug-flow span', Mic], ['.debug-flow span:last-child', Activity]]) {
+    ['.debug-close', X], ['.debug-clear', Trash2], ['.silence-reset', RotateCcw], ['.debug-flow span', Mic], ['.debug-flow span:last-child', Activity]]) {
     $(sel).prepend(icon(glyph));
   }
+
+  const slider = $('#silence-delay'), reset = $('.silence-reset');
+  const storageKey = 'tiny-guide:silence-ms:' + scope;
+  reset.title = 'Reset to ' + milliseconds(silenceDelay.defaultMs);
+  function setDelay(value, save = true) {
+    const ms = normalizeSilenceMs(value);
+    slider.valueAsNumber = ms;
+    slider.setAttribute('aria-valuetext', milliseconds(ms));
+    $('.debug-silence output').value = milliseconds(ms);
+    reset.disabled = ms === silenceDelay.defaultMs;
+    if (!save) return;
+    try {
+      if (reset.disabled) sessionStorage.removeItem(storageKey);
+      else sessionStorage.setItem(storageKey, String(ms));
+    } catch { /* The slider also works with browser storage disabled. */ }
+  }
+  let savedDelay;
+  try { savedDelay = sessionStorage.getItem(storageKey); } catch { /* Optional. */ }
+  setDelay(savedDelay ? Number(savedDelay) : undefined, false);
+  slider.oninput = () => setDelay(slider.valueAsNumber);
+  reset.onclick = () => setDelay(silenceDelay.defaultMs);
 
   function display(visible) {
     panel.hidden = !visible;
@@ -293,5 +337,5 @@ export function setupDebug(root, { open, onSettings, signal, reposition }) {
   signal.addEventListener('abort', () => ledger.clear(), { once: true });
   render(ledger.snapshot());
   display(!!open);
-  return { ledger, setModel };
+  return { ledger, setModel, get silenceMs() { return slider.valueAsNumber; } };
 }

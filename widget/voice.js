@@ -84,7 +84,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (turn !== current) return;
-      if (state === 'listening') stop();
+      if (state === 'listening') finish('timeout');
       else cancel('Speech recognition timed out. Please try again.');
     }, ms);
   }
@@ -131,14 +131,16 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
       }
       case 'stopped': {
         clearTimeout(timer);
-        const { stoppedAt, endpoint } = turn;
+        const { stoppedAt, stopReason, endpoint } = turn;
         const speechEndAt = endpoint.speechEndAt(stoppedAt);
         const text = wordsToText(turn.words).trim();
         const finalAt = performance.now();
         turn = undefined; // Keep the loaded model available for the next tap.
         onDraft('');
         setState('idle');
-        if (text) onText(text, { speechEndAt, stoppedAt, finalAt, decodeMs: data.decodeMs });
+        if (text) onText(text, {
+          speechEndAt, stoppedAt, finalAt, decodeMs: data.decodeMs, silenceMs: endpoint.silenceMs, stopReason,
+        });
         else onError('No speech detected. Please try again.');
         break;
       }
@@ -148,13 +150,13 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
     }
   }
 
-  async function start() {
+  async function start(silenceMs) {
     if (destroyed || turn) return;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       onError('Voice input requires HTTPS or localhost in a supported browser.');
       return;
     }
-    const current = turn = { words: [], draft: [], endpoint: new Endpoint() };
+    const current = turn = { words: [], draft: [], endpoint: new Endpoint(silenceMs) };
     try {
       workletUrl ??= scriptUrl(captureSource);
       current.capture = new Capture({
@@ -165,7 +167,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
           worker.postMessage({ type: 'audio', samples }, [samples.buffer]);
           if (state !== 'listening') return;
           onLevel?.(frame.level);
-          if (frame.done && turn === current) stop();
+          if (frame.done && turn === current) finish('silence');
         },
         onError(message) {
           if (turn === current) cancel(message);
@@ -190,11 +192,12 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
     }
   }
 
-  async function stop() {
+  async function finish(stopReason) {
     if (!turn || state === 'finishing') return;
     if (state !== 'listening') return cancel();
     const current = turn;
     current.stoppedAt = performance.now();
+    current.stopReason = stopReason;
     watch(current, 30000);
     setState('finishing');
     onLevel?.(0);
@@ -213,5 +216,5 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
     if (workletUrl) URL.revokeObjectURL(workletUrl);
   }
 
-  return { start, stop, destroy };
+  return { start, stop: () => finish('manual'), destroy };
 }

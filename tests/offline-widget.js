@@ -63,6 +63,8 @@ try {
   await page.goBack();
   assert.equal(await page.locator('.period select').inputValue(), '7');
 
+  await ui('#silence-delay').press('ArrowRight');
+  assert.equal(await ui('.debug-silence output').textContent(), '960 ms');
   await ui('.talk').click();
   await ui('.bar[data-state="listening"]').waitFor({ timeout: 30000 });
   await ui('.draft').filter({ hasText: /early train|to the coast/i }).waitFor({ timeout: 15000 });
@@ -70,6 +72,9 @@ try {
   await ui('.bar[data-state="idle"]').waitFor();
   const voice = ui('.debug-command').filter({ hasText: /Voice/ }).first();
   await voice.locator('.command-stages [data-tone="asr"]').waitFor();
+  await ui('.silence-reset').click();
+  assert.equal(await ui('#silence-delay').inputValue(), '920');
+  assert.equal(await voice.locator('.command-delay').textContent(), '960 ms delay');
   assert.match(await voice.locator('.command-total').textContent(), /\d+ ms$/);
   assert.equal(await ui('.debug-calls').textContent(), '0');
   assert.equal(await ui('.debug-total').textContent(), '$0.00');

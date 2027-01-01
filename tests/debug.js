@@ -55,10 +55,28 @@ try {
 
   await page.goto(url.href);
   await panel.waitFor();
+  const slider = panel.getByRole('slider', { name: 'Silence delay' });
+  const reset = panel.getByRole('button', { name: 'Reset silence delay' });
+  assert.equal(await slider.inputValue(), '920');
+  assert.equal(await reset.isDisabled(), true);
+  await slider.press('End');
+  assert.equal(await slider.inputValue(), '2000');
+  assert.equal(await slider.getAttribute('aria-valuetext'), '2,000 ms');
+  await slider.press('Home');
+  assert.equal(await slider.inputValue(), '120');
+  await slider.press('ArrowRight');
+  assert.equal(await ui('.debug-silence output').textContent(), '160 ms');
+  await page.reload();
+  assert.equal(await slider.inputValue(), '160');
+  await reset.click();
+  await page.reload();
+  assert.equal(await slider.inputValue(), '920');
+  await slider.press('ArrowLeft');
   await ui('.debug-close').click();
   await panel.waitFor({ state: 'hidden' });
   await ui('.debug-toggle').click();
   await panel.waitFor();
+  assert.equal(await slider.inputValue(), '880');
   await ui('.settings').click();
   await ui('#matching select').selectOption('cascade');
   await ui('#matching input').fill('sk-or-v1-' + 'debug-fixture-only');
@@ -69,6 +87,7 @@ try {
   assert.equal(await entries.count(), 3);
   assert.equal(await total(), 0.000006);
   assert.equal(await groups.count(), 1);
+  assert.equal(await groups.locator('.command-delay').count(), 0);
   assert.equal(await groups.first().locator('.command-cost').textContent(), '$0.000006');
   assert.equal(await groups.first().locator('.debug-entry').count(), 2);
   assert.deepEqual(await groups.first().locator('.command-stages div').evaluateAll(rows => rows.map(row => row.dataset.tone)),
@@ -95,6 +114,7 @@ try {
   await ui('.debug-clear').click();
   assert.equal(await entries.count(), 0);
   assert.equal(await groups.count(), 0);
+  assert.equal(await slider.inputValue(), '880');
   assert.equal(await total(), 0);
   assert.deepEqual(calls, ['GET /api/v1/key', 'POST /api/v1/decisions', 'POST /api/v1/chat/completions', 'POST /api/v1/decisions']);
   assert.deepEqual(errors, []);

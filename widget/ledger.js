@@ -77,6 +77,8 @@ export function createLedger(onChange = () => {}, now = () => performance.now())
       id: nextId++, kind: 'command', time: Date.now(), source, text: redact(text),
       state: 'pending', revision: 0, requests: [], duration: null, outcome: '',
       pause: timing?.speechEndAt == null ? null : Math.max(0, timing.stoppedAt - startAt),
+      silenceMs: timing?.silenceMs ?? null,
+      stopReason: timing?.stopReason ?? null,
       asr: timing ? Math.max(0, timing.finalAt - timing.stoppedAt) : null,
       decodeMs: timing?.decodeMs ?? null,
     };

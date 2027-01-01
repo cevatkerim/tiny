@@ -56,7 +56,22 @@
 .debug-metrics { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e3e3f2; gap: 6px }
 .debug-metrics div { min-width: 0; flex: 1; font-size: 12px; color: var(--debug-muted) }
 .debug-metrics span { display: block; font-size: 16px; font-weight: 600; color: #242d50; overflow-wrap: anywhere }
-.debug-tools { padding: 17px 20px 10px; justify-content: space-between }
+.debug-silence { margin: 12px 20px 0; border-bottom: 1px solid var(--debug-line); padding-bottom: 13px }
+.silence-head, .silence-scale { display: flex; align-items: center; gap: 8px }
+.silence-head label { font-weight: 600 }
+.silence-head output { background: #eeebff; color: var(--debug-accent); padding: 3px 8px; border-radius: 7px; font-size: 13px; font-weight: 600 }
+.debug-silence .silence-reset { padding: 6px; margin-left: auto }
+.silence-reset svg { width: 14px; height: 14px }
+.debug-silence input {
+  display: block; width: 100%; height: 28px; padding: 0; margin: 0; accent-color: var(--debug-accent);
+  cursor: pointer; border-radius: 5px;
+}
+.debug-silence input:focus-visible { outline: 2px solid #998aff; outline-offset: 2px }
+.silence-scale, #silence-hint { color: var(--debug-muted); font-size: 12px; justify-content: space-between }
+#silence-hint { display: none }
+.bar:is([data-state=loading],[data-state=permission],[data-state=listening],[data-state=finishing]) ~ .debug-panel #silence-hint { display: block }
+.bar:is([data-state=loading],[data-state=permission],[data-state=listening],[data-state=finishing]) ~ .debug-panel .silence-scale { display: none }
+.debug-tools { padding: 10px 20px 8px; justify-content: space-between }
 .debug-tools strong { font-size: 15px; font-weight: 600 }
 .debug-tools svg { width: 15px; height: 15px }
 .debug-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 19px 20px }
@@ -83,6 +98,8 @@
   display: flex; align-items: center; gap: 7px; color: var(--debug-muted); font-size: 12px;
 }
 .command-meta span:first-child { color: var(--debug-accent); font-weight: 600; gap: 5px }
+.command-meta { flex-wrap: wrap }
+.command-meta .command-delay { padding-left: 7px; border-left: 1px solid #d5d9ea }
 .command-meta svg { width: 15px; height: 15px }
 .command-meta span:last-child { margin-left: auto; margin-right: 23px }
 .command-text { margin: 8px 0 10px; font-size: 15px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere }
@@ -160,6 +177,7 @@
   .debug-panel { width: 100vw; border: 0; padding-bottom: max(105px,env(safe-area-inset-bottom)) }
   .debug-head { min-height: 62px; padding: 8px 14px }
   .debug-stats { margin: 12px 14px 0; padding: 12px 15px }
+  .debug-silence { margin: 7px 15px 0; padding-bottom: 9px }
   .debug-total { font-size: 26px }
   .debug-metrics { margin-top: 7px; padding-top: 7px }
   .debug-scroll { padding-inline: 14px }
@@ -176,4 +194,9 @@
   .debug-head { min-height: 50px; padding-block: 5px }
   .debug-brand { padding: 4px }
   .debug-tools { padding-block: 3px }
+  .debug-silence { margin-top: 3px; padding-bottom: 3px; display: flex; align-items: center; gap: 10px }
+  .debug-silence .silence-scale, .debug-panel .debug-silence #silence-hint { display: none !important }
+  .debug-silence input { min-width: 42px }
+  .silence-head { flex-wrap: wrap; gap: 3px }
+  .debug-silence .silence-reset { font-size: 0; gap: 0 }
 }

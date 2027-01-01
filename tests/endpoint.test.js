@@ -1,11 +1,47 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Endpoint } from '../widget/endpoint.js';
+import { Endpoint, normalizeSilenceMs, silenceDelay } from '../widget/endpoint.js';
 
 function frames(endpoint, amplitude, count) {
   const samples = new Float32Array(640).fill(amplitude);
   return Array.from({ length: count }, () => endpoint.push(samples));
 }
+
+test('pause settings accept finite numbers only and round to whole 40 ms frames', () => {
+  assert.deepEqual(silenceDelay, { min: 120, max: 2000, step: 40, defaultMs: 920 });
+  for (const invalid of [undefined, null, NaN, Infinity, -Infinity, '240', false, {}]) {
+    assert.equal(normalizeSilenceMs(invalid), 920);
+  }
+  assert.equal(new Endpoint().silenceMs, 920);
+  assert.equal(new Endpoint(-400).silenceMs, 120);
+  assert.equal(new Endpoint(139.9).silenceMs, 120);
+  assert.equal(new Endpoint(140).silenceMs, 160);
+  assert.equal(new Endpoint(3000).silenceMs, 2000);
+});
+
+test('the configured pause applies after the latest sustained speech', () => {
+  for (const ms of [120, 280, 2000]) {
+    const endpoint = new Endpoint(ms);
+    endpoint.update('Billing');
+    const almost = ms / 40 - 1;
+    for (let i = 0; i < 2; i++) {
+      assert.ok(frames(endpoint, 0.05, 5).every(frame => !frame.done));
+      assert.ok(frames(endpoint, 0, almost).every(frame => !frame.done));
+    }
+    assert.equal(frames(endpoint, 0, 1)[0].done, true);
+  }
+});
+
+test('the shortest pause still requires a nonempty draft stable for 200 ms', () => {
+  const endpoint = new Endpoint(120);
+  endpoint.update('  ');
+  assert.ok(frames(endpoint, 0, 20).every(frame => !frame.done));
+  endpoint.update('My');
+  assert.ok(frames(endpoint, 0, 3).every(frame => !frame.done));
+  endpoint.update('My invoice');
+  assert.ok(frames(endpoint, 0, 4).every(frame => !frame.done));
+  assert.equal(frames(endpoint, 0, 1)[0].done, true);
+});
 
 test('silence and clicks alone do not submit a voice turn', () => {
   const endpoint = new Endpoint();
