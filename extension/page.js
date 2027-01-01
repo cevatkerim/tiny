@@ -257,8 +257,17 @@ function install() {
     remove();
     snapshot.highlighted = null;
     if (!visible || !item.element.isConnected) return 'stale';
-    if (item.caption || item.kind === 'field' || item.kind === 'heading') return 'manual';
     if (target && !controls.validate(target)) return 'stale';
+    if (item.kind === 'field' || item.kind === 'heading') return item.kind;
+    if (item.aliases?.length) return 'labels';
+    if (item.caption) {
+      if (target?.role === 'Filter') return 'filter';
+      if (!target?.native) return target?.role === 'Link' ? 'link' : 'caption';
+      // The control index rechecked the original node, its visible label
+      // and the exact native destination. Only this explicit action can use it.
+      const native = { element: item.element, name: item.name, ...target.native };
+      return activate(native, canOpen(native), request.action === 'context', outline);
+    }
     const current = scan().find(entry => sameItem(entry, item));
     if (!current) return 'stale';
     return activate(item, canOpen(current), request.action === 'context', outline);
@@ -307,7 +316,7 @@ function install() {
         scanner: request.scanner, scanId: request.scanId, highlighted };
       const projected = index.items.map(item => ({
         id: item.id, name: item.name, kind: item.kind, label: item.label,
-        caption: !!item.caption, toolbar: !!item.toolbar,
+        caption: !!item.caption, toolbar: !!item.toolbar, native: !!index.targets.get(item.id)?.native,
         aliases: item.aliases, offscreen: item.offscreen,
         current: !!item.current, canOpen: canOpen(item), section: item.section,
       }));

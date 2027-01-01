@@ -330,7 +330,14 @@ async function browse(current, action, key, signal, finish) {
       case 'opened': return finish('Opening the highlighted link…', 'action');
       case 'context': return finish('Sent a right-click to the site.', 'action');
       case 'unhandled': return finish('Right-click sent. For the browser menu, right-click manually.', 'action');
-      case 'manual': return finish('This target needs a manual click.');
+      case 'field': return finish('Select this field manually.');
+      case 'heading': return finish('That’s a heading. Highlight a link or button instead.');
+      case 'labels': return finish('The control has different labels. Click it manually.');
+      case 'filter': return finish('Select this filter or toggle manually.');
+      case 'caption': return finish('Tiny found the text but couldn’t verify a clickable control.');
+      case 'link': return finish('Tiny couldn’t verify this link. Open it manually.');
+      case 'form': return finish('This form control needs a manual click.');
+      case 'action': return finish('This control could change data. Click it manually.');
       default: return finish('The highlight expired or changed. Highlight the target again.');
     }
   }

@@ -8,8 +8,8 @@ import { controlBox } from './control-geometry.js';
 function ordinaryButton(item) {
   const el = item.element;
   if (item.kind !== 'button' || !el.matches('button,[role="button"],[role="tab"],[role="menuitem"]') ||
-      el.form || el.closest('a,label,input,select,textarea,[contenteditable],[aria-pressed],[aria-checked]') ||
-      el.matches('[form],[formaction],[type="submit" i],[type="reset" i],[commandfor],[data-method],' +
+      el.closest('a,label,input,select,textarea,[contenteditable],[aria-pressed],[aria-checked]') ||
+      el.matches('[commandfor],[data-method],' +
         '[data-turbo-method],[hx-post],[hx-put],[hx-delete],[hx-patch]')) return false;
   const metadata = [item.name, el.id, el.className, el.getAttribute('name'), el.getAttribute('data-action'),
     el.getAttribute('data-testid')].join(' ');
@@ -19,8 +19,10 @@ function ordinaryButton(item) {
 
 export function activate(item, link, context, outline) {
   const el = item.element;
-  if (item.caption || item.aliases?.length || el.closest('form,[role="form"]') ||
-      !(link || ordinaryButton(item))) return 'manual';
+  if (el.form || el.closest('form,[role="form"]') ||
+      el.matches('[form],[formaction],[type="submit" i],[type="reset" i]')) return 'form';
+  if (!link && item.kind !== 'button') return 'link';
+  if (!link && !ordinaryButton(item)) return 'action';
   const box = controlBox(el);
   // Layout shifts don't always resize the element or fire scroll events.
   // Don't activate anything that moved out from under the gold outline.

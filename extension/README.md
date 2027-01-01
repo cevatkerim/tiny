@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.3
+# Tiny Assistant browser extension 0.9.4
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -54,7 +54,7 @@ The following walkthrough uses Chrome. Firefox and Safari run local search in a 
 
 ### Try Kev in Safari
 
-Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.3 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
+Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.4 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
 
 1. Enable Tiny on [Meridian without the embedded bar](https://tiny-guide-reading-room.k-324.workers.dev/). Leave OpenRouter disconnected and **Search by meaning** off for this test.
 2. Open **Debug → Commands**. With **Use Kev** checked, type **“Search”**. The direct match should highlight Search without loading Kev.
@@ -93,7 +93,7 @@ To test a route change, ask for **Messages**, click the highlighted **Messaging*
   <img src="../docs/images/controls-skipped.png" width="300" alt="Skipped controls showing disabled, external and private entries">
 </p>
 
-Tiny checks short captions, explicitly associated static labels, icon descriptions and common unread counters. When an app has both a primary **Messaging** link and a floating **Messages** button, a destination query prefers the visible toolbar. The **Page** tab marks controls recovered only by this scan as **highlight only**. Click the control yourself to continue. Only an explicit navigation command naming a unique, eligible destination can open it directly.
+Tiny checks short captions, explicitly associated static labels, icon descriptions and common unread counters. When an app has both a primary **Messaging** link and a floating **Messages** button, a destination query prefers the visible toolbar. In **Debug → Page**, **local label** means Tiny found the visible name inside a native link or button. Check the outline, then try “Click it”. For **highlight only**, use the site control yourself. Only an explicit navigation command naming a unique, eligible destination can open it directly.
 
 The control index lives in memory for the active document. It covers the main page, open shadow roots and accessible same-origin frames. Cross-origin frames, closed shadow roots, protected regions, covered controls and unmounted items can be unavailable. A bounded scan prioritizes navigation and reports when it reaches its limit. The scan time in **Controls** covers the control pass alone. Tiny refreshes on each new command and watches for changes while the Controls view is idle. Choose **Rescan page** after a layout change or to replace a snapshot you are inspecting.
 
@@ -144,7 +144,7 @@ Tiny rechecks the page and target before acting. If the feed updates while you r
 
 ### Browsing commands
 
-Say or type these English commands in the 0.9.3 extension test builds. A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
+Say or type these English commands in the 0.9.4 extension test builds. A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
 
 | Command | What happens |
 | --- | --- |
@@ -162,7 +162,7 @@ These commands skip Kev and cloud matching. Speak one command at a time. If Tiny
 
 Chrome uses [per-tab zoom](https://developer.chrome.com/docs/extensions/reference/api/tabs#type-ZoomSettingsScope). Firefox and Safari apply their own zoom preferences, which may affect other tabs on the same site. If a browser or another extension controls zoom, use the browser’s zoom menu.
 
-**Check the highlight before clicking.** Try “Highlight Search” on Meridian, then “Click it” while the gold outline is visible. Each highlight allows one click or right click within 20 seconds. Tiny rechecks the original target and skips replaced, covered or hidden controls, caption-only matches, fields, forms and obvious actions such as deleting an item. Sites can ignore synthetic events or use them to change data. Use these commands only on sites you trust.
+**Check the highlight before clicking.** Try “Highlight Search” on Meridian, then “Click it” while the gold outline is visible. Each highlight allows one click or right click within 20 seconds. Tiny checks the original element, its label and any destination again. A changed, covered or hidden target needs a new highlight. For plain text, conflicting labels, fields, forms, unverified links or controls that could change data, the bar explains why Tiny stopped. Sites can ignore synthetic events or use them to change data. Use these commands only on sites you trust.
 
 **Screenshots can include private details**, even in areas excluded from search. Tiny uses its existing temporary tab access (`activeTab`). If the browser denies capture, click Tiny’s toolbar icon on that tab and retry. No extra permissions are requested.
 

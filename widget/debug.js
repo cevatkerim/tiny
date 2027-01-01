@@ -154,8 +154,8 @@ function commandEntry(row) {
     notes.push((matches ? 'Matched ' + number(matches) + ' of ' : 'No exact label among ') +
       number(count) + (count === 1 ? ' page control' : ' page controls') + (matches ? ' by name.' : '.'));
     if (row.controls.caption) notes.push(row.controls.toolbar
-      ? 'Found a visible toolbar caption. Highlight only.'
-      : 'Found a local control. Highlight only.');
+      ? 'Found a visible toolbar caption.'
+      : 'Found a local control.');
   }
   if (row.articles) {
     const { count, matches } = row.articles;

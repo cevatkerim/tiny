@@ -95,7 +95,7 @@ try {
     await row.waitFor();
     assert.equal(await row.count(), 1);
   }
-  await ui('.row').filter({ hasText: 'Project 2Toolbar · highlight only' }).waitFor();
+  await ui('.row').filter({ hasText: 'Project 2Toolbar · local label' }).waitFor();
   assert.doesNotMatch(JSON.stringify(storage), /opaqueFixtureValueForToolbarOnly|unread messages|new notifications/);
 
   // Some app shells have no header, nav, ARIA role or link at all. The

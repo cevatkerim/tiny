@@ -3,7 +3,7 @@
   "incognito": "split",
   "name": "Tiny Assistant",
   "description": "Find pages by meaning, highlight controls and navigate by voice. Local speech and search with optional linked page indexing.",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "sidePanel", "storage", "offscreen"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],

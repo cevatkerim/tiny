@@ -47,7 +47,6 @@ try {
   const clicks = () => site.evaluate(() => window.clicked);
   const highlight = label => ask(label, /Highlighted/);
   const stale = /highlight expired or changed/i;
-  const manual = /manual click/;
   // The Debug and voice windows on portable builds have their own tab ID.
   // Commands must target the authorized site and bypass model inference.
   await background.evaluate(portable => {
@@ -94,9 +93,12 @@ try {
   await ask('Click', /Clicked/);
   assert.ok(await site.evaluate(() => window.second));
 
-  for (const label of ['Continue', 'Finish', 'Delete project', 'Buy now', 'Preferences']) {
+  for (const [label, expected] of [
+    ['Continue', /form/i], ['Finish', /form/i], ['Delete project', /change data/i],
+    ['Buy now', /change data/i], ['Preferences', /change data/i],
+  ]) {
     await highlight(label);
-    await ask('click', manual);
+    await ask('click', expected);
   }
   assert.ok(!await site.evaluate(() => window.submitted));
   await highlight('Details');
@@ -196,6 +198,45 @@ try {
   assert.ok(await preview.locator('#save').isHidden());
   await preview.close();
 
+  // Custom elements can carry the only visible label of an ordinary native
+  // control. Keep these out of direct navigation and require a second command.
+  await site.evaluate(() => {
+    document.querySelector('nav').insertAdjacentHTML('beforeend', `
+      <a id="library" href="/library"><nav-label>Library</nav-label></a>
+      <button id="browse"><nav-label>Browse</nav-label></button>
+      <button title="Open viewer">Viewer</button>
+      <button aria-pressed="false">Mentions</button>
+      <a href="/news" target="_blank"><nav-label>Breaking news</nav-label></a>
+      <span style="cursor:pointer">Archives</span>`);
+  });
+  await highlight('Browse');
+  assert.deepEqual(await clicks(), ['Details', 'News']);
+  await ask('Click it.', /Clicked/);
+  assert.deepEqual(await clicks(), ['Details', 'News', 'Browse']);
+  await highlight('Browse');
+  await site.locator('#browse').evaluate(el => el.setAttribute('data-method', 'post'));
+  await ask('Click it', /change data|changed/i);
+  await highlight('Viewer');
+  await ask('Click it', /labels/i);
+  await highlight('Mentions');
+  await ask('Click it', /filter|toggle/i);
+  await highlight('Breaking news');
+  await ask('Click it', /link/i);
+  await highlight('Archives');
+  await ask('Click it', /caption|text/i);
+  assert.deepEqual(await clicks(), ['Details', 'News', 'Browse']);
+  await highlight('Open Library');
+  assert.ok(await bar('.follow').isHidden());
+  await site.locator('#library').evaluate(el => el.href = '/elsewhere');
+  await ask('Click it', stale);
+  await ask('Click it', /Highlight a link or button first/);
+  assert.equal(site.url(), app.siteOrigin + '/');
+  await site.locator('#library').evaluate(el => el.href = '/library');
+  await highlight('Library');
+  await type('Click it');
+  await site.waitForURL(app.siteOrigin + '/library');
+  await site.goBack();
+  await site.waitForURL(app.siteOrigin + '/');
   await highlight('Products');
   await type('click');
   await site.waitForURL(app.siteOrigin + '/products');

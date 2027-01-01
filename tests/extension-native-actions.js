@@ -62,7 +62,7 @@ try {
     contentType: 'text/html',
     body: `<!doctype html>
       <style>body { margin: 0; height: 300vh; background: linear-gradient(white 100vh, #1869b6 100vh) }</style>
-      <main><button type="button">View details</button></main>
+      <main><button type="button"><app-label>View details</app-label></button></main>
       <script>
         window.clicks = window.menus = 0;
         const button = document.querySelector('button');
