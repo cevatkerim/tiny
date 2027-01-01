@@ -1,13 +1,15 @@
 import {
   createElement, Captions, ChevronDown, CircleAlert, Copy, Download,
   FileText, Globe, History, Mic, Moon, Pause, Play, ShieldCheck,
-  Sparkles, Square, Sun, Trash2, Wrench, X,
+  Sparkles, Square, Sun, Timer, Trash2, Wrench, X,
 } from 'lucide';
 import { asset, Capture, microphone } from './audio';
 import { applyEvents, clock, exportText, wordsToText } from './transcript';
+import { mountTiming, TranscriptTiming } from './timing';
 import { createWave } from './wave';
 import { beginAssistant, setupAssistant, showReplies } from './assistant';
 import './style.css';
+import './timing.css';
 
 const icons = { Captions, ChevronDown, CircleAlert, Copy, Download, FileText, Globe,
   History, Mic, Moon, Pause, Play, ShieldCheck, Sparkles, Square, Trash2, Wrench, X };
@@ -27,6 +29,7 @@ for (const dialog of document.querySelectorAll('dialog')) {
 const device = el('device');
 const language = el('language');
 const wave = createWave(el('wave'));
+const renderTiming = mountTiming(document.querySelector('.transcript'), icon(Timer));
 const sessions = [];
 let worker, capture, assistant, current, toastTimer;
 let mode = 'loading';
@@ -63,6 +66,7 @@ function setMode(next) {
 }
 
 function render() {
+  renderTiming(current?.timing);
   const words = current?.words ?? [];
   const draft = current?.draft ?? [];
   const count = words.length + draft.length;
@@ -120,9 +124,11 @@ function init() {
           break;
         case 'events':
           applyEvents(current, data.events, assistant?.commit);
+          current.timing.draft(current.draft);
           render();
           break;
         case 'stopped':
+          current.timing.finish();
           assistant?.finish();
           if (current.words.length) sessions.unshift(current);
           wave.reset(false);
@@ -181,6 +187,7 @@ async function start(sample) {
       onError: message => stop(message),
       onAudio: samples => {
         if (session !== capture) return;
+        if (!current.samples) current.timing.audio(samples.length);
         current.samples += samples.length;
         const time = clock(current.samples / 16000);
         if (el('timer').textContent !== time) el('timer').textContent = time;
@@ -200,7 +207,10 @@ async function start(sample) {
     return;
   }
   assistant?.close();
-  current = { sample, lang: sample ? 'en' : language.value, date: new Date(), words: [], draft: [], samples: 0 };
+  current = {
+    sample, lang: sample ? 'en' : language.value, date: new Date(),
+    words: [], draft: [], samples: 0, timing: new TranscriptTiming(),
+  };
   assistant = beginAssistant(current);
   showReplies(current);
   setMode(sample ? 'sample' : 'recording');
@@ -212,6 +222,8 @@ async function start(sample) {
 
 async function stop(error) {
   if (!active()) return;
+  current.timing.stop();
+  renderTiming(current.timing);
   if (error) showError(error);
   setMode('stopping');
   const session = capture;
@@ -235,7 +247,10 @@ el('pause').onclick = async () => {
   el('pause').disabled = true;
   try {
     await session.pause(pause);
-    if (capture === session && active()) setMode(pause ? 'paused' : current.sample ? 'sample' : 'recording');
+    if (capture === session && active()) {
+      current.timing.pause(pause);
+      setMode(pause ? 'paused' : current.sample ? 'sample' : 'recording');
+    }
   } catch { stop('Audio was interrupted. Start a new recording.'); }
   finally { el('pause').disabled = false; }
 };
@@ -341,6 +356,9 @@ window.addEventListener('pagehide', () => {
   assistant?.close();
 });
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
-setupAssistant();
+setupAssistant(() => {
+  assistant?.close();
+  assistant = undefined;
+});
 listDevices();
 init();

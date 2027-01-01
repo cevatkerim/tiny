@@ -1,0 +1,21 @@
+#asr-timing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 22px;
+  padding: 11px 28px 13px;
+  border-top: 1px solid var(--line);
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 475;
+  line-height: 1.5;
+}
+#asr-timing span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap }
+#asr-timing svg { width: 15px; height: 15px }
+#asr-timing strong { color: var(--copy); font-weight: 570; font-variant-numeric: tabular-nums }
+@media (max-width: 700px) {
+  #asr-timing { padding: 10px 19px; gap: 4px 16px }
+}
+@media (max-width: 400px) {
+  #asr-timing { padding-inline: 12px; font-size: 11px; gap: 4px 12px }
+  #asr-timing svg { display: none }
+}

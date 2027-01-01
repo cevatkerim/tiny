@@ -96,6 +96,54 @@ test('delegates a minimal request, computes server-side and disables further cal
   assert.equal(ui.at(-1).type, 'done')
 })
 
+test('uses the OpenRouter key and routes for both Realtime and delegated lookups', async t => {
+  const openRouterKey = 'sk-or-demo-key-1234'
+  const requests = []
+  const { turn, socket, sent, ui, ready, receive, finish } = setup(t, {
+    openaiKey: undefined, openRouterKey,
+    fetchImpl: async (url, opts) => {
+      requests.push({ url, ...opts, body: JSON.parse(opts.body) })
+      return toolReply('convert_units', { value: 20, from: 'miles', to: 'kilometers' })
+    },
+  })
+  assert.equal(socket.url, 'wss://openrouter.ai/api/alpha/realtime?model=openai/gpt-realtime-2.1-mini')
+  assert.equal(socket.config.headers.Authorization, 'Bearer ' + openRouterKey)
+  receive({ type: 'error', error: { code: 'session_option_ignored' } })
+  ready()
+  assert.deepEqual(ui, [{ type: 'ready' }])
+  assert.equal(sent[0].session.tools[0].name, 'delegate_lookup')
+  turn('My commute is twenty miles. How many kilometers is that?')
+  finish(delegate())
+  await setImmediate()
+  assert.equal(requests.length, 1)
+  const [lookup] = requests
+  assert.equal(lookup.url, 'https://openrouter.ai/api/v1/chat/completions')
+  assert.equal(lookup.headers.Authorization, 'Bearer ' + openRouterKey)
+  assert.equal(lookup.redirect, 'error')
+  assert.equal(lookup.body.model, 'mistralai/mistral-5-nano')
+  assert.equal(lookup.body.messages.at(-1).content, '20 miles to kilometers')
+  assert.doesNotMatch(JSON.stringify(lookup.body), /commute/)
+  assert.equal(JSON.parse(sent[3].item.output).result, 32.18688)
+  assert.equal(sent[4].response.tool_choice, 'none')
+  finish(message('About 32.2 kilometers.'))
+  assert.equal(ui.at(-1).type, 'done')
+  assert.doesNotMatch(JSON.stringify([ui, sent, lookup.body]), /sk-or-/)
+})
+
+test('OpenRouter handshake failures provide guidance without exposing credentials', t => {
+  for (const [statusCode, hint] of [[401, /key/i], [402, /credit/i], [403, /alpha/i], [429, /rate/i]]) {
+    const { socket, ui } = setup(t, { openRouterKey: 'sk-or-demo-key-1234' })
+    const resume = t.mock.fn()
+    socket.emit('unexpected-response', {}, { statusCode, resume })
+    assert.equal(resume.mock.callCount(), 1)
+    assert.ok(socket.closed)
+    assert.equal(ui.length, 1)
+    assert.equal(ui[0].type, 'error')
+    assert.match(ui[0].message, hint)
+    assert.doesNotMatch(JSON.stringify(ui), /sk-or-/)
+  }
+})
+
 test('can look up local time by IANA zone', async t => {
   const { ready, turn, finish, sent, ui } = setup(t, {
     mistralKey: 'secret', fetchImpl: async () => toolReply('get_current_time', { timeZone: 'Asia/Tokyo' }),

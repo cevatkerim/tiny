@@ -12,8 +12,8 @@
       <div class="topbar">
         <div class="logotype"><img src="/mark.svg" width="35" height="35" alt="" />TinyASR</div>
         <div class="tools">
-          <button id="assistant" class="quiet" aria-pressed="false" aria-haspopup="dialog"><i data-icon="Sparkles"></i>Assistant</button>
-          <button id="history" class="quiet"><i data-icon="History"></i>History</button>
+          <button id="assistant" class="quiet" aria-pressed="false" aria-haspopup="dialog" title="Assistant settings"><i data-icon="Sparkles"></i>Assistant</button>
+          <button id="history" class="quiet" title="History"><i data-icon="History"></i>History</button>
           <span class="divider"></span>
           <button id="theme" class="icon" aria-label="Switch to dark mode" title="Switch to dark mode"><i data-icon="Moon"></i></button>
         </div>
@@ -61,6 +61,7 @@
         </div>
       </section>
 
+      <div class="conversation">
       <section class="panel transcript" aria-labelledby="transcript-title">
         <div class="toolbar">
           <h2 id="transcript-title">Transcript</h2>
@@ -102,8 +103,16 @@
           <h2 id="replies-title">Assistant</h2>
           <span id="reply-status" role="status"></span>
         </div>
-        <div id="reply-list" aria-live="polite"></div>
+        <div class="reply-body">
+          <p id="reply-hint">Replies will appear when you finish a phrase.</p>
+          <div id="reply-list" aria-live="polite"></div>
+        </div>
+        <div class="reply-details">
+          <span id="reply-model"></span>
+          <span id="response-time" title="Time from sending the last turn to receiving the first visible reply text."></span>
+        </div>
       </section>
+      </div>
       <footer><i data-icon="ShieldCheck"></i><span id="privacy">Audio stays on your device</span></footer>
     </main>
 
@@ -112,15 +121,33 @@
         <h2 id="ai-title">Realtime assistant</h2>
         <button class="icon" data-close aria-label="Close assistant settings"><i data-icon="X"></i></button>
       </div>
-      <p>When enabled, the assistant sends finalized transcript text to OpenAI and streams replies below your transcript. Audio stays on this device.</p>
-      <div class="provider"><i data-icon="Sparkles"></i><strong>GPT Realtime 2.1 mini</strong><small id="openai-state"></small></div>
-      <div class="provider"><i data-icon="Wrench"></i><strong>Mistral 5 Nano</strong><small id="mistral-state"></small></div>
-      <p id="ai-info">Checking server configuration…</p>
-      <p id="tool-info" hidden>Time and unit conversion requests may also go to Mistral. Try asking “What time is it in Tokyo?”</p>
-      <div class="dialog-buttons">
-        <button class="action secondary" data-close>Close</button>
-        <button id="ai-toggle" class="action primary" hidden>Enable assistant</button>
-      </div>
+      <p>Get streaming replies to finalized speech. Your microphone audio stays on this device.</p>
+      <form id="ai-form" autocomplete="off">
+        <label for="ai-model">Model</label>
+        <select id="ai-model">
+          <optgroup label="OpenRouter">
+            <option value="mistralai/mistral-5-nano">Mistral 5 Nano</option>
+            <option value="openai/gpt-5.4-nano">GPT-5.4 Nano</option>
+            <option value="openai/gpt-4.1-mini">GPT-4.1 Mini</option>
+            <option id="or-realtime" value="openai/gpt-realtime-2.1-mini" hidden disabled>GPT Realtime 2.1 mini · Alpha</option>
+          </optgroup>
+          <option value="server" id="server-model" hidden disabled>GPT Realtime 2.1 mini · Server key</option>
+        </select>
+        <div id="key-field">
+          <div class="key-label">
+            <label for="ai-key">OpenRouter API key</label>
+            <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">Get a key ↗</a>
+          </div>
+          <input id="ai-key" autocomplete="off" type="password" maxlength="520" spellcheck="false" autocapitalize="off" placeholder="sk-or-v1-…" aria-describedby="key-info" />
+          <p id="key-info">Kept in memory until you disable the assistant or reload this tab.</p>
+        </div>
+        <p id="ai-info"></p>
+        <p id="ai-error" role="alert" hidden></p>
+        <div class="dialog-buttons">
+          <button id="ai-disable" type="button" class="action secondary" hidden>Disable</button>
+          <button id="ai-toggle" type="submit" class="action primary">Enable assistant</button>
+        </div>
+      </form>
     </dialog>
     <dialog id="sessions" aria-labelledby="sessions-title">
       <div class="dialog-title">

@@ -16,25 +16,41 @@ Open the local address printed by Vite. Choose **Try sample** for 15 seconds of 
 - The bundled pack covers **English, Russian and Ukrainian**. Select one per recording. The sample always uses English.
 - History lives in the current tab's memory and disappears on reload. Opening a transcript and clearing it removes that entry. The app does not save microphone audio.
 - Microphone access requires a secure context, typically HTTPS or localhost. This app needs AudioWorklet, WebAssembly SIMD and DecompressionStream. Let the browser use the microphone when prompted.
-- For local use without Node, open the generated `portable/TinyASR.html` in a recent browser. If your browser restricts local files, serve that directory with `python3 -m http.server 3000 --bind 127.0.0.1 --directory portable` and open [TinyASR](http://127.0.0.1:3000/TinyASR.html). The portable version includes all speech assets and has no cloud assistant.
+- For local use without Node, open the generated `portable/TinyASR.html` in a recent browser. If your browser restricts local files, serve that directory with `python3 -m http.server 3000 --bind 127.0.0.1 --directory portable` and open [TinyASR](http://127.0.0.1:3000/TinyASR.html). The portable version includes all speech assets. Its optional OpenRouter chat modes need an internet connection.
 
-## Optional assistant
+## Read the latency
 
-The local Vite server reads two variables from the shell or an untracked `.env.local` at the project root. Add your own keys only on your machine. Never prefix them with `VITE_` or put them in the browser.
+- **First draft** estimates the delay between the start of the first word and the first visible draft. It uses the model's word timestamp and a 40 ms audio frame clock, excluding microphone setup, initial silence and manual pauses.
+- **Stop to final** measures the time between stopping or reaching the end of the sample and receiving the final transcript.
+- **First text** in the assistant panel measures the most recent request from submission to first visible text. The speaker also experiences the time TinyASR waits to finalize a turn, the short grouping interval and any pending requests. For an end-to-end comparison, repeat a short question, pause and wait for the assistant to answer before speaking again.
+
+## Use an OpenRouter key
+
+Click **Assistant**, select a model, enter your [OpenRouter key](https://openrouter.ai/settings/keys) and choose **Enable assistant**. The app checks the key against OpenRouter's key endpoint without generating a response. Use a personal key with a spending limit. Disable the assistant or reload the tab to forget the key. Credentials never enter the transcript, browser storage, logs, project files or URL.
+
+| Model | Where the key and text go | Tools |
+| --- | --- | --- |
+| Mistral 5 Nano (default), GPT-5.4 Nano or GPT-4.1 Mini | The browser calls [OpenRouter streaming chat](https://openrouter.ai/docs/api_reference/streaming) directly with the new turn and up to five preceding exchanges. | The selected model can request local time and unit conversions in the browser. |
+| GPT Realtime 2.1 mini · Alpha | The local Vite bridge receives the key in memory for that WebSocket session and connects to [OpenRouter Realtime](https://openrouter.ai/docs/guides/overview/multimodal/realtime). This requires Realtime alpha access in the Global region. | GPT can delegate time and conversion requests to Mistral 5 Nano via the same OpenRouter key. |
+
+The Realtime option is available through the loopback server and forwarded preview. The static and portable builds support the three chat models. If an account lacks alpha access, select a chat model manually. The app never falls back to another paid model automatically.
+
+The assistant only receives finalized text. Audio stays on the device. It groups commits received within 200 ms, flushes any remainder at stop, and ignores draft revisions. A long utterance may remain a draft until a pause or stop. Every recording or sample starts a new conversation. Moving to a different transcript or starting a new session cancels pending replies. Enabling the assistant also applies to the sample. Provider billing and data policies apply.
+
+## Optional direct provider keys
+
+To use GPT Realtime through OpenAI directly, add the following variables to the shell or an untracked `.env.local` at the project root. Keep these server credentials out of the frontend and never prefix them with `VITE_`.
 
 ```dotenv
 OPENAI_API_KEY=
 MISTRAL_API_KEY=
 ```
 
-Restart Vite and choose **Assistant → Enable assistant**. OpenAI alone enables streaming text replies. The Mistral key adds time and unit conversions. With both keys, ask “What time is it in Tokyo?” or “How many kilometers are in twenty miles?”
+Restart Vite and choose **Assistant → GPT Realtime 2.1 mini · Server key**. The OpenAI key enables text-only [Realtime](https://developers.openai.com/api/docs/guides/realtime-conversations/) replies. Adding the Mistral key enables delegation. Try “What time is it in Tokyo?” or “How many kilometers are in twenty miles?”
 
-- A recording creates a new WebSocket conversation. Enabling the assistant applies to subsequent recordings and sample playback in the tab until disabled or reloaded. The server verifies the local host, peer address and WebSocket Origin. There is no public assistant endpoint in the static build.
-- The browser sends **only committed text** to the local server. It groups commits received within 450 ms, flushes any remainder at stop, and ignores revisions for assistant input. A long utterance may remain a draft until a pause or stop. Replies appear below the transcript. Starting another recording or switching history entries cancels pending replies.
-- The server sends text to [GPT Realtime 2.1 mini](https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini/) over the [Realtime API](https://developers.openai.com/api/docs/guides/realtime-conversations/). Replies stream as text. It never sends microphone audio to OpenAI. Ordinary conversation uses no Mistral calls.
-- With delegation enabled, GPT can call `delegate_lookup`. The server sends the lookup request generated by GPT (up to 500 characters) to [Mistral 5 Nano](https://docs.mistral.ai/models/mistral-5-nano) for [function selection](https://docs.mistral.ai/inference/conversations/function-calling). That request can include details from the conversation. The server validates the chosen function and arguments, computes the time or converts length, mass or temperature locally, and returns the result to GPT. It accepts no code, URLs or arbitrary tool names. Further tool calls are disabled for the follow-up.
-- Provider billing and data policies apply to cloud requests. A lookup adds a model round trip and a GPT follow-up. For just two functions, direct GPT tool calls may be faster and cheaper overall. Delegation is useful to evaluate if the tool library or tool-specific context grows.
-- This is a local prototype. Before offering a shared service, add user authentication, limits per user, consent and retention rules, and session rollover for the Realtime API's 60-minute maximum. The assistant bounds its queue and times out stalled requests. If the assistant disconnects, local transcription continues.
+For either Realtime route, the server verifies the local host, peer address and WebSocket origin. GPT can call `delegate_lookup` with a request up to 500 characters. This may include details from the conversation. The bridge sends that request to [Mistral 5 Nano](https://docs.mistral.ai/models/mistral-5-nano) for [function selection](https://docs.mistral.ai/inference/conversations/function-calling), validates the arguments and computes the result locally. Further calls are disabled for the follow-up. Delegation adds an extra model call and a GPT follow-up. Direct time and unit tools may be cheaper and faster.
+
+This is a local prototype. Before offering a shared service, add authentication, usage limits per user, consent and retention rules, and session rollover. Realtime sessions currently last up to 30 minutes on OpenRouter and 60 minutes on OpenAI. If the assistant disconnects, local transcription continues.
 
 ## Speech pipeline and observations
 
@@ -50,7 +66,7 @@ npm run portable
 npm run test:browser
 ```
 
-The build verifies the pinned binary hashes. `npm run build` emits a static site in `dist/` suitable for serving at an HTTPS origin root. `npm run portable` also emits the self-contained HTML. `npm run preview` serves the production frontend with the same optional localhost bridge. For automated tests set `CHROME_BIN` to a Chromium executable if it is not at `/usr/bin/chromium`. The browser test serves the portable file in isolation on loopback. It exercises the real model, a simulated microphone with recorded speech, pause/resume, denied permission, transcript exports and a simulated assistant connection. Unit tests cover provider protocol handling with fake services, tool validation and subtitle formatting.
+The build verifies the pinned binary hashes. `npm run build` emits a static site in `dist/` suitable for serving at an HTTPS origin root. `npm run portable` also emits the self-contained HTML. `npm run preview` serves the production frontend with the same optional localhost bridge. For automated tests set `CHROME_BIN` to a Chromium executable if it is not at `/usr/bin/chromium`. The browser test serves the portable file in isolation on loopback. It exercises the real model, a simulated microphone with recorded speech, pause/resume, denied permission, transcript exports and a simulated assistant connection. Unit tests cover provider protocols, tool validation, timing and subtitle formatting. To test the OpenRouter settings, run `npm run preview -- --host 127.0.0.1 --port 4173 --strictPort`, then `node tests/preview.js` in another terminal. It uses a simulated microphone and intercepts all OpenRouter requests.
 
 ## Sources and licenses
 

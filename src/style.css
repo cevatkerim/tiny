@@ -312,3 +312,63 @@ dialog p { color: var(--subtle); font-size: 14px; line-height: 1.65; margin-top:
   .toolbar .divider { display: none }
   #empty p { font-size: 13px }
 }
+
+/* Per-tab assistant settings */
+#ai-settings { width: min(458px, 94vw) }
+#ai-form { margin-top: 21px }
+#ai-form label { display: block; font-size: 13px; font-weight: 610; color: var(--copy) }
+#ai-form select, #ai-key {
+  margin-top: 8px; width: 100%; padding: 10px 12px; min-height: 42px;
+  font: inherit; font-size: 14px; letter-spacing: -.01em;
+  color: var(--ink); background: var(--surface); border-radius: 10px; border: 1px solid var(--control);
+}
+#ai-form select:focus, #ai-key:focus { outline: 3px solid #977af737; border-color: var(--accent) }
+.key-label { margin-top: 18px; display: flex; align-items: baseline; justify-content: space-between }
+.key-label a { font-size: 12px; color: var(--accent); text-decoration: none; font-weight: 550 }
+.key-label a:hover { text-decoration: underline }
+#ai-form p { line-height: 1.55; font-size: 13px }
+#ai-form #key-info { font-size: 12px; margin-top: 7px }
+#ai-info { background: var(--dim); border-radius: 10px; padding: 12px 14px; color: var(--copy); margin-top: 17px }
+#ai-error { color: #da3e57; font-weight: 500 }
+.dark #ai-error { color: #ff8a9b }
+#ai-form .dialog-buttons { margin-top: 19px }
+#ai-toggle { flex: 1 }
+
+/* Keep live replies in view alongside the transcript. */
+.conversation { display: grid; grid-template-columns: minmax(0, 1fr) }
+.conversation:has(#replies:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px }
+.conversation:has(#replies:not([hidden])) .toolbar { padding-inline: 19px; gap: 8px; min-height: 62px }
+.conversation:has(#replies:not([hidden])) .toolbar .quiet { width: 36px; padding: 0 }
+.conversation:has(#replies:not([hidden])) .toolbar .quiet span,
+.conversation:has(#replies:not([hidden])) #export svg:last-child { display: none }
+.transcript, #replies { display: flex; flex-direction: column; min-width: 0 }
+.sheet, .reply-body { flex: 1 }
+.reply-body { display: grid; align-items: start; min-height: 120px }
+#reply-hint { color: var(--subtle); padding: 20px; font-size: 14px; text-align: center; align-self: center }
+#reply-list { overflow-y: auto }
+#reply-list:has(p:only-child:empty) { min-height: 110px }
+#reply-list p:empty::after { content: '•••'; color: var(--accent); letter-spacing: 4px }
+#reply-status { overflow-wrap: anywhere; padding-block: 9px; line-height: 1.45; max-width: 63% }
+.reply-details { padding: 11px 22px 13px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 13px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 475; color: var(--subtle); line-height: 1.5 }
+#response-time { color: var(--copy); font-variant-numeric: tabular-nums }
+@media (max-width: 840px) {
+  .conversation:has(#replies:not([hidden])) { grid-template-columns: minmax(0, 1fr); gap: 0 }
+  .conversation:has(#replies:not([hidden])) .sheet { min-height: 90px }
+  .conversation:has(#replies:not([hidden])) #empty svg { display: none }
+  .conversation:has(#replies:not([hidden])) .toolbar { min-height: 50px }
+  .conversation:has(#replies:not([hidden])) :is(#reply-list,#result) { max-height: 22vh; padding: 13px 18px; font-size: 16px }
+  #reply-status { font-size: 12px; max-width: 56% }
+  .reply-body { min-height: 78px }
+  .reply-details { padding: 9px 18px }
+}
+@media (max-width: 490px) {
+  #ai-form select, #ai-key { font-size: 16px }
+  #ai-settings { padding: 21px }
+  #assistant { font-size: 12px; gap: 5px; width: auto; padding: 0 7px }
+  .conversation:has(#replies:not([hidden])) .toolbar { padding-inline: 13px; gap: 6px }
+  .conversation:has(#replies:not([hidden])) .toolbar .quiet { width: 31px }
+}
+@media (max-width: 351px) {
+  .topbar .divider { display: none }
+  .conversation:has(#replies:not([hidden])) #count { display: none }
+}

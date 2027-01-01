@@ -2,8 +2,8 @@ import { defineConfig, loadEnv } from 'vite';
 import { WebSocketServer } from 'ws';
 import { createAssistant } from './server/assistant.js';
 
-// Only a local development/preview server with credentials can use AI.
-// The static dist/ and single-file builds need no server or API keys.
+// The Realtime routes are loopback-only. Ordinary OpenRouter text requests
+// go directly from the user's browser to OpenRouter, bypassing this plugin.
 export function assistantPlugin(keys, connect = createAssistant) {
   function attach({ httpServer, middlewares }) {
     function local(request) {
@@ -15,14 +15,16 @@ export function assistantPlugin(keys, connect = createAssistant) {
       const enabled = local(req) && Boolean(keys.openaiKey);
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Cache-Control', 'no-store');
-      res.end(JSON.stringify({ enabled, tools: enabled && Boolean(keys.mistralKey) }));
+      res.end(JSON.stringify({ enabled, tools: enabled && Boolean(keys.mistralKey), openRouterRealtime: local(req) }));
     });
-    if (!httpServer || !keys.openaiKey) return;
+    if (!httpServer) return;
     const wss = new WebSocketServer({ noServer: true, maxPayload: 16_384 });
     httpServer.on('upgrade', (req, socket, head) => {
-      if (req.url !== '/api/assistant') return;
+      const viaRouter = req.url === '/api/assistant/openrouter';
+      if (!viaRouter && req.url !== '/api/assistant') return;
       const scheme = req.socket.encrypted ? 'https' : 'http';
-      if (!local(req) || req.headers.origin !== scheme + '://' + req.headers.host || wss.clients.size >= 3) {
+      if ((!viaRouter && !keys.openaiKey) || !local(req) ||
+          req.headers.origin !== scheme + '://' + req.headers.host || wss.clients.size >= 3) {
         socket.destroy();
         return;
       }
@@ -31,20 +33,35 @@ export function assistantPlugin(keys, connect = createAssistant) {
           if (client.readyState === client.OPEN) client.send(JSON.stringify(message));
         }
         let assistant;
-        client.on('close', () => assistant?.close());
+        const deadline = setTimeout(() => client.terminate(), 8000);
+        client.on('close', () => {
+          clearTimeout(deadline);
+          assistant?.close();
+        });
         client.on('error', () => client.terminate());
-        try {
-          assistant = connect({ ...keys, send });
-          client.on('message', (message, binary) => {
-            if (binary) return client.close(1003);
-            const text = message.toString().trim();
-            if (!text || text.length > 4000) return client.close(1008);
-            assistant.turn(text);
-          });
-        } catch {
-          send({ type: 'error', message: 'Assistant setup failed. Check your server configuration.' });
-          client.close();
+        function start(credentials) {
+          clearTimeout(deadline);
+          try {
+            assistant = connect({ ...credentials, send });
+            client.on('message', (message, binary) => {
+              if (binary) return client.close(1003);
+              const text = message.toString().trim();
+              if (!text || text.length > 4000) return client.close(1008);
+              assistant.turn(text);
+            });
+          } catch {
+            send({ type: 'error', message: 'Assistant setup failed. Check your server configuration.' });
+            client.close();
+          }
         }
+        if (!viaRouter) return start(keys);
+        // Only this route expects a credential as the first frame. Never put
+        // it in a URL, a log, server configuration, or the conversation.
+        client.once('message', (message, binary) => {
+          const key = message.toString();
+          if (binary || !/^sk-or-[A-Za-z0-9_.-]{8,512}$/.test(key)) return client.close(1008);
+          start({ openRouterKey: key });
+        });
       });
     });
   }

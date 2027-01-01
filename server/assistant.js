@@ -1,82 +1,16 @@
 import WebSocket from 'ws'
+import { globalAgent } from 'node:https'
+import { delegate, lookupTools, parseArgs, runLookup } from '../src/lookups.js'
 
-const delegate = {
-  type: 'function',
-  name: 'delegate_lookup',
-  description: 'Use for current local time in a named place or a length, mass or temperature conversion. Include only the lookup request.',
-  parameters: {
-    type: 'object',
-    properties: { request: { type: 'string' } },
-    required: ['request'],
-    additionalProperties: false,
-  },
-}
-
-// Each family shares a base unit. Convert temperatures through Celsius.
-const units = {
-  meters: ['length', 1], kilometers: ['length', 1000], centimeters: ['length', 0.01],
-  miles: ['length', 1609.344], feet: ['length', 0.3048], inches: ['length', 0.0254],
-  kilograms: ['mass', 1], grams: ['mass', 0.001], pounds: ['mass', 0.45359237],
-  celsius: ['temperature', 1], fahrenheit: ['temperature', 5 / 9, 32],
-}
-const unit = { type: 'string', enum: Object.keys(units) }
-function tool(name, description, properties) {
-  return {
-    type: 'function',
-    function: {
-      name, description,
-      parameters: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false },
-    },
-  }
-}
-const lookupTools = [
-  tool('get_current_time', 'Get the current date and time in an IANA time zone.', {
-    timeZone: { type: 'string', description: 'IANA name such as Asia/Tokyo' },
-  }),
-  tool('convert_units', 'Convert between two units of the same kind.', {
-    value: { type: 'number' }, from: unit, to: unit,
-  }),
-]
-
-function parseArgs(call) {
-  const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments
-  const schema = [delegate, ...lookupTools.map(t => t.function)].find(t => t.name === call.name)
-  const keys = schema?.parameters.required
-  if (!keys || !args || typeof args !== 'object' || Array.isArray(args) ||
-      Object.keys(args).length !== keys.length || !keys.every(key => Object.hasOwn(args, key))) {
-    throw new Error('Invalid tool arguments')
-  }
-  return args
-}
-
-// Never execute arbitrary model-selected code, URLs or function names.
-function runLookup(call, send) {
-  const { timeZone, value, from, to } = parseArgs(call)
-  if (call.name === 'get_current_time' && typeof timeZone === 'string' &&
-      /^(UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){1,2})$/.test(timeZone) && timeZone.length <= 64) {
-    const format = new Intl.DateTimeFormat('en-US', { timeZone, dateStyle: 'medium', timeStyle: 'short' })
-    send({ type: 'tool', name: 'Current time' })
-    return { timeZone, time: format.format(new Date()) }
-  }
-  if (call.name === 'convert_units' && Number.isFinite(value) && Math.abs(value) <= 1e12 &&
-      unit.enum.includes(from) && unit.enum.includes(to) && units[from][0] === units[to][0]) {
-    const [, scale, offset = 0] = units[from]
-    const [, newScale, newOffset = 0] = units[to]
-    send({ type: 'tool', name: 'Unit conversion' })
-    const result = (value - offset) * scale / newScale + newOffset
-    return { value, from, to, result: Number(result.toPrecision(10)) }
-  }
-  throw new Error('Unsupported lookup')
-}
-
-async function lookup(call, key, fetchImpl, signal, send) {
+async function lookup(call, key, fetchImpl, signal, send, viaRouter) {
   const { request } = parseArgs(call)
   if (typeof request !== 'string' || !request.trim() || request.length > 500) throw new Error('Invalid request')
-  const res = await fetchImpl('https://api.mistral.ai/v1/chat/completions', {
+  const url = viaRouter ? 'https://openrouter.ai/api/v1/chat/completions' : 'https://api.mistral.ai/v1/chat/completions'
+  const res = await fetchImpl(url, {
     method: 'POST', redirect: 'error', signal,
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'mistral-5-nano', max_tokens: 1024, parallel_tool_calls: false,
+      model: viaRouter ? 'mistralai/mistral-5-nano' : 'mistral-5-nano', max_tokens: 1024, parallel_tool_calls: false,
       messages: [
         { role: 'system', content: 'Select exactly one matching tool for this lookup. If information is missing or unsupported, do not call a tool. Never guess missing values.' },
         { role: 'user', content: request },
@@ -92,8 +26,11 @@ async function lookup(call, key, fetchImpl, signal, send) {
 }
 
 export function createAssistant({
-  openaiKey, mistralKey, send, WebSocketImpl = WebSocket, fetchImpl = fetch, timeoutMs = 30_000,
+  openaiKey, mistralKey, openRouterKey, send, WebSocketImpl = WebSocket, fetchImpl = fetch, timeoutMs = 30_000,
 }) {
+  const viaRouter = Boolean(openRouterKey)
+  const lookupKey = openRouterKey || mistralKey
+  const provider = viaRouter ? 'OpenRouter' : 'OpenAI'
   const queue = []
   const controller = new AbortController()
   let state = 'connecting'
@@ -108,7 +45,7 @@ export function createAssistant({
     socket?.terminate()
   }
 
-  function fail(message = 'The assistant connection failed. Check your OpenAI key and try again.') {
+  function fail(message = 'The assistant connection failed. Check your ' + provider + ' access and try again.') {
     if (state === 'closed') return
     close()
     send({ type: 'error', message })
@@ -129,7 +66,7 @@ export function createAssistant({
     waitForReply()
     write({ type: 'conversation.item.create', item })
     write({ type: 'response.create', response: {
-      output_modalities: ['text'], tool_choice: mistralKey && !followUp ? 'auto' : 'none',
+      output_modalities: ['text'], tool_choice: lookupKey && !followUp ? 'auto' : 'none',
     } })
   }
 
@@ -153,14 +90,17 @@ export function createAssistant({
   async function receive(raw) {
     if (state === 'closed') return
     const event = JSON.parse(raw.toString())
-    if (event.type === 'error') return fail('The assistant could not process this request. Check your OpenAI setup and try again.')
+    if (event.type === 'error') {
+      if (viaRouter && event.error?.code === 'session_option_ignored') return
+      return fail('The assistant could not process this request. Check your ' + provider + ' setup and try again.')
+    }
     if (event.type === 'session.created' && state === 'connecting') {
       state = 'configuring'
       write({ type: 'session.update', session: {
         type: 'realtime', output_modalities: ['text'], max_output_tokens: 1024,
         instructions: 'You are a helpful live conversation partner. Reply naturally to each spoken turn in the speaker’s language in one or two short sentences. Ask briefly if unclear. Never claim to have taken external actions. ' +
-          (mistralKey ? 'Use delegate_lookup for current time in a named place and supported unit conversions. Pass only the necessary details. Skip preambles. If a lookup fails, say so without inventing results.' : 'You have no live data or external tools.'),
-        tools: mistralKey ? [delegate] : [], parallel_tool_calls: false,
+          (lookupKey ? 'Use delegate_lookup for current time in a named place and supported unit conversions. Pass only the necessary details. Skip preambles. If a lookup fails, say so without inventing results.' : 'You have no live data or external tools.'),
+        tools: lookupKey ? [delegate] : [], parallel_tool_calls: false,
       } })
       return
     }
@@ -181,12 +121,12 @@ export function createAssistant({
     const calls = output.filter(item => item.type === 'function_call')
     if (calls.length) {
       const call = calls[0]
-      if (!mistralKey || state !== 'answering' || calls.length !== 1 ||
+      if (!lookupKey || state !== 'answering' || calls.length !== 1 ||
           call.name !== delegate.name || typeof call.call_id !== 'string' || !call.call_id ||
           (call.status && call.status !== 'completed')) return fail('The assistant requested an invalid lookup.')
       state = 'delegating'
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])
-      const result = await lookup(call, mistralKey, fetchImpl, signal, send)
+      const result = await lookup(call, lookupKey, fetchImpl, signal, send, viaRouter)
         .catch(() => ({ error: 'Lookup unavailable or invalid. Do not invent a result.' }))
       if (controller.signal.aborted) return
       if (streamed) send({ type: 'delta', text: ' ' })
@@ -205,9 +145,22 @@ export function createAssistant({
   }
 
   try {
-    if (!openaiKey) throw new Error('Missing key')
-    socket = new WebSocketImpl('wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini', {
-      headers: { Authorization: 'Bearer ' + openaiKey }, maxPayload: 2 * 1024 * 1024,
+    if (!openaiKey && !viaRouter) throw new Error('Missing key')
+    const url = viaRouter ? 'wss://openrouter.ai/api/alpha/realtime?model=openai/gpt-realtime-2.1-mini'
+      : 'wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini'
+    socket = new WebSocketImpl(url, {
+      agent: globalAgent,
+      headers: { Authorization: 'Bearer ' + (openRouterKey || openaiKey) }, maxPayload: 2 * 1024 * 1024,
+    })
+    if (viaRouter) socket.on('unexpected-response', (request, res) => {
+      res.resume()
+      const error = {
+        401: 'OpenRouter rejected this key. Check your assistant settings.',
+        402: 'OpenRouter needs more credits to start Realtime.',
+        403: 'Realtime needs OpenRouter alpha access in the Global region. Try Mistral 5 Nano.',
+        429: 'OpenRouter is rate limiting Realtime. Try again later.',
+      }[res.statusCode]
+      fail(error || 'OpenRouter Realtime could not connect. Try Mistral 5 Nano.')
     })
     socket.on('message', raw => receive(raw).catch(() => fail()))
     socket.on('error', () => fail())
