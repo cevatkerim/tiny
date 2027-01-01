@@ -1,0 +1,28 @@
+// Compare labels and speech across keyboards, scripts and typography. This is
+// for matching only. Never show a folded label to the visitor.
+export function foldLabel(value) {
+  return value.normalize().toLowerCase().replace(/[ʼ’]/g, "'")
+    // Turkish dotted and dotless i differ between capitals, speech and pages.
+    .replace(/ı/g, 'i').replace(/i\u0307/g, 'i')
+    // Optional Arabic and Hebrew vowel marks, stretching, and Persian letters.
+    .replace(/[\u064b-\u0652\u0640\u0591-\u05bd\u05bf-\u05c7]/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+}
+
+// Several scripts have no spaces between words. Use the browser's dictionary
+// for them. Elsewhere keep combining vowel signs attached to their letters.
+const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+let segmenter;
+export function splitWords(value) {
+  if (unspaced.test(value) && globalThis.Intl?.Segmenter) {
+    segmenter ??= new Intl.Segmenter(undefined, { granularity: 'word' });
+    return [...segmenter.segment(value)].filter(part => part.isWordLike).map(part => part.segment);
+  }
+  return value.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) || [];
+}
+
+// “ayarları” should reach “Ayarlar”. Endings vary, so accept a few extra
+// letters after a shared beginning, outside English only.
+export function sameStem(a, b) {
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  return short.length >= 4 && long.length - short.length <= 3 && long.startsWith(short);
+}

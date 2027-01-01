@@ -121,8 +121,8 @@ progress::-webkit-progress-value { background:var(--gold) }
 .brand svg { stroke-width:2.4 }
 .brand span { flex:1; font-weight:550; color:#706d62; font-size:12px }
 .speech { margin-top:12px; border-bottom:1px solid #0002; padding-bottom:9px }
-.speech .line { display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:37px;font-weight:600 }
-.speech select { color-scheme:light; font:inherit; font-size:13px; color:inherit; background:#fff;
+.speech .line { display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:nowrap;min-height:37px;font-weight:600 }
+.speech select { min-width:0; max-width:190px; text-overflow:ellipsis; color-scheme:light; font:inherit; font-size:13px; color:inherit; background:#fff;
   border:1px solid #dedacc; border-radius:9px; padding:5px 8px; cursor:pointer }
 .speech select:focus-visible { outline:2px solid #b27400; outline-offset:2px }
 .speech .hint { margin:5px 0 }

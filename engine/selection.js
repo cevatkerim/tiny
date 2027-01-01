@@ -1,5 +1,5 @@
 import { rank } from './ranking.js';
-import { foldLabel } from './articles.js';
+import { foldLabel } from './fold.js';
 
 // Match only the whole spoken label. A longer question or "an article about
 // notifications" must still reach content search. This step may highlight a
@@ -8,7 +8,7 @@ const polite = /^(?:(?:can|could|would) you )?(?:please,? )?(?:tell me |show me 
 const locationQuestion = /^(?:where (?:can i|do i|could i|would i|i can)|how (?:can i|do i|i can)) (?:find|locate|see|view|access|open|check|review|get to|go to|manage|download) /;
 const commandPrefix = /^(?:show|find|highlight|locate|where(?: is| are|'s)|open|go to|navigate to|take me to|visit|click(?: on)?|filter by) /;
 const controlWord = / (button|link|tab|menu|field|icon|page|section|option|filter|chip|pill)$/;
-const nameKey = text => foldLabel(text).replace(/\s+/g, ' ').trim().replace(/[.!?…]+$/, '').trim();
+const nameKey = text => foldLabel(text).replace(/\s+/g, ' ').trim().replace(/[.!?…؟。！？।۔።]+$/, '').trim();
 
 // A singular “Message” button often starts a conversation with a person.
 // Recognize the spoken noun without treating that action as an inbox.
@@ -47,7 +47,7 @@ export function controlNames(text) {
   if (action.test(phrase)) return [];
   if (!personal && /\b(?:articles?|headlines?|stories|story|posts?|about|regarding|guides?|where|how|what|why|search for|read)\b/.test(subject)) return [];
   return [...new Set([...keys, ...aliases])].filter(key =>
-    key.length <= 48 && /^[\p{L}\p{N}'-]+(?: [\p{L}\p{N}'-]+){0,2}$/u.test(key));
+    key.length <= 48 && /^[\p{L}\p{M}\p{N}'-]+(?: [\p{L}\p{M}\p{N}'-]+){0,2}$/u.test(key));
 }
 
 // A known destination with no usable target should get a control-specific

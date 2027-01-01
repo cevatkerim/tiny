@@ -1,4 +1,4 @@
-import { foldLabel } from '../engine/articles.js';
+import { foldLabel } from '../engine/fold.js';
 import { bars, grid, opaque, privateNode, safeHref, sensitive, words } from '../engine/discover.js';
 import { operationPath } from '../engine/content-path.js';
 import { controlName, privateLabelNode } from './control-name.js';

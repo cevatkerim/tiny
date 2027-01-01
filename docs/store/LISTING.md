@@ -28,7 +28,7 @@ You control what Tiny remembers.
 
 • Enable Tiny from the toolbar on a site you trust. Uncheck Remember this site first for a single tab, or approve site access to bring the bar back on future visits.
 
-• Choose English, Russian or Ukrainian under Spoken language. Optional Auto-detect checks each command locally and uses your chosen fallback if unsure. Pick a fixed language for short commands. For best results, say the words on the page. Semantic search works best in English. Tiny does not translate.
+• Choose from 73 languages under Spoken language. English, Russian and Ukrainian are built in. Others download once from Hugging Face after you agree. Optional Auto-detect chooses between the built-in three on your device and uses your chosen fallback if unsure. Pick a fixed language for short commands. For best results, say the words on the page. Semantic search works best in English. Tiny does not translate.
 • Choose Talk to Tiny to start a voice command. You can type instead. Keep sensitive information out of commands because websites may observe keystrokes.
 
 • Keep index for 7 days saves titles, paths and numeric search vectors in your browser. You can clear the index at any time.

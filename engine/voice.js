@@ -1,13 +1,14 @@
 import { Capture } from '../src/audio.js';
 import { applyEvents, wordsToText } from '../src/transcript.js';
 import { Endpoint } from './endpoint.js';
-import { speechSettings } from './languages.js';
+import { bundledPack, packFor, speechSettings } from './languages.js';
 
 // The calling app owns the worker and worklet URLs. Keep the initialized
 // worker between successful turns, but open a fresh microphone each time.
+// loadPack supplies any language pack that isn't next to the worker.
 export function createVoice({ onState, onDraft, onText, onError, onProgress, onLevel, onLanguage }, assets) {
   let state = 'idle';
-  let worker, turn, timer;
+  let worker, workerPack, turn, timer;
   let detectorReady = false;
   let destroyed = false;
 
@@ -19,7 +20,12 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
   function release() {
     clearTimeout(timer);
     turn?.capture?.close();
+    turn?.download?.abort();
     turn = undefined;
+    stopWorker();
+  }
+
+  function stopWorker() {
     worker?.terminate();
     worker = undefined;
     detectorReady = false;
@@ -122,7 +128,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
     }
   }
 
-  async function start(silenceMs, settings) {
+  async function start(silenceMs, settings, { download = false } = {}) {
     if (destroyed || turn) return;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       onError('Voice input requires HTTPS or localhost in a supported browser.');
@@ -145,6 +151,9 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
           if (turn === current) cancel(message);
         },
       });
+      const pack = packFor(current.language);
+      // One worker holds one pack. Free it before loading another.
+      if (worker && workerPack !== pack.name) stopWorker();
       if (worker && (!current.autoDetect || detectorReady)) return requestMic(current);
       watch(current, 60000);
       setState('loading');
@@ -154,12 +163,26 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
       await current.capture.context.resume();
       if (turn !== current) return;
       if (worker) return worker.postMessage({ type: 'init', lang: 'auto' });
+      let bytes;
+      if (pack.name !== bundledPack) {
+        current.download = new AbortController();
+        bytes = await assets.loadPack(pack, { download, signal: current.download.signal, onProgress(value) {
+          if (turn !== current) return;
+          watch(current, 60000);
+          onProgress?.(0.9 * value);
+        } }).catch(() => null);
+        if (turn !== current) return;
+        if (!bytes) return cancel('Could not load ' + pack.languages[current.language] + '. Check your connection and try again.');
+        watch(current, 60000);
+      }
       worker = new Worker(assets.workerUrl);
+      workerPack = pack.name;
       worker.onmessage = receive;
       worker.onerror = event => {
         if (event.target === worker) cancel('Could not start the speech engine.');
       };
-      worker.postMessage({ type: 'init', lang: current.autoDetect ? 'auto' : current.language });
+      worker.postMessage({ type: 'init', lang: current.autoDetect ? 'auto' : current.language, pack: bytes?.buffer },
+        bytes ? [bytes.buffer] : []);
     } catch {
       if (turn === current) cancel('Voice input is unavailable in this browser.');
     }

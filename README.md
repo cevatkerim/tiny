@@ -71,7 +71,7 @@ These **unsigned desktop test builds** include TinyASR and MiniLM. Voice and Deb
 
 ## Models and dependencies
 
-The extensions and widget share a [local matcher](engine/ranking.js) that compares your words with page labels. Each extension ZIP includes its models so there are no further model downloads.
+The extensions and widget share a [local matcher](engine/ranking.js) that compares your words with page labels. Each extension ZIP includes the models below. Speaking a language other than English, Russian or Ukrainian needs one more download, which Tiny asks about first.
 
 | On-device model | Where it runs and what it does |
 | --- | --- |
@@ -81,7 +81,7 @@ The extensions and widget share a [local matcher](engine/ranking.js) that compar
 | [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) · `q8` | The widget searches the current page by meaning with 384-dimensional embeddings. The extensions also index across pages and flag likely action links before prefetch. |
 | [Kev Browser Use 0.6B](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX) · `q4f16` | The widget and Kev extension can score up to ten candidate controls and choose “none.” A prediction alone never clicks a button. |
 
-**Spoken language** in the [extension settings](extension/README.md#spoken-language) offers English (default), Russian, Ukrainian and Auto-detect. Pick a fixed language for short commands. Tiny can highlight Cyrillic labels and headlines. Semantic search works best in English and Tiny does not translate. The web demo uses English. The [standalone recorder](docs/RECORDER.md) lets you select any of the three languages and export subtitles.
+**Spoken language** in the [extension settings](extension/README.md#spoken-language) covers all 73 languages TinyASR supports. English (default), Russian, Ukrainian and Auto-detect between those three are built in. Others, such as Spanish, Turkish or Japanese, download once at 30 to 40 MB. Tiny highlights labels and headlines in the language of the page. Semantic search works best in English and Tiny does not translate. The web demo uses English. The [standalone recorder](docs/RECORDER.md) lets you select any of the three languages and export subtitles.
 
 <details>
 <summary>Runtime versions, model sources and build tools</summary>

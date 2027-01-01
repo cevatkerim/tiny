@@ -1,3 +1,6 @@
+import { foldLabel, sameStem, splitWords } from './fold.js';
+import { skipWords } from './phrases.js';
+
 // Article search is a retrieval task. A topic can have several good answers,
 // and a reply like "the story about X" shouldn't activate a site's About link.
 const topicRequest = /\b(?:articles?|story|stories|posts?|headlines?|news|read|(?:something|anything) (?:about|around|on))\b/i;
@@ -9,15 +12,11 @@ const filler = new Set(('please can could will would should i we you is are was 
   'covering called titled than out up into just has am interested new right now going mentions mentioning talks talking ' +
   'wrote written concerning discusses discussing stuff things').split(' '));
 
-// Ukrainian apostrophes can arrive as punctuation or a modifier letter.
-export function foldLabel(value) {
-  return value.normalize().toLowerCase().replace(/[ʼ’]/g, "'");
-}
-
-function terms(value) {
+function terms(value, language) {
+  const skip = skipWords(language);
   const clean = foldLabel(value).replace(/'(?:s|re|ve|ll)\b/g, '').replace(/\bspace[ -]?walk(ing)?/g, 'spacewalk')
     .replace(/\bextra[ -]?vehicular activit(?:y|ies)\b/g, 'spacewalk');
-  return new Set((clean.match(/[\p{L}0-9]{2,}/gu) || []).filter(w => !filler.has(w)).map(w =>
+  return new Set(splitWords(clean).filter(w => (w.length > 1 || /\p{Script=Han}/u.test(w)) && !filler.has(w) && !skip.has(w)).map(w =>
     w.endsWith('ies') && w.length > 4 && w !== 'movies' ? w.slice(0, -3) + 'y'
       : w.length >= 4 && !/(ss|us|is|os)$/.test(w) ? w.replace(/s$/, '') : w));
 }
@@ -31,7 +30,7 @@ const families = [
   'cybersecurity security', 'mobile smartphone phone', 'climate warming',
 ].map(group => new Set(group.split(' ')));
 
-export function rankArticles(text, entries, destination) {
+export function rankArticles(text, entries, destination, language = 'en') {
   const articles = entries.filter(item => item.kind === 'article');
   const cyrillic = /\p{Script=Cyrillic}/u.test(text);
   const request = destination.match(headlineRequest);
@@ -47,14 +46,15 @@ export function rankArticles(text, entries, destination) {
 
   const topic = text.match(/\b(?:about|around|related to|regarding)\s+(.+)/i)?.[1];
   const subject = request ? request[1] || '' : cyrillic ? destination : text;
-  const topics = terms(topic || subject);
+  const topics = terms(topic || subject, language);
   const hits = articles.map(item => {
-    const title = terms(item.name);
-    const section = terms(item.section || '');
+    const title = terms(item.name, language);
+    const section = terms(item.section || '', language);
     let score = cyrillic && foldLabel(item.name) === destination ? 7 : 0, matched = 0;
     for (const word of topics) {
       if (title.has(word)) score += 12;
       else if (families.some(group => group.has(word) && [...group].some(term => title.has(term)))) score += 6;
+      else if (language !== 'en' && [...title].some(term => sameStem(term, word))) score += 8;
       else if (section.has(word)) score += 3;
       else continue;
       matched++;

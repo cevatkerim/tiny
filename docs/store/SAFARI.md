@@ -28,7 +28,7 @@ Turn on Search by meaning to find details inside pages as you browse. Keep the i
 
 On trusted sites, you can separately enable Prefetch linked pages to search eligible pages before opening them. These requests go to the same site without cookies. Sites see the requests and checks can miss action links.
 
-Choose Talk to Tiny and then Start speaking in the voice window. Choose English, Russian, Ukrainian or Auto-detect under Spoken language. For short commands, a fixed language works best. Semantic search works best in English. Tiny does not translate. Speech recognition and search run on your Mac without an account or API key. A keyboard option works without a microphone. Avoid typing secrets because websites may observe keystrokes.
+Choose Talk to Tiny and then Start speaking in the voice window. Choose from 73 languages under Spoken language. English, Russian and Ukrainian are built in, with optional Auto-detect between them. Others download once from Hugging Face after you agree. For short commands, a fixed language works best. Semantic search works best in English. Tiny does not translate. Speech recognition and search run on your Mac without an account or API key. A keyboard option works without a microphone. Avoid typing secrets because websites may observe keystrokes.
 
 Optional AI matching uses your own OpenRouter key. When connected, OpenRouter may receive your command text and up to 32 short visible labels per request. Provider charges may apply. Audio stays on your device.
 
