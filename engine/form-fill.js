@@ -243,10 +243,22 @@ export function parseForm(input, fields, voice = false, language, active = false
   if (knowsForms(language)) {
     const groups = familiesFor(language);
     const choices = fields.filter(f => f.options && f.kind !== 'list');
-    const local = parseLocalForm(input, fields, language, { active, names: field => Object.values(labels(field, groups)).slice(0, 2).flatMap(set => [...set]),
-      choices: text => choices.some(f => localOptions(text, f.options, language).length === 1) });
-    if (local) return local;
+    const known = { active, names: field => Object.values(labels(field, groups)).slice(0, 2).flatMap(set => [...set]),
+      choices: text => choices.some(f => localOptions(text, f.options, language).length === 1) };
+    const clear = plan => plan?.sure && plan.steps.every(step => step.known || step.op === 'append');
+    const local = parseLocalForm(input, fields, language, known);
+    if (voice && !clear(local)) {
+      const mended = parseLocalForm(input, fields, language, { ...known, mend: true });
+      if (clear(mended)) return mended;
+    }
+    if (!local || local.sure) return local || parseEnglish(input, fields, voice);
+    const other = parseEnglish(input, fields, voice);
+    return other?.sure ? other : local;
   }
+  return parseEnglish(input, fields, voice);
+}
+
+function parseEnglish(input, fields, voice) {
   if (voice) input = soundsLike(input, fields);
   if (negative.test(input)) return null;
   const lead = input.match(polite)?.[0].length || 0;

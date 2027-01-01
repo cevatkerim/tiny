@@ -1,6 +1,7 @@
 // Fill real DOM fields through the packaged overlay, controller and adapter.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { formWords } from '../engine/form-words.js';
 import { fixture } from './extension-fixture.js';
 import { assistantUI } from './assistant-ui.js';
 
@@ -119,6 +120,50 @@ try {
   assert.match(text, /Form command · “Password” \(values hidden\)/);
   for (const secret of ['Ryan123', 'hunter2', 'Kerim', 'new@example.com', 'never mind']) assert.ok(!text.includes(secret), secret);
   assert.ok(!app.requests.some(url => /openrouter|hunter2/.test(url)));
+
+  // The same commands in the chosen language, on a page in that language.
+  const spoken = {
+    de: { labels: ['Vorname', 'Stadt', 'Geburtsdatum', 'Nachricht', 'Kennwort'], choices: ['Rot', 'Blau'], color: 'Farbe', say: [
+      ['Vorname ist Jörg', 0, 'Jörg'], ['Das nächste Feld ist Köln', 1, 'Köln'], ['Wähle im ersten Dropdown Blau', 'color', 'b'],
+      ['Wähle den 31. Januar 2027 im nächsten Datumsfeld', 2, '2027-01-31'], ["Gehe zum Feld Nachricht. Diktiere 'Guten Morgen'", 3, 'Guten Morgen'],
+    ], secret: 'Kennwort ist Geheim1' },
+    tr: { labels: ['Ad', 'Şehir', 'Doğum tarihi', 'Mesaj', 'Şifre'], choices: ['Kırmızı', 'Mavi'], color: 'Renk', say: [
+      ['Ad Ayşe olsun', 0, 'Ayşe'], ['Sonraki alan İzmir olsun', 1, 'İzmir'], ['İlk açılır menüden Mavi seç', 'color', 'b'],
+      ['Sonraki tarih alanında 31 Ocak 2027 seç', 2, '2027-01-31'], ["Mesaj alanına odaklan. Dikte et 'Günaydın'", 3, 'Günaydın'],
+    ], secret: 'Şifre Gizli1 olsun' },
+    ja: { labels: ['名前', '市区町村', '生年月日', 'メッセージ', 'パスワード'], choices: ['赤', '青'], color: '色', say: [
+      ['名前は太郎です', 0, '太郎'], ['次のフィールドは京都です', 1, '京都'], ['最初のドロップダウンから青を選択して', 'color', 'b'],
+      ['次の日付フィールドで2027年1月31日を選択して', 2, '2027-01-31'], ['メッセージ欄にフォーカスして。口述「おはよう」', 3, 'おはよう'],
+    ], secret: 'パスワードはひみつです' },
+  };
+  for (const [language, { labels, choices, color, say: lines, secret }] of Object.entries(spoken)) {
+    const popup = await app.openPopup();
+    await popup.locator('#language').selectOption(language);
+    await popup.close();
+    await site.bringToFront();
+    await site.evaluate(({ language, labels, choices, color }) => {
+      document.documentElement.lang = language;
+      document.body.innerHTML = '<main><form></form></main>';
+      const form = document.querySelector('form');
+      const add = (label, html) => form.insertAdjacentHTML('beforeend', `<p><label>${label} ${html}</label></p>`);
+      add(labels[0], '<input id="f0">');
+      add(labels[1], '<input id="f1">');
+      add(color, `<select id="color"><option></option><option value="a">${choices[0]}</option><option value="b">${choices[1]}</option></select>`);
+      add(labels[2], '<input id="f2" type="date">');
+      add(labels[3], '<textarea id="f3"></textarea>');
+      add(labels[4], '<input id="f4" type="text">');
+    }, { language, labels, choices, color });
+    for (const [text, field, expected] of lines) {
+      const id = field === 'color' ? 'color' : 'f' + field;
+      await say(text, /Filled/);
+      assert.equal(await value(id), expected, language + ': ' + text);
+    }
+    await say(secret, /password/i);
+    assert.equal(await value('f4'), '', language + ': a shown password stays empty');
+  }
+  // The browser must know the month names this relies on.
+  const months = await site.evaluate(codes => codes.filter(code => !Intl.DateTimeFormat.supportedLocalesOf(code).length), Object.keys(formWords));
+  console.log('Languages without month names in this browser:', months.join(' ') || 'none');
   console.log('Forms: labels, positions, dictation, password refusal, glow and private logs verified.');
 } finally {
   await app?.close();

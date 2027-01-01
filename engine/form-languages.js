@@ -39,7 +39,9 @@ function fold(source) {
   return { original, text, at };
 }
 
-const letter = '[\\p{L}\\p{M}\\p{N}]';
+// Everything but spaces and punctuation. Much faster to compile than \p{L}.
+const gaps = '\\s!-\\/:-@\\[-`{-¿×÷\\u2000-\\u206f\\u3000-\\u303f،؛؟۔।॥\\uff01-\\uff0f\\uff1a-\\uff20';
+const letter = `[^${gaps}]`, ending = `[^${gaps}\\d]`;
 const compiled = new Map();
 function profile(language) {
   const [base] = String(language || '').toLowerCase().split(/[-_]/);
@@ -47,7 +49,7 @@ function profile(language) {
   if (compiled.has(base)) return compiled.get(base);
   const source = formWords[base], { joined } = source;
   const start = joined ? '' : `(?<!${letter})`, stop = joined ? '' : `(?!${letter})`;
-  const word = entry => fold(entry).text.replace(/\((?!\?)/g, '(?:').replace(/-/g, '[\\s-]?').replace(/\*/g, '[\\p{L}\\p{M}]{0,6}').replace(/ (?!\?)/g, '[\\s-]+');
+  const word = entry => fold(entry).text.replace(/\((?!\?)/g, '(?:').replace(/-/g, '[\\s-]?').replace(/\bdropdown/g, 'drop[\\s-]?down').replace(/\*/g, ending + '{0,6}').replace(/ (?!\?)/g, '[\\s-]+');
   // Check the word boundary once for a whole list, since each check is slow to
   // compile. An elided “l'” and a Hebrew prefix run into the next word.
   const bounded = list => {
@@ -57,7 +59,7 @@ function profile(language) {
   };
   // Longest first, so “date field” wins over “date”. Patterns keep their order.
   const any = value => !value ? '(?!)' : bounded(/[([]/.test(value) ? splitTop(value) : value.split(/[|/]/).sort((a, b) => b.length - a.length));
-  const p = { base, joined: !!joined, bare: !!source.bare, final: verbLast.has(base), endings: source.endings || 0, prefixes: source.prefixes,
+  const p = { base, possessive: source.possessive && any(source.possessive), joined: !!joined, bare: !!source.bare, final: verbLast.has(base), endings: source.endings || 0, prefixes: source.prefixes,
     glued: source.glued || '', start, stop };
   for (const key of ['so', 'not', ...kinds, ...orders, 'focus', 'go', 'put', 'pick', 'tick', 'untick', 'wipe', 'say', 'in', 'end', 'and', 'my',
     'called', 'am', 'born', 'live', 'work', 'years', 'male', 'female', 'other', 'yes', 'no', 'at', 'dot', 'is']) p[key] = any(source[key]);
@@ -81,6 +83,12 @@ function profile(language) {
   p.compound = ['fi', 'hu', 'de', 'nl', 'sv', 'da', 'no'].includes(base);
   p.tail = `(?:${source.field.split('|').map(word).join('|')})${stop}`;
   p.space = base === 'th' ? '|\\s' : ''; // Thai writes a space between phrases.
+  // Command words that speech recognition may get a letter wrong in.
+  const spoken = [...kinds, 'next', 'prev', 'last', 'nth', 'focus', 'put', 'pick', 'tick', 'wipe', 'say'].map(key => source[key]).filter(row => !/[([]/.test(row)).join('|');
+  p.vocabulary = [...new Set(fold(spoken).text.replace(/\*/g, '').split(/[|/\s]+/))].filter(w => w.length > 3);
+  // Words that are already right, such as “gehe”, never turn into “gebe”.
+  p.common = new Set(Object.entries(source).filter(([key, row]) => typeof row === 'string' && !['fill', 'names'].includes(key) && !/[([]/.test(row))
+    .flatMap(([, row]) => fold(row).text.replace(/\*/g, '').split(/[|/\s]+/)));
   compiled.set(base, p);
   return p;
 }
@@ -135,10 +143,10 @@ function labelPatterns(fields, names, p) {
   const all = new Map();
   for (const field of fields) for (const name of names(field)) if (name.length > (p.joined ? 0 : 1)) all.set(name, field);
   return [...all.keys()].sort((a, b) => b.length - a.length).map(name => {
-    const source = text => text.replace(/[+#]/g, '\\$&').replace(/ /g, p.joined ? '[^\\p{L}\\p{N}]*' : '[^\\p{L}\\p{N}]+');
+    const source = text => text.replace(/[+#]/g, '\\$&').replace(/ /g, p.joined ? `[${gaps}]*` : `[${gaps}]+`);
     // “soyadım”, “сообщения”: allow a case ending on a label of some length.
-    const ending = p.endings && name.length > 3 && !/[\d+#]$/.test(name) ? `|${source(/[aeiouyаеиоуяюыіьöü]$/.test(name) && name.length > 4 ? name.slice(0, -1) : name)}'?[\\p{L}\\p{M}]{0,${p.endings}}` : '';
-    return { name, source: `(?:${source(name)}${ending})` };
+    const inflected = p.endings && name.length > 3 && !/[\d+#]$/.test(name) ? `|${source(/[aeiouyаеиоуяюыіьöü]$/.test(name) && name.length > 4 ? name.slice(0, -1) : name)}'?${ending}{0,${p.endings}}` : '';
+    return { name, squashed: name.replace(/ /g, ''), source: `(?:${source(name)}${inflected})` };
   });
 }
 
@@ -150,7 +158,12 @@ function reader(fields, names, p) {
   const mine = `(?:\\s*${p.my})?`;
   const compound = p.compound && patterns.length ? `|${p.start}(?:${patterns.map(x => x.source).join('|')})(?:e?[ns])?${p.tail}` : '';
   const target = `${p.pre}(?:${p.order}\\s*${p.kind}|${p.kind}\\s*${p.trailing}${compound}|(?:${p.kind}\\s*(?:${p.in}\\s*)?)?["'“„«「]?${label}["'”“»」]?(?:${mine}|\\s*${p.in})(?:\\s*${p.kind})?|${p.order}|${p.kind})`;
-  const named = text => patterns.find(x => re(`^${prefix}${x.source}$`).test(text))?.name;
+  const named = text => {
+    const letters = text.replace(re(`[${gaps}]`, 'gu'), '');
+    // Cheap checks first. Most names don't even share a beginning.
+    return patterns.find(x => x.squashed === letters)?.name || patterns.find(x =>
+      (glue || letters.startsWith(x.squashed.slice(0, 3))) && re(`^${prefix}${x.source}$`).test(text))?.name;
+  };
   // What a phrase points at: a label on the page, or a position such as “next”.
   function identify(phrase) {
     const pre = phrase.match(re(`^${p.pre}`))[0];
@@ -176,12 +189,46 @@ function reader(fields, names, p) {
   return { target, identify, label };
 }
 
+// Edits between two words, up to a limit.
+function differs(a, b, limit) {
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+    if (Math.min(...next) > limit) return limit + 1;
+    row = next;
+  }
+  return row.at(-1);
+}
+// Read “felt” as “fält” and “victa” as “dicta”. This only helps to find the
+// command: values are still cut from what was heard.
+function mended({ original, text, at }, common, vocabulary) {
+  let result = '', places = [], last = 0;
+  const known = new Set(vocabulary);
+  for (const m of text.matchAll(re(`${ending}{4,}`, 'gu'))) {
+    if (known.has(m[0]) || common.has(m[0])) continue;
+    const limit = m[0].length > 7 ? 2 : 1;
+    let best, least = limit + 1;
+    for (const word of vocabulary) {
+      const n = differs(m[0], word, limit);
+      if (n < least) { best = word; least = n; }
+    }
+    if (!best) continue;
+    result += text.slice(last, m.index) + best;
+    places.push(...at.slice(last, m.index), ...Array(best.length).fill(at[m.index]));
+    last = m.index + m[0].length;
+  }
+  return { original, text: result + text.slice(last), at: [...places, ...at.slice(last)] };
+}
+
 // Break a command into steps, like parseForm() does for English. `active`
 // means a field is focused, so a label with a value is clearly about the form.
-export function parseLocalForm(input, fields, language, { names, active = false, choices }) {
+export function parseLocalForm(input, fields, language, { names, active = false, choices, mend = false }) {
   const p = profile(language);
   if (!p) return null;
-  const { original, text: all, at } = fold(input.trim());
+  const heard = fold(input.trim());
+  const { original, text: all, at } = mend && !p.joined ? mended(heard, p.common, [...new Set([...p.vocabulary, ...fields.flatMap(names).flatMap(name => name.split(' ')).filter(w => w.length > 4)])]) : heard;
   const slice = (from, to) => original.slice(at[from], at[Math.max(from, to)]);
   let begin = all.match(openers)?.[0].length || 0;
   if (re(`^${p.not}`).test(all.slice(begin))) return null;
@@ -190,10 +237,10 @@ export function parseLocalForm(input, fields, language, { names, active = false,
   begin += filler ? filler[0].length : 0;
   const steps = [];
   if (begin >= all.length) return filling ? { steps, filling, sure: true } : null;
-  const { target: T, identify } = reader(fields, names, p);
+  const { target: T, identify, label } = reader(fields, names, p);
 
   let end = all.length, dictated, doubtful = false;
-  const say = all.slice(begin).match(re(`(?:^|[.,;:!?…。，、،۔।]\\s*|${p.and}\\s*|${p.kind}\\s*${p.space})(${p.say})[\\s:,.…،、，。：-]*`));
+  const say = all.slice(begin).match(re(`(?:^|[.,;:!?…。，、،۔।]\\s*|${p.and}\\s*|${p.kind}\\s*|${label}\\s*${p.space})(${p.say})[\\s:,.…،、，。：-]*`));
   if (say && begin + say.index + say[0].length < all.length) {
     const open = begin + say.index + say[0].length;
     end = begin + say.index + say[0].lastIndexOf(say[1]);
@@ -256,7 +303,7 @@ export function parseLocalForm(input, fields, language, { names, active = false,
     const best = options[0];
     if (best) return [{ op: 'set', ...best.found, from: best.x, to: best.y, known: true, explicit: true }];
     if (op === 'pick') return b > a && [{ op: 'choose', raw: slice(a, b) }];
-    return direct && active && b > a && [{ op: 'set', target: 'this field', from: a, to: b, known: true, explicit: true }];
+    return direct && active && !mend && b > a && [{ op: 'set', target: 'this field', from: a, to: b, known: true, explicit: true }];
   }
 
   function command(a, b) {
@@ -314,9 +361,10 @@ export function parseLocalForm(input, fields, language, { names, active = false,
         const link = tail.match(re(`^\\s*(?:[:=：–—]|-(?=\\s)|[,،、，]?\\s*${p.strong})\\s*`)) || (open && tail.match(re(`^\\s*${p.is}\\s*`)));
         const strong = link && re(`^\\s*(?:[:=：–—-]|[,،、，]?\\s*${p.strong})`).test(link[0]);
         const short = p.joined && hit.target?.length === 1;
-        const own = hit.own && !hit.where;
+        // “Adım Kerim”: the label itself says “my”. “Adım adım” is “step by step”.
+        const own = (hit.own || open && !mend && p.possessive && re(`^${p.possessive}$`).test(m[0].trim()) && !tail.trim().startsWith(m[0].trim())) && !hit.where;
         if ((open || strong && !p.joined || own) && !(short && !(open && link)) && !((hit.only || hit.alone) && !strong && !open) && (tail.trim() || link)) {
-          found.push({ ...hit, at: i, value: i + m[0].length + (link?.[0].length || 0), linked: !!strong, own });
+          found.push({ ...hit, at: i, value: i + m[0].length + (link ? link[0].length : 0), linked: !!strong, own });
           i = found.at(-1).value;
           continue;
         }
@@ -358,7 +406,7 @@ export function parseLocalForm(input, fields, language, { names, active = false,
       return { op: hit.self ? 'self' : 'set', ...hit, from: x, to: y, known: true, closed: closed || ended };
     }).filter(step => step.to > step.from)
       // A position needs a clear “is” or a closing word. “Next Friday” doesn't.
-      .filter(step => !step.where || step.linked || step.closed)
+      .filter(step => !step.where || step.linked || step.closed || active && step.alone && /^\s*[,،、，]/.test(all.slice(a + step.at).replace(re(`^${p.pre}${p.order}`), '')))
       .filter(step => step.self !== 'am' || choices(localValue(slice(step.from, step.to), language, 'choice')) || re(p.years + '$').test(all.slice(step.from, step.to)));
     const certain = filling || active && p.bare || result.filter(s => !s.self).length > 1 || result.some(s => s.linked || s.own || s.closed);
     if (certain || result.every(s => s.self)) return result;
@@ -403,11 +451,17 @@ export function parseLocalForm(input, fields, language, { names, active = false,
 }
 
 // Month, weekday-free and country names come from the browser.
+const spokenMonths = {
+  mk: 'јануари февруари март април мај јуни јули август септември октомври ноември декември',
+  be: 'студзеня|студзень лютага|люты сакавіка|сакавік красавіка|красавік мая|май чэрвеня|чэрвень ліпеня|ліпень жніўня|жнівень верасня|верасень кастрычніка|кастрычнік лістапада|лістапад снежня|снежань',
+};
 const calendars = new Map();
 function monthNames(p) {
   if (calendars.has(p.base)) return calendars.get(p.base);
   const names = [];
   const locales = p.base === 'ar' ? ['ar-EG', 'ar-SY', 'ar-MA'] : p.base === 'no' ? ['nb', 'nn'] : p.base === 'bs' ? ['bs', 'hr'] : p.base === 'hr' ? ['hr', 'bs'] : p.base === 'sr' ? ['sr-Cyrl', 'sr-Latn'] : [p.base];
+  // Chrome knows no month names for these two.
+  for (const [m, forms] of (spokenMonths[p.base] || '').split(' ').entries()) for (const form of forms.split('|')) if (form) names.push([fold(form).text, m]);
   for (const locale of locales) for (const style of [{ month: 'long' }, { month: 'long', day: 'numeric' }, { month: 'short' }]) {
     try {
       if (!Intl.DateTimeFormat.supportedLocalesOf(locale).length) continue;
@@ -466,7 +520,7 @@ export function localValue(raw, language, kind) {
     for (const [key, to] of [['female', 'female'], ['male', 'male'], ['other', 'other'], ['yes', 'yes'], ['no', 'no']]) {
       if (re(`^(?:${p.my}\\s*)*${p[key]}(?:\\s*${p.end})?$`).test(text)) return to;
     }
-    const number = p.digits.findIndex((d, index) => re(`^${d}$`).test(text) || p.endings && re(`^${p.stems[index]}'?[\\p{L}\\p{M}]{0,4}$`).test(text));
+    const number = p.digits.findIndex((d, index) => re(`^${d}$`).test(text) || p.endings && re(`^${p.stems[index]}'?${ending}{0,4}$`).test(text));
     return number >= 0 ? String(number) : raw;
   }
   if (['zh', 'yue', 'ja'].includes(p.base)) text = hanNumbers(text);

@@ -77,7 +77,7 @@ export async function runForm(plan, page, { signal, voice }) {
       }
       request.value = '';
     } else if (op === 'append' && field.kind === 'text') {
-      request = { ...request, value: raw.trim().replace(/^["“”'‘’]+\s*|\s*["“”'‘’]+([.!?]?)$/g, '$1'), append: true };
+      request = { ...request, value: raw.trim().replace(/^["“”„«»'‘’「」『』]+\s*|\s*["“”„«»'‘’「」『』]+([.!?。！？]?)$/g, '$1'), append: true };
       if (!request.value) { problems.push('I didn’t catch what to dictate.'); continue; }
     } else {
       const value = coerceSpoken(field, raw, { voice, language: plan.language });

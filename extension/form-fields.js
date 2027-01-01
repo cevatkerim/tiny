@@ -10,6 +10,14 @@ const buttons = ['button', 'submit', 'reset', 'image', 'hidden'];
 const kinds = { email: 'email', tel: 'tel', url: 'url', number: 'number', range: 'range', color: 'color', date: 'date',
   time: 'time', month: 'month', 'datetime-local': 'datetime', checkbox: 'checkbox', radio: 'radio', file: 'file', password: 'password' };
 const secret = /\b(?:password|passcode|passphrase|one time code|verification code)\b/i;
+// The same on sites in other languages. Here a false alarm beats a leak.
+const secretWords = new RegExp('(?<!\\p{L})(?:' + [
+  'passwor[dt]|kennwort|contrase[ñn]|senha|palavra-passe|mot de passe|parola(?! chiave)|parol(?!\\p{L})|wachtwoord|wagwoord|l[öo]senord',
+  'passord|adgangskode|kodeord|lykilor[ðd]|jelsz[óo]|salasana|parool|has[łl]o|hesl[oa]|gesl[oa]|lozink|slapta[žz]od|fjal[ëe]kalim',
+  '[şs][iİ]fr[eə]|m[ậa]t kh[ẩa]u|(?:kata )?sandi(?!\\p{L})|kata laluan|best[äa]tigungscode|code de v[ée]rification|c[óo]digo de verifica',
+  'codice di verifica|do[ğg]rulama kodu',
+].join('|') + ')|парол|лозинк|код подтвержд|код підтвердж|κωδικ[όο]ς? πρ[όο]σβασης|συνθηματικ|סיסמ[הא]|كلمة (?:المرور|السر)|رمز عبور|گذرواژه' +
+  '|پاس ?ورڈ|पासवर्ड|পাসওয়ার্ড|密[码碼]|验证码|驗證碼|パスワード|認証コード|確認コード|비밀번호|암호|인증번호|รหัสผ่าน', 'iu');
 const datePattern = /\b[dmy]{1,4}[-/. ][dmy]{1,4}[-/. ][dmy]{1,4}\b/i;
 const maxFields = 200, maxOptions = 300;
 const clip = text => text.replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -84,7 +92,7 @@ function lockOf(el, kind, label) {
   const complete = (el.getAttribute('autocomplete') || '').toLowerCase();
   // A “show password” button turns the field into plain text.
   if (kind === 'password' || /password|one-time-code/.test(complete) ||
-      !['checkbox', 'radio', 'select'].includes(kind) && secret.test(words(label + ' ' + (el.name || '')))) return 'password';
+      !['checkbox', 'radio', 'select'].includes(kind) && (secret.test(words(label + ' ' + (el.name || ''))) || secretWords.test(label.normalize('NFC')))) return 'password';
   if (kind === 'file') return 'file';
   if (el.matches(':disabled,[aria-disabled="true" i]')) return 'disabled';
   if (el.readOnly || el.getAttribute('aria-readonly') === 'true') return 'readonly';

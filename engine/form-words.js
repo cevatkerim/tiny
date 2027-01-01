@@ -11,6 +11,7 @@
 //   after: the same, where those words follow the value     years: “years old”
 //   names: field labels, in the order of `topics`     days: yesterday to tomorrow
 //   bare: a label and a value need no verb between them
+//   possessive: labels that already say “my”
 //   endings: how many letters a case ending can add     joined: no spaces
 //   glued, prefixes: “and” and prepositions written onto the next word
 // An asterisk allows a few more letters, a slash separates forms of one entry.
