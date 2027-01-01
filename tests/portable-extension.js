@@ -53,7 +53,7 @@ async function check(engine, target) {
     assert.equal(app.prompts.length, 1);
     await Promise.all([popup.waitForEvent('close'), popup.locator('#debug').click()]);
     const panel = app.panel;
-    const { ui, bar, ask, reveal } = assistantUI(panel, site);
+    const { ui, bar, ask, reveal, type, status } = assistantUI(panel, site);
     await ui('.site.connected').waitFor();
     assert.equal(await ui('.settings').isVisible(), target !== 'firefox');
     await ask('Find dental insurance', /Highlighted.*dental/i);
@@ -88,6 +88,27 @@ async function check(engine, target) {
     await bar('.typing input').fill('Find dental insurance');
     await bar('.typing input').press('Enter');
     await bar('[role=status]').filter({ hasText: /Highlighted.*dental/i }).waitFor();
+
+    // Keep the content script alive while the site changes views with Debug closed.
+    await site.evaluate(() => {
+      const nav = document.createElement('nav');
+      nav.innerHTML = '<a href="/messaging/">Messaging</a>';
+      nav.querySelector('a').onclick = event => {
+        event.preventDefault();
+        history.pushState({}, '', '/messaging/');
+        nav.innerHTML = '<button>My posts</button>';
+        history.replaceState({}, '', '/messaging/thread/');
+      };
+      document.body.prepend(nav);
+    });
+    await type('Messages');
+    await status(/Highlighted.*Messaging/);
+    await site.getByRole('link', { name: 'Messaging', exact: true }).click();
+    await site.waitForURL(siteOrigin + '/messaging/thread/');
+    await type('My posts');
+    await status(/Highlighted.*My posts/);
+    console.log(engine.name(), 'commands after in-app navigation with Debug closed passed');
+
     await background.reload();
     await app.revoke([...app.permissions]);
     await site.locator('[data-tiny-assistant]').waitFor({ state: 'detached' });

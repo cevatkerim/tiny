@@ -40,7 +40,11 @@ Download and extract the full ZIP for the same edition. Close Debug and the popu
 These are unsigned desktop test builds. Both include TinyASR and MiniLM. The Kev edition is Chrome-only. Use an ordinary browsing window. Both builds disable private browsing.
 
 - **Firefox 140 or later** — Extract `Tiny-Assistant-Firefox.zip` or run `npm run build:firefox`. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, then select `manifest.json` in the extracted folder or `dist/extension-firefox/`. [Firefox removes temporary add-ons on restart](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). This build has local matching only, with no OpenRouter connection or API key setting.
-- **Safari 18.4 or later on macOS** — In Safari **Settings → Advanced**, enable **Show features for web developers**. In **Settings → Developer** choose **Add Temporary Extension** and authenticate if prompted. Select `Tiny-Assistant-Safari.zip` or run `npm run build:safari` and select `dist/extension-safari/`. [Safari removes temporary extensions after 24 hours or when it quits](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension). A signed Safari app for permanent installation requires a separate Apple packaging and signing step.
+- **Safari 18.4 or later on macOS** — [Download the Safari ZIP](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Safari.zip). Temporary testing needs no Xcode or Apple Developer Program membership.
+  1. In **Safari → Settings → Advanced**, enable **Show features for web developers**.
+  2. In **Settings → Developer**, choose **Add Temporary Extension…** and authenticate if prompted.
+  3. Select `Tiny-Assistant-Safari.zip`. If Safari already unzipped it, select the folder containing `manifest.json`. For a local build, run `npm run build:safari` and select `dist/extension-safari/`.
+  4. Check **Settings → Extensions → Temporary** to enable or reload Tiny. [Safari removes the extension after 24 hours or when you quit Safari](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension#Temporarily-install-a-web-extension-folder-in-macOS-Safari), whichever comes first.
 
 Open a website and select the Tiny Assistant toolbar icon. Turn on **Enable on this site**. Uncheck **Remember this site** for one-tab access. Site permissions and saved indexes can expire when the browser removes a temporary extension.
 
