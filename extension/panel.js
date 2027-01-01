@@ -3,13 +3,16 @@ import { ArrowUp, ArrowUpRight, Check, ChevronLeft, ChevronRight, CircleDot, Cro
 import { createVoice } from '../engine/voice.js';
 import { pickTarget, requestedLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
+import { articleQuery, readablePath } from '../engine/semantic.js';
 import { findPage, safeRoute } from '../engine/site-map.js';
 import { setupDebug } from '../widget/debug.js';
 import { setupMatching } from '../widget/settings.js';
 import { ribbon } from '../widget/ribbon.js';
 import { inspect, activeSite, send } from './bridge.js';
 import { updateMap } from './memory.js';
+import { ArticleIndex } from './search.js';
 import { matchLocally, unload } from './local.js';
+import { version } from './manifest.json';
 import html from './surface.html?raw';
 import css from './panel.css?inline';
 
@@ -24,6 +27,7 @@ const inspector = setupDebug(root, {
   },
 });
 $('header').insertBefore($('.debug-toggle'), $('.settings'));
+$('.release').textContent = 'v' + version;
 const style = document.createElement('style');
 style.textContent = css;
 root.append(style);
@@ -38,7 +42,7 @@ for (const [selector, glyph] of [['.settings', Settings], ['.cancel', X], ['.dis
   ['#refresh', RefreshCw], ['.submit', ArrowUp]]) $(selector).append(icon(glyph));
 
 let page, map, voice, resolver, operation, landing, syncTimer, results;
-let mode = 'idle', mapView = false, revision = 0, selected = '';
+let mode = 'idle', view = 'now', revision = 0, selected = '', library, toggling = false;
 function setMatching(online, label) {
   const useKev = !online && import.meta.env.KEV && $('.kev input').checked;
   $('.kev').hidden = !import.meta.env.KEV || !!online;
@@ -77,6 +81,7 @@ function state(next) {
   $('.settings').disabled = !page || !idle;
   $('.debug-connect').disabled = !page || !idle;
   $('.kev input').disabled = !idle;
+  $('#semantic').disabled = $('#clear-index').disabled = !idle || toggling;
   $('.type input').disabled = !page || !idle;
   $('.submit').disabled = input.disabled || !input.value.trim();
   $('#refresh').disabled = !idle;
@@ -102,7 +107,9 @@ function forgetTab() {
   settings.disconnect();
   unload();
   inspector.ledger.clear();
-  mapView = false;
+  library?.reset();
+  library = null;
+  view = 'now';
   state('idle');
 }
 
@@ -155,23 +162,81 @@ function row(kind, name, subtitle, action, id) {
   button.onclick = action;
   list.append(button);
 }
+function renderIndex() {
+  $('.semantic').hidden = !page;
+  $('.index-info').hidden = view !== 'articles' || !page;
+  const enabled = !!library?.enabled;
+  const count = library?.records.size || 0;
+  const progress = library?.progress;
+  $('#semantic').checked = enabled;
+  $('#articles span').textContent = count;
+  $('#index-state').replaceChildren(library?.error || (progress ? 'Indexing ' + progress.done + '/' + progress.total
+    : enabled ? count + ' indexed' : 'How it works'), icon(ChevronRight));
+  $('#index-progress').hidden = !progress;
+  if (progress) {
+    $('#index-progress').max = progress.total;
+    $('#index-progress').value = progress.done;
+  }
+  if (view !== 'articles' || !page) return;
+  $('#clear-index').hidden = !enabled && !library?.error;
+  $('#index-help').textContent = enabled
+    ? 'Tiny searches headlines, previews and article text on this device. It keeps up to 160 stories from this site until Chrome restarts.'
+    : 'Turn on Search by meaning to index articles as you browse this site. Tiny keeps titles, paths and embeddings on this device until Chrome restarts. Turn off to clear.';
+  list.replaceChildren();
+  if (!enabled) return empty('Find stories by meaning', 'Try “astronauts fixing a cooling problem” even if those words aren’t in the headline.');
+  if (!count) return empty(progress ? 'Indexing this page…' : 'No articles indexed yet',
+    progress ? 'The first search takes a few seconds.' : 'Visit a story or news feed. Tiny skips hidden content and some page layouts.');
+  for (const { item, body } of library.stories) {
+    const here = !item.savedPath;
+    row('article', item.name, (body ? 'Article text' : 'Headline & preview') + (here ? ' · On this page' : ' · Saved'),
+      () => run(item.name, null, item), item.id);
+  }
+}
+
+async function setIndex(enabled) {
+  if (!page || toggling || mode !== 'idle') return;
+  const current = library;
+  toggling = true;
+  state('idle');
+  try {
+    if (enabled) {
+      await current.enable();
+      if (current === library && current.enabled) current.capture(page);
+    } else {
+      send(page, 'pauseIndex').catch(() => {});
+      await current.clear();
+      if (current === library) {
+        results = null;
+        response('');
+        send(page, 'clear').catch(() => {});
+        selected = '';
+      }
+    }
+  } finally {
+    toggling = false;
+    state(mode);
+    render();
+  }
+}
+
 function render() {
-  $('#now').setAttribute('aria-pressed', String(!mapView));
-  $('#map').setAttribute('aria-pressed', String(mapView));
+  for (const tab of ['now', 'map', 'articles']) $('#' + tab).setAttribute('aria-pressed', String(view === tab));
   $('#now span').textContent = page?.items.length ?? 0;
   $('#map span').textContent = map?.pages.length ?? 0;
-  $('.memory').hidden = !mapView || !page;
+  $('.memory').hidden = view !== 'map' || !page;
   $('.site').classList.toggle('connected', !!page);
   $('.site strong').textContent = page?.host || 'No site connected';
   list.replaceChildren();
+  renderIndex();
   if (!page) return empty('Connect a site', 'Open a regular website and click Tiny Guide in Chrome’s toolbar. Chrome blocks access to internal pages and the Web Store.');
-  if (mapView) {
+  if (view === 'articles') return;
+  if (view === 'map') {
     $('#remember').checked = map.enabled;
     $('#remember').disabled = map.unavailable;
     $('#forget').disabled = !map.pages.length;
     if (map.unavailable) return empty('Site map unavailable', 'Session storage is unavailable. You can still search this page.');
     if (!map.pages.length) return empty('No saved pages', map.enabled
-      ? 'Visit a page on this site to add it. Sensitive or complex addresses are skipped.' : 'Turn on Remember visits to build a site map.');
+      ? 'Visit a page on this site to add it. Sensitive or complex addresses are skipped.' : 'Turn on Remember controls to build a site map.');
     for (const entry of map.pages) {
       const current = entry.path === map.path;
       row('page', entry.title, (current ? 'Here · ' : '') + entry.path + ' · ' + entry.labels.length + ' labels',
@@ -234,6 +299,20 @@ async function visit(entry, target) {
   }
 }
 
+// A cached match has no live element. Only an explicit press of Open
+// article can revisit its path. Never accept addresses from a model.
+async function openSaved(current, item) {
+  const path = item.savedPath;
+  const active = await activeSite().catch(() => null);
+  const record = library?.records.get(path);
+  if (page !== current || active?.tabId !== current.tabId || active.href !== current.href ||
+      record?.title !== item.name || !readablePath(path, current.origin)) return response('Rescan this page and try again.');
+  response('Opening “' + item.name + '”…');
+  if (!await send(current, 'openStory', { path }).catch(() => false) && current === page) {
+    response('Rescan this page and try again.');
+  }
+}
+
 async function arrive(current) {
   if (!landing) return;
   const pending = landing;
@@ -255,7 +334,7 @@ async function arrive(current) {
     return;
   }
   if (current === page) {
-    mapView = false;
+    view = 'now';
     render();
     select(matches[0]);
     response('Highlighted “' + matches[0].name + '”');
@@ -282,12 +361,19 @@ async function sync() {
     if (version !== revision || mode !== 'idle') return;
     const nextMap = await updateMap(current);
     if (version !== revision || mode !== 'idle') return;
+    if (!library) {
+      const local = new ArticleIndex(current.origin, renderIndex);
+      await local.load();
+      if (version !== revision || mode !== 'idle') return;
+      library = local;
+    }
     if (changed || current.documentId !== previous?.documentId) {
       results = null;
       response('');
     }
     page = current;
     map = nextMap;
+    library.capture(current);
     state('idle');
     render();
     await arrive(current);
@@ -343,38 +429,59 @@ async function run(value, timing, shortcut) {
     if (live.documentId !== current.documentId) throw new Error();
     if (!shortcut) {
       page = live;
+      library.capture(live);
       await remember('scan');
       signal.throwIfAborted();
     }
     const explicit = !shortcut && requestedLink(text, live.items);
     const ranked = !shortcut && !explicit && rank(text, live.items);
-    const found = ranked && !ranked.matches && findPage(map.pages, text, map.path);
+    const topic = ranked && library.enabled && articleQuery(text, ranked, view === 'articles');
+    const found = ranked && !topic && !ranked.matches && findPage(map.pages, text, map.path);
     if (found) {
       return finish('“' + found.target.name + '” was on ' + found.page.title + '.', 'result',
         'Open and highlight', () => visit(map.pages.find(p => p.path === found.page.path), found.target));
     }
-    const { item, failed, matches } = shortcut || explicit ? { item: shortcut || explicit, matches: previous?.matches }
-      : await pickTarget(text, live.items, { resolve: resolver, signal, command, ranked,
+    let item = shortcut || explicit, matches = previous?.matches, failed;
+    if (topic) {
+      $('.call').textContent = 'Searching…';
+      matches = await library.search(topic, ranked.matches || [], command, signal);
+      item = matches[0];
+    } else if (!item) {
+      ({ item, failed, matches } = await pickTarget(text, live.items, { resolve: resolver, signal, command, ranked,
         onModel: name => {
           $('.call').textContent = name + '…';
           if (name === 'Loading Kev') response('Starting Kev on this device. The first command can take several seconds.');
           if (name === 'Kev') response(text);
         },
-      });
+      }));
+    }
     signal.throwIfAborted();
+    if (!item || item.savedPath) {
+      await send(live, 'clear').catch(() => {});
+      signal.throwIfAborted();
+      selected = '';
+      list.querySelector('.active')?.classList.remove('active');
+    }
+    if (!item && topic) return finish(library.error || 'No close article matches on this site yet. Try another topic or visit more pages.');
     if (!item && ranked.matches) return finish('No matching headline on this page. Try another topic or load more stories.');
     if (!item) return finish(failed ? 'AI unavailable. Try a label on this page.' : 'No clear match. Try a label on this page.');
     if (explicit) {
       if (!await send(live, 'follow', { id: item.id })) throw new Error();
       return finish('Opening ' + item.name + '…', 'action');
     }
-    if (!await send(live, 'highlight', { id: item.id })) throw new Error();
-    signal.throwIfAborted();
-    select(item);
-    const follow = item.canOpen ? async () => {
-      if (!await send(live, 'follow', { id: item.id }).catch(() => false)) response('Rescan the page and try again.');
-    } : null;
-    finish('Highlighted “' + item.name + '”', 'action', item.kind === 'article' ? 'Open article' : 'Open link', follow);
+    if (item.savedPath) {
+      finish((item.possible ? 'Possible match' : 'From this site') + ' · “' + item.name + '”', 'result',
+        'Open article', () => openSaved(live, item));
+    } else {
+      if (!await send(live, 'highlight', { id: item.id })) throw new Error();
+      signal.throwIfAborted();
+      select(item);
+      const follow = item.canOpen ? async () => {
+        if (!await send(live, 'follow', { id: item.id }).catch(() => false)) response('Rescan the page and try again.');
+      } : null;
+      finish((item.possible ? 'Possible match · ' : 'Highlighted ') + '“' + item.name + '”', 'action',
+        item.kind === 'article' ? 'Open article' : 'Open link', follow);
+    }
     if (matches?.length > 1) {
       const index = matches.indexOf(item);
       results = { matches, index };
@@ -408,8 +515,22 @@ $('.dismiss').onclick = () => {
   render();
 };
 $('#refresh').onclick = sync;
-$('#now').onclick = () => { mapView = false; render(); };
-$('#map').onclick = () => { mapView = true; render(); };
+for (const tab of ['now', 'map', 'articles']) $('#' + tab).onclick = () => { view = tab; render(); };
+$('#index-state').onclick = () => { view = 'articles'; render(); };
+$('#semantic').onchange = e => setIndex(e.target.checked);
+$('#clear-index').onclick = () => setIndex(false);
+chrome.storage.onChanged?.addListener((changes, area) => {
+  // Another panel may have cleared or evicted this site's index.
+  if (area !== 'session' || !library?.enabled) return;
+  const change = changes[library.key];
+  if (change?.oldValue?.epoch !== library.epoch || change.newValue?.epoch === library.epoch) return;
+  library.reset();
+  send(page, 'pauseIndex').catch(() => {});
+  cancel();
+  selected = '';
+  send(page, 'clear').catch(() => {});
+  render();
+});
 $('#remember').onchange = e => remember(e.target.checked ? 'resume' : 'pause');
 $('#forget').onclick = () => { response(''); remember('forget'); };
 chrome.tabs.onActivated.addListener(({ windowId }) => {
@@ -423,8 +544,10 @@ chrome.tabs.onActivated.addListener(({ windowId }) => {
 chrome.tabs.onUpdated.addListener((id, change) => {
   if ((page ? id === page.tabId : true) && (change.status || change.url)) schedule();
 });
-chrome.runtime.onMessage.addListener(message => {
+chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'tiny-activated' && (!page || message.windowId === page.windowId)) schedule();
+  if (message.type === 'tiny-stories-changed' && library?.enabled &&
+      sender.tab?.id === page?.tabId && sender.documentId === page.documentId) schedule(900);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); else schedule(); });
 window.addEventListener('pagehide', () => {

@@ -9,7 +9,8 @@ const space = '/space/2026/12/nasa-schedules-emergency-spacewalks-for-space-stat
 
 test('accepts dated headlines with a section or from the root, without relaxing saved routes', () => {
   for (const path of [cars, space, '/2026/12/the-best-cars-of-2026/', '/2026/12/31/the-best-cars-of-2026',
-    '/science-news/2024/02/29/a-new-telescope-in-orbit/', '/tech-policy/1999/01/the-early-internet']) {
+    '/science-news/2024/02/29/a-new-telescope-in-orbit/', '/tech-policy/1999/01/the-early-internet',
+    '/2026/12/29/health/dental-insurance-missing-tooth-clause']) {
     assert.equal(isArticleRoute(path, origin), true, path);
     assert.equal(isArticleRoute(origin + path, origin), true, path);
     assert.equal(safeRoute(path, origin), null, path);
@@ -51,6 +52,7 @@ test('rejects external, credentialed, ambiguous or non-canonical URLs', () => {
 test('rejects action endpoints, private routes, identifiers and oversized or opaque slugs', () => {
   for (const part of ['add', 'messages', 'orders', 'save', 'payment', 'update', 'change']) {
     assert.equal(isArticleRoute('/' + part + '/the-future-of-electric-cars', origin), false, part);
+    assert.equal(isArticleRoute('/2026/12/29/' + part + '/the-future-of-electric-cars', origin), false, part);
   }
   for (const part of ['logout', 'sign-out', 'delete', 'checkout', 'download', 'unsubscribe', 'reset',
     'redirect', 'private', 'users', 'profile', 'account', 'api', 'session', 'token', 'secret', 'auth', 'password']) {

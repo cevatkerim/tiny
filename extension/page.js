@@ -2,12 +2,32 @@
 // No DOM events or page scripts can send us navigation instructions.
 import { discover } from '../engine/discover.js';
 import { safeRoute } from '../engine/site-map.js';
+import { articleContent } from '../engine/article-content.js';
+import { readablePath } from '../engine/semantic.js';
 
 function install() {
-  let snapshot, remove;
+  let snapshot, remove, updates;
   const scan = () => discover(document, { includeLinks: true });
   const canOpen = item => !!item.href && !item.current && item.href !== location.href &&
     (!!item.articleRoute || !!safeRoute(item.href, location.origin));
+
+  // Infinite feeds can append a whole section without a tab event. Notify
+  // the authorized panel once, with no text. A new capture rearms the watch.
+  function watchStories() {
+    if (updates || !chrome.runtime?.sendMessage) return;
+    const story = 'article,[role="article"],h1,h2,h3,h4,[role="heading"],a[href],[itemprop~="headline"],article p';
+    updates = new MutationObserver(changes => {
+      if (document.hidden || !changes.some(change => [...change.addedNodes].some(node =>
+        node.nodeType === Node.ELEMENT_NODE && (node.matches(story) || node.querySelector(story))))) return;
+      stopWatching();
+      chrome.runtime.sendMessage({ type: 'tiny-stories-changed' }).catch(() => {});
+    });
+    updates.observe(document.documentElement, { childList: true, subtree: true });
+  }
+  function stopWatching() {
+    updates?.disconnect();
+    updates = null;
+  }
 
   function highlight(element) {
     remove?.();
@@ -47,6 +67,8 @@ function install() {
   }
 
   return request => {
+    if (request.op === 'pauseIndex' || request.op === 'release') stopWatching();
+    if (request.op === 'pauseIndex') return true;
     if (request.op === 'clear' || request.op === 'release') {
       remove?.();
       if (request.op === 'release') snapshot = null;
@@ -62,6 +84,14 @@ function install() {
       }));
     }
     if (!snapshot || snapshot.token !== request.token || snapshot.href !== location.href) return null;
+    if (request.op === 'content') {
+      watchStories();
+      return articleContent(snapshot.items);
+    }
+    if (request.op === 'openStory' && readablePath(request.path, location.origin)) {
+      location.assign(new URL(request.path, location.origin).href);
+      return true;
+    }
     if (request.op === 'visit') {
       const url = new URL(request.path, location.origin);
       if (safeRoute(url.href, location.origin) !== request.path || !request.path) return null;

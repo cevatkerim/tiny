@@ -39,6 +39,11 @@ export function summarizeCommand(group) {
   }
   if (group.pause !== null) stages.push({ kind: 'pause', duration: group.pause });
   if (group.asr !== null) stages.push({ kind: 'asr', duration: group.asr });
+  if (group.search) {
+    const { waitMs, duration } = group.search;
+    if (waitMs > 1) stages.push({ kind: 'index', duration: waitMs });
+    stages.push({ kind: 'embed', duration: duration - (waitMs > 1 ? waitMs : 0) });
+  }
   if (group.local) {
     const { loadMs = 0, duration } = group.local;
     if (loadMs > 0) stages.push({ kind: 'warmup', duration: loadMs });
@@ -110,6 +115,15 @@ export function createLedger(onChange = () => {}, now = () => performance.now())
         if (session !== totals || group.state !== 'pending') return;
         if (nonnegativeInt(count) === null || nonnegativeInt(matches) === null || matches > count) return;
         group.articles = Object.freeze({ count, matches });
+      },
+      recordSearch({ duration, waitMs, count, matches, similarity, failed }) {
+        if (session !== totals || group.state !== 'pending') return;
+        if (!Number.isFinite(duration) || !Number.isFinite(waitMs)) return;
+        group.search = Object.freeze({
+          duration, waitMs: Math.max(0, Math.min(waitMs, duration)), failed: !!failed,
+          count: nonnegativeInt(count) ?? 0, matches: nonnegativeInt(matches) ?? 0,
+          similarity: Number.isFinite(similarity) ? similarity : null,
+        });
       },
       start(options) {
         if (session !== totals || group.state !== 'pending') return () => {};

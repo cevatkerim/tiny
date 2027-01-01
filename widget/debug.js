@@ -79,6 +79,7 @@ function sentFields(body) {
 const milliseconds = ms => (ms > 0 && ms < 0.5 ? '<1' : number(Math.round(ms))) + ' ms';
 const sources = { voice: [Mic, 'Voice'], typed: [Keyboard, 'Typed'], shortcut: [MousePointer2, 'Shortcut'] };
 const stageNames = { asr: 'TinyASR finish', pause: 'Silence wait', page: 'Page & widget',
+  index: 'Wait for index', embed: 'MiniLM · on device',
   warmup: 'Load Kev', device: 'Kev · on device' };
 
 function labelList(title, labels, selected) {
@@ -144,6 +145,13 @@ function commandEntry(row) {
     const { count, matches } = row.articles;
     notes.push((matches ? 'Matched ' + number(matches) + ' of ' : 'Checked ') +
       number(count) + (count === 1 ? ' headline' : ' headlines') + ' locally.');
+  }
+  if (row.search) {
+    const { count, matches, similarity, failed } = row.search;
+    notes.push(failed ? 'Index unavailable or incomplete. Headline matching is still available.'
+      : 'Searched ' + number(count) + (count === 1 ? ' article' : ' articles') + ' locally · ' +
+        number(matches) + (matches === 1 ? ' match.' : ' matches.') +
+        (similarity == null ? '' : ' Top cosine similarity ' + similarity.toFixed(2) + '.'));
   }
   if (row.local) {
     const { confidence, matched, count, labels, index } = row.local;

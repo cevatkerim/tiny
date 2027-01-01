@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tiny Guide",
   "description": "Use your voice to find articles, highlight controls and navigate the current site. Local speech recognition with TinyASR.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "sidePanel", "storage"],
   "action": { "default_title": "Guide me on this site" },

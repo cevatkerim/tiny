@@ -1,6 +1,6 @@
 // Article search is a retrieval task. A topic can have several good answers,
 // and a reply like "the story about X" shouldn't activate a site's About link.
-const topicRequest = /\b(?:articles?|story|stories|posts?|headlines?|news|read)\b/i;
+const topicRequest = /\b(?:articles?|story|stories|posts?|headlines?|news|read|(?:something|anything) (?:about|around|on))\b/i;
 const filler = new Set(('please can could will would should i we you is are was were my our here there this that these those your ' +
   'the and or an of in at to from by on about around with for as it me any some show want like need find see look looking ' +
   'search get take go highlight point locate have read tell open give link page articles article stories story headlines headline ' +
@@ -27,11 +27,15 @@ const families = [
 
 export function rankArticles(text, entries, destination) {
   const articles = entries.filter(item => item.kind === 'article');
-  if (!articles.length) return;
   const explicit = topicRequest.test(text);
-  if (!explicit && /\b(?:menu|section|button|field|input|navigation|control)\b/i.test(text)) return;
+  if (/\b(?:menu|section|button|field|input|navigation|control)\b/i.test(text) && !/\b(?:about|around)\b/i.test(text)) return;
   if (destination !== text.toLowerCase().replace(/[.!?]+$/, '') &&
       entries.some(i => i.kind !== 'article' && i.name.toLowerCase() === destination)) return;
+  // Don't turn a missing story into a request to click a search icon.
+  if (!articles.length) {
+    if (explicit && !/^read\s+(?:more|later)/i.test(text)) return { local: null, ordered: [], matches: [] };
+    return;
+  }
 
   const topic = text.match(/\b(?:about|around|related to|regarding)\s+(.+)/i)?.[1];
   const topics = terms(topic || text);

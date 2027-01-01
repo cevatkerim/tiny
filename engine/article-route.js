@@ -1,5 +1,5 @@
-// Only for following a headline after confirmation. A readable article URL
-// can still contain personal information, so this is not a storage policy.
+// Validate a same-site story link before confirmed navigation. Session
+// indexing applies additional restrictions in readablePath.
 const sensitive = /\b(?:private|personal|accounts?|profiles?|users?|username|(?:first|last|full)-name|contact|e-?mail|address|phone|pass(?:word|code|wd)|secrets?|tokens?|keys?|auth|oauth|pin|otp|credentials?|session(?:id)?|signature|nonce|csrf|id|uuid|code|api|admin|callback|redirects?|url)\b/;
 const action = /\b(?:log-?(?:in|out|off)|sign-?(?:in|out|up|off)|register|delete|destroy|remove|revoke|subscribe|unsubscribe|reset|cancel|pay|purchase|checkout|transfer|send|submit|confirm|accept|authorize|execute|approve|activate|deactivate|disable|enable|download|upload|export|import|edit|create|invite|verify|grant|action|join|leave|connect|disconnect)\b/;
 const restrictedSection = /\b(?:new|next|return|save|update|change|add|access|messages?|billing|orders?|cart|payments?)\b/;
@@ -30,6 +30,9 @@ export function isArticleRoute(href, origin) {
 
   const hasSection = section.test(parts[0] || '') && !restrictedSection.test(parts[0]);
   if (hasSection) parts.shift();
+  // Some publishers use /year/month/day/section/headline. Keep the
+  // same section restrictions and validate the date below in either order.
+  else if (parts.length === 4 && section.test(parts[3]) && !restrictedSection.test(parts[3])) parts.pop();
   // An undated link needs both a section and a substantial headline.
   if (!parts.length) return hasSection && terms.length >= 3 && title.length >= 16;
   if (parts.length !== 2 && parts.length !== 3) return false;

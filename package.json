@@ -16,9 +16,9 @@
     "test:offline": "node tests/offline-widget.js",
     "build:extension": "node scripts/build-extension.js",
     "package:extension": "node scripts/build-extension.js --zip",
-    "test:extension": "node tests/extension.js && node tests/extension-articles.js",
+    "test:extension": "node tests/extension.js && node tests/extension-articles.js && node tests/article-content.js && node tests/semantic-browser.js",
     "package:kev": "node scripts/build-extension.js --kev --zip",
-    "test:kev": "node tests/extension-kev.js && EXTENSION_DIR=dist/extension-kev node tests/extension-articles.js"
+    "test:kev": "node tests/extension-kev.js && EXTENSION_DIR=dist/extension-kev node tests/extension-articles.js && EXTENSION_DIR=dist/extension-kev node tests/semantic-browser.js"
   },
   "dependencies": {
     "@fontsource-variable/inter": "6.0.2",

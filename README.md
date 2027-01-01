@@ -4,7 +4,7 @@ A browser transcription prototype with an optional, text-only conversational ass
 
 ## Chrome extension
 
-Use [Tiny Guide](extension/README.md) on a site without the widget. Click the extension to connect a tab, speak or type a command, highlight a control and revisit previously seen pages using the session site map. The standard edition has local speech and word matching. The [Kev edition](engine/jev-options.md) also packages an open-source decision model for offline inference. Both use the [shared engine](widget/README.md#how-the-shared-engine-works).
+Use [Tiny Guide](extension/README.md) on a site without the widget. Click the extension to connect a tab, speak or type a command, highlight a control and revisit previously seen pages using the session site map. Both editions run speech recognition locally and include optional MiniLM article search. [Try the reading demo](https://tiny-guide-reading-room.k-324.workers.dev/) with **Search by meaning** enabled. The [Kev edition](engine/jev-options.md) also packages an open-source decision model for offline inference. Both use the [shared engine](widget/README.md#how-the-shared-engine-works).
 
 ## Embedded voice guide
 

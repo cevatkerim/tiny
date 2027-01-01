@@ -1,4 +1,5 @@
 import './check-assets.js';
+import { buildLocalModels } from '../extension/kev/build.js';
 import { build } from 'vite';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -36,9 +37,8 @@ if (kev) {
   manifest.cross_origin_embedder_policy = { value: 'require-corp' };
   manifest.cross_origin_opener_policy = { value: 'same-origin' };
   writeFileSync(outDir + '/manifest.json', JSON.stringify(manifest, null, 2));
-  const { buildKev } = await import('../extension/kev/build.js');
-  await buildKev(outDir);
 }
+await buildLocalModels(outDir, { kev });
 if (process.argv.includes('--zip')) {
   mkdirSync('portable', { recursive: true });
   const files = readdirSync(outDir, { recursive: true, withFileTypes: true })

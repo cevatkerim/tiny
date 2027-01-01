@@ -8,10 +8,17 @@ import { fileURLToPath } from 'node:url';
 const root = dirname(fileURLToPath(import.meta.url));
 const deps = join(root, 'node_modules');
 const cache = resolve(root, '../../portable/kev-cache');
-const model = 'arbazsiddiqui/kev-0.6b-browser-use-ONNX';
-const revision = 'e5a27a360cc42c8bebce3bfd62a8c15edf48c324';
-const dtype = 'q4f16';
-const weights = {
+const miniLM = 'Xenova/all-MiniLM-L6-v2';
+const miniLMRevision = '751bff37182d3f1213fa05d7196b954e230abad9';
+const miniLMFiles = {
+  'config.json': '7135149f7cffa1a573466c6e4d8423ed73b62fd2332c575bf738a0d033f70df7',
+  'tokenizer.json': 'da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0',
+  'tokenizer_config.json': '9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3',
+  'onnx/model_quantized.onnx': 'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1',
+};
+const kevModel = 'arbazsiddiqui/kev-0.6b-browser-use-ONNX';
+const kevRevision = 'e5a27a360cc42c8bebce3bfd62a8c15edf48c324';
+const kevFiles = {
   'config.json': '76f35a3b18e04bff28098fced79a6df29cc0eb24672ea32d612c9c6861c37887',
   'tokenizer.json': 'be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506',
   'tokenizer_config.json': 'ddb9f850ca6559a928bb25d511f72e3c6eff81395334a4e0eeec670448333d09',
@@ -39,7 +46,7 @@ async function verifiedFile(name, url, expected) {
     }
     const hash = createHash('sha256');
     for await (const chunk of createReadStream(source)) hash.update(chunk);
-    if (hash.digest('hex') !== expected) throw new Error('Kev checksum mismatch for ' + file);
+    if (hash.digest('hex') !== expected) throw new Error('Checksum mismatch for ' + file);
     if (download) renameSync(source, file);
     return file;
   } finally {
@@ -47,16 +54,9 @@ async function verifiedFile(name, url, expected) {
   }
 }
 
-export async function buildKev(outDir) {
-  if (!existsSync(join(deps, 'open-jev'))) {
-    throw new Error('Install Kev with npm ci --prefix extension/kev --ignore-scripts');
-  }
+async function buildWorker(outDir, entry, filename, define) {
   await build({
-    configFile: false, publicDir: false,
-    define: {
-      'import.meta.env.KEV_MODEL': JSON.stringify(model),
-      'import.meta.env.KEV_DTYPE': JSON.stringify(dtype),
-    },
+    configFile: false, publicDir: false, define,
     resolve: { alias: {
       'open-jev': join(deps, 'open-jev/dist/index.js'),
       '@huggingface/transformers': join(deps, '@huggingface/transformers/dist/transformers.web.js'),
@@ -64,18 +64,31 @@ export async function buildKev(outDir) {
     } },
     build: {
       target: 'chrome116', outDir, emptyOutDir: false, minify: false,
-      lib: { entry: join(root, 'worker.js'), formats: ['es'], fileName: () => 'kev-worker.js' },
+      lib: { entry: join(root, entry), formats: ['es'], fileName: () => filename },
     },
   });
-  for (const ext of ['mjs', 'wasm']) {
-    const name = 'ort-wasm-simd-threaded.' + ext;
-    copyFileSync(join(deps, 'onnxruntime-web/dist', name), join(outDir, name));
-  }
-  mkdirSync(join(outDir, 'models', model, 'onnx'), { recursive: true });
+}
+
+async function copyModel(folder, model, revision, weights) {
+  mkdirSync(join(folder, model, 'onnx'), { recursive: true });
   for (const [file, digest] of Object.entries(weights)) {
     const url = `https://huggingface.co/${model}/resolve/${revision}/${file}`;
     const source = await verifiedFile(join(model, file), url, digest);
-    copyFileSync(source, join(outDir, 'models', model, file));
+    copyFileSync(source, join(folder, model, file));
+  }
+}
+
+export async function buildLocalModels(outDir, { kev }) {
+  if (!existsSync(join(deps, '@huggingface/transformers'))) {
+    throw new Error('Install local model dependencies with npm ci --prefix extension/kev --ignore-scripts');
+  }
+  await buildWorker(outDir, 'embed-worker.js', 'embed-worker.js', {
+    'import.meta.env.EMBED_MODEL': JSON.stringify(miniLM),
+  });
+  await copyModel(join(outDir, 'embeddings'), miniLM, miniLMRevision, miniLMFiles);
+  for (const ext of ['mjs', 'wasm']) {
+    const name = 'ort-wasm-simd-threaded.' + ext;
+    copyFileSync(join(deps, 'onnxruntime-web/dist', name), join(outDir, name));
   }
 
   const licenses = join(outDir, 'licenses');
@@ -85,12 +98,26 @@ export async function buildKev(outDir) {
     copyFileSync(source, join(licenses, file === 'LICENSE' ? 'onnxruntime.txt' : 'onnxruntime-third-party.txt'));
   }
   const license = pkg => readFileSync(join(deps, pkg, 'LICENSE'), 'utf8');
-  writeFileSync(join(licenses, 'kev.txt'), [
-    'Kev Browser Use by Arbaz Siddiqui, based on Kev by Jared Palmer and Qwen3-0.6B-Base by Qwen.',
-    `https://huggingface.co/${model}/tree/${revision}`,
+  writeFileSync(join(licenses, 'minilm.txt'), [
+    'Sentence Transformers all-MiniLM-L6-v2, quantized ONNX conversion by Xenova.',
+    'https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2',
+    `https://huggingface.co/${miniLM}/tree/${miniLMRevision}`,
     'The unmodified model files, Transformers.js and @huggingface/tokenizers use Apache-2.0.',
     license('@huggingface/transformers'),
-    'open-jev', license('open-jev'),
     '@huggingface/jinja', license('@huggingface/jinja'),
+  ].join('\n\n'));
+
+  if (!kev) return;
+  await buildWorker(outDir, 'worker.js', 'kev-worker.js', {
+    'import.meta.env.KEV_MODEL': JSON.stringify(kevModel),
+    'import.meta.env.KEV_DTYPE': JSON.stringify('q4f16'),
+  });
+  await copyModel(join(outDir, 'models'), kevModel, kevRevision, kevFiles);
+  writeFileSync(join(licenses, 'kev.txt'), [
+    'Kev Browser Use by Arbaz Siddiqui, based on Kev by Jared Palmer and Qwen3-0.6B-Base by Qwen.',
+    `https://huggingface.co/${kevModel}/tree/${kevRevision}`,
+    'The unmodified Kev model files use Apache-2.0.',
+    license('@huggingface/transformers'),
+    'open-jev', license('open-jev'),
   ].join('\n\n'));
 }

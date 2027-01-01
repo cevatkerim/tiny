@@ -4,7 +4,11 @@ import { isArticleRoute } from './article-route.js';
 // contents, control values, selected options, placeholders or editable text.
 const candidates = 'h1,h2,h3,h4,button,a[href],input,textarea,select,[role]';
 const nav = 'nav,[role="navigation"]';
-const headline = 'h1,h2,h3,h4,h5,h6,[role="heading"],[itemprop~="headline"]';
+// Card layouts often put the headline in a nested span next to a date
+// and a separate image link. Only consider these markers inside links.
+const linkedHeadline = 'a[href] :is([data-editable="headline" i],[data-testid="headline" i],[class$="__headline-text"])';
+const headline = 'h1,h2,h3,h4,h5,h6,[role="heading"],[itemprop~="headline"],' + linkedHeadline;
+export const headlineLimit = 320;
 const card = 'article,[role="article"]';
 const grid = 'table,[role="row"],[role="grid"]';
 const excluded = [
@@ -106,11 +110,11 @@ function articleTargets(root) {
     // heading needs explicit headline markup to enter the news index.
     if (!anchor && !el.matches('[itemprop~="headline"]')) continue;
     if (el.closest(nav + ',' + grid) || anchor?.matches('[rel~="author"],[rel~="tag"],[role="button"]')) continue;
-    const marked = el.matches('[itemprop~="headline"]') || anchor?.matches('[rel~="bookmark"]');
+    const marked = el.matches('[itemprop~="headline"],' + linkedHeadline) || anchor?.matches('[rel~="bookmark"]');
     const articleRoute = anchor && isArticleRoute(anchor.getAttribute('href'), location.origin);
     const container = el.closest(card);
     if (!heading && !marked && !articleRoute && (!container || container.querySelector(headline))) continue;
-    const title = anchor && el.contains(anchor) ? anchor : el;
+    const title = anchor?.querySelector(linkedHeadline) || (anchor && el.contains(anchor) ? anchor : el);
     if (!visible(title) || (anchor && anchor !== title && !visible(anchor))) continue;
     const name = labelText(title).replace(/\s+/g, ' ').trim();
     if (!name || name.length > 200 || opaque(name) || sensitive.test(words(name))) continue;
@@ -125,9 +129,9 @@ function articleTargets(root) {
     // Keep the full headline for local matching, but cap the provider menu.
     const label = 'Article · ' + (name.length > 96 ? name.slice(0, 95) + '…' : name);
     // Only the readable category, never the full address, can inform local topic matching.
-    const section = href && articleRoute && new URL(href).pathname.match(/^\/([a-z-]+)\//)?.[1];
+    const section = href && articleRoute && new URL(href).pathname.match(/^\/(?:\d{4}\/\d\d\/\d\d\/)?([a-z-]+)\//)?.[1];
     titles.push({ element: title, name, href, kind: 'article', label, articleRoute, section: section || '' });
-    if (titles.length === 120) break;
+    if (titles.length === headlineLimit) break;
   }
   return { titles, handled };
 }
@@ -160,9 +164,11 @@ function describe(el, includeLinks = false) {
   } else return;
   if (!visible(el) || el.matches('input:is([type=password],[type=hidden],[type=email],[type=tel],[type=url],[type=file])')) return;
   const name = accessibleName(el, kind === 'field').replace(/\s+/g, ' ').trim();
-  if (!name || name.length > 96 || opaque(name) || sensitive.test(words(name))) return;
+  const primary = kind === 'heading' && el.matches('h1,[aria-level="1"]') &&
+    (el.closest('main,article,[role="main"],[role="article"]') || isArticleRoute(location.href, location.origin));
+  if (!name || name.length > (primary ? 200 : 96) || opaque(name) || sensitive.test(words(name))) return;
 
-  const item = { element: el, name, kind, label: prefix + ' · ' + name };
+  const item = { element: el, name, kind, label: prefix + ' · ' + (name.length > 96 ? name.slice(0, 95) + '…' : name) };
   if (el.matches('a[href]')) {
     const href = safeHref(el, name);
     if (!href) return;
@@ -211,3 +217,7 @@ export function canFollow(item) {
   const current = describe(item.element);
   return current?.kind === 'nav' && current.href === item.href && current.name === item.name;
 }
+
+// Share the visibility, link and sensitive-text checks with the optional
+// article index without reading any prose during ordinary discovery.
+export { visible, safeHref, opaque, sensitive, words };
