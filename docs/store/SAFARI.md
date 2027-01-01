@@ -20,7 +20,7 @@ Use your voice or keyboard to find a control, story or help page in Safari. Tiny
 
 Try “Show me something about spacewalks” on a news page. Choose Open article to read the story. On a site you enable, Tiny keeps a temporary map of eligible page paths and visible labels to help you return to a control.
 
-Try “Go back”, “Go forward”, “Reload”, “Zoom in”, “Reset zoom” or “Scroll down” in English. After reviewing a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests the site’s own menu. Sites can ignore clicks or respond by changing data.
+Try “Go back”, “Go forward”, “Reload”, “Zoom in”, “Reset zoom” or “Scroll down” in English, or the same commands in German, French, Spanish, Italian or Turkish. After reviewing a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests the site’s own menu. Sites can ignore clicks or respond by changing data.
 
 Where tab capture is available, “Take a screenshot” opens a local preview of the visible tab. Check for private details before choosing Save PNG or Close. Tiny never uploads or automatically saves the image.
 
@@ -28,7 +28,7 @@ Turn on Search by meaning to find details inside pages as you browse. Keep the i
 
 On trusted sites, you can separately enable Prefetch linked pages to search eligible pages before opening them. These requests go to the same site without cookies. Sites see the requests and checks can miss action links.
 
-Choose Talk to Tiny and then Start speaking in the voice window. Choose English, Russian, Ukrainian or Auto-detect under Spoken language. For short commands, a fixed language works best. Semantic search works best in English. Tiny does not translate. Speech recognition and search run on your Mac without an account or API key. A keyboard option works without a microphone. Avoid typing secrets because websites may observe keystrokes.
+Choose Talk to Tiny and then Start speaking in the voice window. Choose from 73 languages under Spoken language. English, Russian and Ukrainian are built in, with optional Auto-detect between them. Others download once from Hugging Face after you agree. For short commands, a fixed language works best. Semantic search works best in English. Tiny does not translate. Speech recognition and search run on your Mac without an account or API key. A keyboard option works without a microphone. Avoid typing secrets because websites may observe keystrokes.
 
 Optional AI matching uses your own OpenRouter key. When connected, OpenRouter may receive your command text and up to 32 short visible labels per request. Provider charges may apply. Audio stays on your device.
 

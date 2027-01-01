@@ -19,7 +19,7 @@ Help people browse websites they enable by voice or keyboard. They can find and 
 
 **Microphone.** Chrome prompts separately through getUserMedia when the user requests voice input. The setup tab stops its test stream immediately. Keyboard commands work without microphone permission. There is no manifest permission for browsing history, tabs, downloads or broad required host access.
 
-**Remote code.** Suggested answer **No**. All executable code, workers, WebAssembly runtimes, speech files and MiniLM weights are packaged in the Standard ZIP. The CSP allows the local WASM runtime. Optional linked-page reads parse HTML as data. Optional OpenRouter requests return a constrained choice token or no match. Neither source supplies executable code, selectors or navigation instructions. The separately hosted Meridian demo has its own downloads.
+**Remote code.** Suggested answer **No**. All executable code, workers, WebAssembly runtimes, speech files and MiniLM weights are packaged in the Standard ZIP. The CSP allows the local WASM runtime. Optional speech language packs are model weights that Tiny downloads from Hugging Face only after the user chooses **Download**. They are verified against pinned SHA-256 digests and read as data by the packaged runtime. Optional linked-page reads parse HTML as data. Optional OpenRouter requests return a constrained choice token or no match. None of these sources supplies executable code, selectors or navigation instructions. The separately hosted Meridian demo has its own downloads.
 
 ## User data categories
 
@@ -33,11 +33,11 @@ Disclose local handling as well as optional transfers. Use the dashboard definit
 | Authentication information | **Yes.** Users can provide an OpenRouter key. Tiny sends it to OpenRouter for verification and matching, keeps it in memory while connected and excludes it from logs and persistent storage. |
 | Personal communications | **Disclose conservatively.** Typed and transcribed messages can be sent for optional matching. Tiny does not request mailbox or messaging account access. |
 | Personally identifiable information | **Disclose conservatively.** Commands, voice or website labels may identify individuals. Tiny does not require user registration. Do not promise that filtering removes every personal detail. |
-| Location | **Review the IP address definition.** Tiny does not request geolocation or infer location. Visited sites and optional OpenRouter receive the connecting IP through ordinary requests. If the dashboard includes this in location, disclose it. |
+| Location | **Review the IP address definition.** Tiny does not request geolocation or infer location. Visited sites, optional OpenRouter and Hugging Face for optional language packs receive the connecting IP through ordinary requests. If the dashboard includes this in location, disclose it. |
 | Health information | No dedicated health data feature. Assess whether incidental health content in commands, article titles or passages meets the dashboard definition before answering. |
 | Financial and payment information | No checkout, card collection or bank integration. A user can dictate a payment detail into a form field on a website. Tiny handles it on the device and does not store it. Debug can display provider token usage and reported request costs. Check the current definition against those costs and incidental website text. |
 
-If the form separately lists audio, disclose voice commands in English, Russian or Ukrainian, optional local language identification and temporary on-device microphone processing. A score or vector derived from user data remains subject to the same use restrictions as its source.
+If the form separately lists audio, disclose voice commands in the user’s chosen language, optional local language identification and temporary on-device microphone processing. A score or vector derived from user data remains subject to the same use restrictions as its source.
 
 **Screenshot handling.** The image stays in the extension preview unless the user chooses **Save PNG**. Tiny excludes images from logs and persistent extension storage and never sends them to the website, a model or a provider.
 
@@ -45,6 +45,7 @@ If the form separately lists audio, disclose voice commands in English, Russian 
 
 - **Site interactions.** Sites can respond to scrolling, clicks and custom menu requests with network activity or changes to account data.
 - **Prefetch.** The current website receives requests for direct same-origin HTML. No cookies, credentials, referrer or redirect following. Server logs can contain IP addresses and requested paths. The user chooses this separately from search.
+- **Language packs.** If the user picks a language that isn’t built in and agrees to the download, Hugging Face and its content network receive an ordinary file request. It reveals the IP address and the language group. No audio, page data, cookies or referrer are sent.
 - **AI matching.** The extension checks a personal key at `https://openrouter.ai/api/v1/key`. Matching uses `/api/v1/decisions` or `/api/v1/chat/completions`. The user’s request text and short visible labels can reach OpenRouter and its selected inference provider. Combined mode may try Mistral after Jev. Raw audio and the site index stay local.
 
 ## Publisher decisions

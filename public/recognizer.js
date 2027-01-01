@@ -33,9 +33,12 @@ async function loadModel(path, trackProgress = false) {
     }));
   }
 
+  return unpack(await new Response(stream).blob());
+}
+
+async function unpack(blob) {
   // Some servers set Content-Encoding: gzip on .gz files, so the browser
   // may have decompressed the response already.
-  const blob = await new Response(stream).blob();
   const [a, b] = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
   if (a !== 0x1f || b !== 0x8b) return new Uint8Array(await blob.arrayBuffer());
   const unpacked = blob.stream().pipeThrough(new DecompressionStream('gzip'));
@@ -77,11 +80,13 @@ async function loadRuntime() {
   return (await fetchAsset('tinyasr.wasm')).arrayBuffer();
 }
 
-async function initialize() {
-  postMessage({ type: 'progress', value: 0 });
+// The extension passes a verified language pack it downloaded. Otherwise use
+// the English, Russian and Ukrainian pack next to this worker.
+async function initialize(pack) {
+  if (!pack) postMessage({ type: 'progress', value: 0 });
   const [binary, asr, vad] = await Promise.all([
     loadRuntime(),
-    loadModel('models/en-ru-uk.tzf.gz', true),
+    pack ? unpack(new Blob([pack])) : loadModel('models/en-ru-uk.tzf.gz', true),
     loadModel('models/silero_vad.onnx.gz'),
   ]);
   const { instance } = await WebAssembly.instantiate(binary, {
@@ -208,7 +213,7 @@ self.onmessage = async ({ data }) => {
   try {
     switch (data.type) {
       case 'init':
-        initialization ??= initialize().catch(error => { initialization = undefined; throw error; });
+        initialization ??= initialize(data.pack).catch(error => { initialization = undefined; throw error; });
         await initialization;
         if (data.lang === 'auto') await (detectorReady ??= loadDetector());
         if (current !== generation) return;

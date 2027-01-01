@@ -4,10 +4,13 @@ import { createVoice } from '../engine/voice.js';
 import { normalizeSilenceMs } from '../engine/endpoint.js';
 import { createLedger } from '../engine/ledger.js';
 import { browsingAction, incompleteSpeech } from '../engine/browsing.js';
+import { spokenAction, spokenTarget } from '../engine/browsing-languages.js';
 import { continuesSpeaking, mayBeForm } from '../engine/form-fill.js';
 import { matchWithAI } from '../engine/match.js';
-import { controlNames, destinationRequest, matchControls, pickTarget, requestedLink } from '../engine/selection.js';
+import { controlNames, destinationRequest, matchControls, nearControl, pickTarget, requestedLink, uniqueLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
+import { megabytes, speechLanguages } from '../engine/languages.js';
+import { searchRequest } from '../engine/phrases.js';
 import { contentQuery } from '../engine/semantic.js';
 import { eligiblePath } from '../engine/page-links.js';
 import { findPage, safeRoute } from '../engine/site-map.js';
@@ -16,12 +19,13 @@ import { updateMap } from './memory.js';
 import { SiteIndex } from './search.js';
 import { planForm, runForm } from './form-control.js';
 import { matchLocally, unload } from './local.js';
+import { loadPack, missingPack } from './speech-pack.js';
 import { defaults, preferences } from './preferences.js';
 import { displayKey } from './site-access.js';
 
 let page, map, voice, operation, landing, syncTimer, results, library, onFollow, outlineKey;
 let mode = 'idle', revision = 0, selected = '', toggling = false;
-let message = '', follow = '', call = '', progress = 0, level = 0, spoken;
+let message = '', follow = '', call = '', progress = 0, level = 0, spoken, downloading = '';
 let prefs = defaults, silenceMs = normalizeSilenceMs(), kev = !!import.meta.env.KEV;
 let provider, frame, lastDraw, syncing;
 let drawSequence = 0;
@@ -51,7 +55,7 @@ function suggestions() {
 
 function overlayState() {
   const pager = results?.matches.length > 1 ? (results.index + 1) + ' of ' + results.matches.length : '';
-  return { mode, progress, call: mode === 'listening' && spoken ? 'Finish · ' + spoken.toUpperCase() : call,
+  return { mode, progress, call: mode === 'listening' && spoken ? 'Finish · ' + spoken.split('-')[0].toUpperCase() : call,
     level, ready: !!page, host: page?.host,
     message, follow, pager, suggestions: suggestions() };
 }
@@ -140,7 +144,7 @@ function forgetTab() {
   publish();
 }
 
-async function listen() {
+async function listen(download) {
   if (!page) return;
   if (mode === 'listening') return voice.stop();
   if (mode !== 'idle') return;
@@ -152,9 +156,28 @@ async function listen() {
   const mic = await navigator.permissions.query({ name: 'microphone' }).catch(() => null);
   if (turn !== revision || !page || mode !== 'idle') return;
   if (mic && mic.state !== 'granted') return broker('microphone');
+  // Ask before using the network, and only for the language just shown.
+  const { language } = prefs;
+  const pack = await missingPack(language);
+  if (turn !== revision || !page || mode !== 'idle' || language !== prefs.language) return;
+  if (pack && download !== language) {
+    return response(speechLanguages[language] + ' needs a ' + megabytes(pack.size) +
+      ' download from Hugging Face. It’s saved on your device for next time.', 'Download', () => listen(language));
+  }
+  // A deleted language can still be loaded here. Start over so that the
+  // download the visitor just accepted is fetched and saved.
+  if (pack) {
+    voice?.destroy();
+    voice = null;
+  }
+  downloading = pack ? speechLanguages[language] : '';
   voice ??= createVoice({
-    isLong: continuesSpeaking,
-    onState: state,
+    isLong: text => spokenTarget(text, spoken || prefs.language)?.verb !== 'click' && continuesSpeaking(text),
+    onState(next) {
+      if (next === 'loading' && downloading) response('Downloading ' + downloading + '…');
+      if (next === 'permission' && downloading) response('');
+      state(next);
+    },
     onLanguage: code => { spoken = code; publish(); },
     onLevel: n => { level = n; draw(); },
     onProgress: n => { progress = n; draw(); },
@@ -165,8 +188,8 @@ async function listen() {
       } else response(text);
     },
     onText: (text, timing) => run(text, timing),
-  }, { workerUrl: chrome.runtime.getURL('recognizer.js'), workletUrl: chrome.runtime.getURL('capture.js') });
-  voice.start(silenceMs, prefs);
+  }, { workerUrl: chrome.runtime.getURL('recognizer.js'), workletUrl: chrome.runtime.getURL('capture.js'), loadPack });
+  voice.start(silenceMs, prefs, { download: !!pack });
 }
 
 async function setIndex(enabled, linksOnly = false) {
@@ -377,9 +400,19 @@ async function run(value, timing, shortcut) {
   outlineKey = null;
   if (/sk-or-|\bbearer\s/i.test(text)) return response('Use the settings button to enter a key.');
   const current = page;
-  const action = !shortcut && value.trim().length <= 500 && browsingAction(text);
+  // Commands with side effects read only the visitor's own words. Everything
+  // that merely finds a target can use the English form of the request.
+  const language = timing?.language || prefs.language;
+  let query = shortcut ? text : searchRequest(text, language);
+  const action = !shortcut && value.trim().length <= 500 && (browsingAction(text) || spokenAction(text, language));
+  const target = !shortcut && !action && spokenTarget(text, language);
+  const named = target ? target.names.map(name => 'highlight ' + name + (['button', 'link', 'tab'].includes(target.kind) ? ' ' + target.kind : '')) : [];
+  // “Messaging e tıkla” means the control on the page, not a similar field.
+  const pressable = target ? current.items.filter(i => i.kind !== 'field') : [];
+  const pressed = named.some(name => matchControls(name, pressable).matches.length) ||
+    target?.verb === 'click' && nearControl(target.names, pressable);
   // A message someone dictates may contain “don't”. Check for a form first.
-  const maybeForm = !shortcut && !action && mayBeForm(text);
+  const maybeForm = !shortcut && !action && !pressed && mayBeForm(text);
   const declined = /\b(?:do not|don['’]?t|never|cancel)\b/i.test(text);
   if (declined && !maybeForm) return response('Cancelled.');
   const turn = results && !shortcut &&
@@ -442,7 +475,7 @@ async function run(value, timing, shortcut) {
     }
     // Refresh on every spoken/typed command. For row clicks retain the old
     // snapshot so stale controls fail revalidation instead of being retargeted.
-    const live = shortcut ? current : await inspect(active, controlNames(text));
+    const live = shortcut ? current : await inspect(active, [...new Set([query, ...named].flatMap(controlNames))]);
     signal.throwIfAborted();
     if (live.documentId !== current.documentId) throw new Error();
     if (!shortcut) {
@@ -453,28 +486,33 @@ async function run(value, timing, shortcut) {
     }
     // Resolve live control names before article ranking, saved pages or a
     // model. A spoken label alone highlights, even if a link is safe to open.
-    const explicit = !shortcut && requestedLink(text, live.items);
-    const controls = shortcut ? null : matchControls(text, live.items);
+    const explicit = !shortcut && (requestedLink(text, live.items) ||
+      target?.verb === 'open' && target.kind !== 'button' && uniqueLink(target.names, live.items));
+    const label = named.find(name => matchControls(name, live.items).matches.length);
+    const near = target && !label && !explicit && nearControl(target.names, live.items);
+    if (label) query = label;
+    else if (target?.verb === 'click') query = 'find ' + target.subject;
+    const controls = shortcut ? null : matchControls(query, live.items);
     if (controls) command.recordControls({ count: controls.count, matches: controls.matches.length,
       caption: controls.matches[0]?.caption, toolbar: controls.matches[0]?.toolbar });
     let matches = previous?.matches ?? controls?.matches;
-    let item = shortcut || explicit || matches?.[0], failed;
+    let item = shortcut || explicit || matches?.[0] || near, failed;
     if (!item && timing && incompleteSpeech(text)) {
       selected = '';
       await send(live, 'clear').catch(() => {});
       return finish('I missed that. Please say the label again.');
     }
-    if (!item && destinationRequest(text)) {
+    if (!item && destinationRequest(query)) {
       selected = '';
       await send(live, 'clear').catch(() => {});
       return finish('No matching control on this page. Check Found and Skipped in Debug → Controls.');
     }
-    const ranked = !item && rank(text, live.items.filter(i => !i.caption));
-    // The bundled MiniLM is English-centric. Prefer the actual Cyrillic
+    const ranked = !item && rank(query, live.items.filter(i => !i.caption), language);
+    // The bundled MiniLM is English-centric. Prefer the actual non-English
     // label on this page to a weak embedding match on a different page.
-    const topic = ranked && library.enabled && !(ranked.local && /\p{Script=Cyrillic}/u.test(text)) &&
-      contentQuery(text, ranked, false);
-    const found = ranked && !topic && !ranked.matches && findPage(map.pages, text, map.path);
+    const topic = ranked && library.enabled && !(ranked.local && (language !== 'en' || /\p{Script=Cyrillic}/u.test(text))) &&
+      contentQuery(query, ranked, false);
+    const found = ranked && !topic && !ranked.matches && findPage(map.pages, query, map.path);
     if (found) {
       return finish('“' + found.target.name + '” was on ' + found.page.title + '.', 'result',
         'Open and highlight', () => visit(map.pages.find(p => p.path === found.page.path), found.target));
@@ -484,7 +522,7 @@ async function run(value, timing, shortcut) {
       matches = await library.search(topic, ranked.matches || [], command, signal);
       item = matches[0];
     } else if (!item) {
-      ({ item, failed, matches } = await pickTarget(text, live.items, { resolve: provider && !unclear ? resolver : kev ? matchLocally : null, signal, command, ranked,
+      ({ item, failed, matches } = await pickTarget(query, live.items, { resolve: provider && !unclear ? resolver : kev ? matchLocally : null, signal, command, ranked,
         onModel: name => {
           call = name + '…'; publish();
           if (name === 'Loading Kev') response('Starting Kev on this device. The first command can take several seconds.');

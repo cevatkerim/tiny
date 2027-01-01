@@ -3,6 +3,8 @@ import { connect } from './view.js';
 import { broker } from './bridge.js';
 import { hostPattern } from './site-access.js';
 import { languagePicker } from './language-picker.js';
+import { removePacks, savedSize } from './speech-pack.js';
+import { megabytes } from '../engine/languages.js';
 import css from './ui.css?inline';
 const root = document.querySelector('#tiny').attachShadow({ mode: 'open' });
 root.innerHTML = `<style>${css}</style><main class="popup">
@@ -41,6 +43,17 @@ $('#debug').prepend(icon(Bug));
 $('#debug').append(icon(ArrowUpRight));
 let view, busy = false;
 const showLanguage = languagePicker($('#speech'), value => view.send('preferences', value));
+const removeLanguages = document.createElement('button');
+removeLanguages.id = 'remove-languages';
+removeLanguages.hidden = true;
+$('#speech').append(removeLanguages);
+async function showDownloads() {
+  const bytes = await savedSize();
+  removeLanguages.hidden = !bytes;
+  removeLanguages.textContent = 'Delete downloaded languages (' + megabytes(bytes) + ')';
+}
+removeLanguages.onclick = () => removePacks().catch(() => {}).then(showDownloads);
+showDownloads();
 function showAccess(site) {
   $('#access').hidden = !site;
   $('#enable').disabled = busy || !site;

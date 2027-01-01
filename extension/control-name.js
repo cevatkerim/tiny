@@ -1,4 +1,4 @@
-import { foldLabel } from '../engine/articles.js';
+import { foldLabel } from '../engine/fold.js';
 import { grid, opaque, privateNode, sensitive, words, withoutBadge } from '../engine/discover.js';
 
 const privateArea = grid + ',form,input,textarea,select,option,output,[contenteditable],[role="textbox"],' +

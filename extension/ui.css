@@ -28,6 +28,9 @@ header div{min-width:0}
 .line input[role=switch]::before{content:'';display:block;width:14px;height:14px;background:white;border-radius:50%;margin:2px;box-shadow:0 1px 3px #0002;transition:transform .16s}
 .line input[role=switch]:checked{background:var(--gold)}
 .line input[role=switch]:checked::before{transform:translateX(14px);background:#19191a}
+#speech select{min-width:0;max-width:170px;text-overflow:ellipsis}
+#speech .line{white-space:nowrap}
+#remove-languages{font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px;margin-top:6px}
 .line select {background:white;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:550;padding:4px 8px}
 .group{padding:10px 0;border-top:1px solid var(--line)}
 .enable{padding:10px 0 6px;border-top:1px solid var(--line)}

@@ -1,5 +1,5 @@
 import { rank } from './ranking.js';
-import { foldLabel } from './articles.js';
+import { foldLabel, withoutAccents } from './fold.js';
 
 // Match only the whole spoken label. A longer question or "an article about
 // notifications" must still reach content search. This step may highlight a
@@ -8,7 +8,7 @@ const polite = /^(?:(?:can|could|would) you )?(?:please,? )?(?:tell me |show me 
 const locationQuestion = /^(?:where (?:can i|do i|could i|would i|i can)|how (?:can i|do i|i can)) (?:find|locate|see|view|access|open|check|review|get to|go to|manage|download) /;
 const commandPrefix = /^(?:show|find|highlight|locate|where(?: is| are|'s)|open|go to|navigate to|take me to|visit|click(?: on)?|filter by) /;
 const controlWord = / (button|link|tab|menu|field|icon|page|section|option|filter|chip|pill)$/;
-const nameKey = text => foldLabel(text).replace(/\s+/g, ' ').trim().replace(/[.!?…]+$/, '').trim();
+const nameKey = text => foldLabel(text).replace(/\s+/g, ' ').trim().replace(/[.!?…؟。！？।۔።]+$/, '').trim();
 
 // A singular “Message” button often starts a conversation with a person.
 // Recognize the spoken noun without treating that action as an inbox.
@@ -47,7 +47,7 @@ export function controlNames(text) {
   if (action.test(phrase)) return [];
   if (!personal && /\b(?:articles?|headlines?|stories|story|posts?|about|regarding|guides?|where|how|what|why|search for|read)\b/.test(subject)) return [];
   return [...new Set([...keys, ...aliases])].filter(key =>
-    key.length <= 48 && /^[\p{L}\p{N}'-]+(?: [\p{L}\p{N}'-]+){0,2}$/u.test(key));
+    key.length <= 48 && /^[\p{L}\p{M}\p{N}'-]+(?: [\p{L}\p{M}\p{N}'-]+){0,2}$/u.test(key));
 }
 
 // A known destination with no usable target should get a control-specific
@@ -101,6 +101,11 @@ export function matchControls(text, entries) {
     // Preserve ties within the same group for the highlight pager.
     return prefer(matches);
   }
+  // “Ozellikler” typed without Turkish letters still names “Özellikler”.
+  const loose = new Set([phrase, ...keys].filter(Boolean).map(withoutAccents));
+  const unaccented = category ? [] : controls.filter(i => loose.has(withoutAccents(nameKey(i.name))) &&
+    !(destination && i.kind !== 'nav' && i.kind !== 'link'));
+  if (unaccented.length) return prefer(unaccented);
   if (!category && controlNames(text).length) {
     const alternate = controls.filter(i => i.aliases?.some(name => keys.has(nameKey(name))));
     if (alternate.length) return prefer(alternate);
@@ -109,6 +114,44 @@ export function matchControls(text, entries) {
     return prefer(controls.filter(i => i.kind !== 'field' && aliases.includes(nameKey(i.name))));
   }
   return { count, matches: [] };
+}
+
+// A recognizer set to one language often misspells names in another: TinyASR
+// writes “Messaging” as “Mesaiing” in Turkish. When the visitor asked for a
+// control and no label is exact, offer the only one that is close. The result
+// is a highlight marked as a possible match. It never opens or clicks anything.
+const sound = name => withoutAccents(nameKey(name)).replace(/(.)\1+/gu, '$1');
+function distance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let corner = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const above = row[j];
+      row[j] = Math.min(above + 1, row[j - 1] + 1, corner + (a[i - 1] !== b[j - 1]));
+      corner = above;
+    }
+  }
+  return row[b.length];
+}
+export function nearControl(names, entries) {
+  const spoken = names.map(sound).filter(name => name.length >= 4 && name.length <= 48);
+  let near = [];
+  for (const item of entries) {
+    if (!['nav', 'button', 'link'].includes(item.kind) || item.name.length > 48) continue;
+    const label = sound(item.name);
+    if (label.length < 4) continue;
+    const score = Math.min(...spoken.filter(name => name[0] === label[0])
+      .map(name => distance(name, label) / Math.max(name.length, label.length)));
+    if (score <= 0.4) near.push({ item, label, score });
+  }
+  if (near.some(row => !row.item.offscreen)) near = near.filter(row => !row.item.offscreen);
+  const best = Math.min(...near.map(row => row.score));
+  near = near.filter(row => row.score <= best + 0.15);
+  for (const rows of [near, near.filter(row => row.item.toolbar)]) {
+    if (new Set(rows.map(row => row.label)).size === 1) return { ...rows[0].item, possible: true };
+  }
+  return null;
 }
 
 // The page adapter owns live elements. Resolvers see only a bounded set of
@@ -142,7 +185,17 @@ export async function pickTarget(text, entries, { resolve, signal, onModel, comm
 export function requestedLink(text, entries) {
   const match = text.trim().match(/^(?:please,? )?(?:go to|navigate to|take me to|open|visit) (.+?)\s*[.!?]*$/i);
   if (!match) return null;
-  const name = match[1].toLowerCase();
-  const links = entries.filter(i => i.kind === 'nav' && i.name.toLowerCase() === name);
+  return uniqueLink([match[1]], entries);
+}
+
+// The same rule for “Messaging'i aç” or “Öffne Messaging”. Names come from the
+// visitor's words, and only one link on the page may fit any of them.
+export function uniqueLink(names, entries) {
+  const find = key => {
+    const spoken = new Set(names.map(key));
+    return entries.filter(i => i.kind === 'nav' && spoken.has(key(i.name)));
+  };
+  const exact = find(foldLabel);
+  const links = exact.length ? exact : find(name => withoutAccents(foldLabel(name)));
   return links.length === 1 && links[0].canOpen && !links[0].current ? links[0] : null;
 }

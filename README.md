@@ -51,7 +51,7 @@ Use Tiny on sites you choose, even if they haven’t installed the widget. Pick 
 
 In a web app, ask **“Where can I see my messages?”** to highlight **Messaging**, **Messages** or **Inbox**. **“Open Notifications”** follows a unique, eligible same-site navigation link. If Tiny can only verify a visible toolbar caption, it highlights it for you to click. **“Find an article about notifications”** searches content. [How label matching works](extension/README.md#web-app-navigation).
 
-In the **0.9.4 extension test builds**, say or type **“Go back”**, **“Go forward”**, **“Reload the page”**, **“Scroll down”** or **“Zoom to 150%”** in English. **“Take a screenshot”** opens a local preview. Save it with **Save PNG**. After checking a highlight, say **“Click it”** to activate an eligible target or **“Right click”** to request the site’s own menu. [Commands and limits](extension/README.md#browsing-commands).
+In the **0.9.4 extension test builds**, say or type **“Go back”**, **“Go forward”**, **“Reload the page”**, **“Scroll down”** or **“Zoom to 150%”** in English, German, French, Spanish, Italian or Turkish. **“Take a screenshot”** opens a local preview. Save it with **Save PNG**. After checking a highlight, say **“Click it”** to activate an eligible target or **“Right click”** to request the site’s own menu. [Commands and limits](extension/README.md#browsing-commands).
 
 Open **Debug → Controls** to see which controls Tiny found or skipped and why. Search by name or reason, then select a found row to highlight it. [Try the toolbar checks](extension/README.md#test-a-web-app-toolbar).
 
@@ -71,7 +71,7 @@ These **unsigned desktop test builds** include TinyASR and MiniLM. Voice and Deb
 
 ## Models and dependencies
 
-The extensions and widget share a [local matcher](engine/ranking.js) that compares your words with page labels. Each extension ZIP includes its models so there are no further model downloads.
+The extensions and widget share a [local matcher](engine/ranking.js) that compares your words with page labels. Each extension ZIP includes the models below. Speaking a language other than English, Russian or Ukrainian needs one more download, which Tiny asks about first.
 
 | On-device model | Where it runs and what it does |
 | --- | --- |
@@ -81,7 +81,7 @@ The extensions and widget share a [local matcher](engine/ranking.js) that compar
 | [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) · `q8` | The widget searches the current page by meaning with 384-dimensional embeddings. The extensions also index across pages and flag likely action links before prefetch. |
 | [Kev Browser Use 0.6B](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX) · `q4f16` | The widget and Kev extension can score up to ten candidate controls and choose “none.” A prediction alone never clicks a button. |
 
-**Spoken language** in the [extension settings](extension/README.md#spoken-language) offers English (default), Russian, Ukrainian and Auto-detect. Pick a fixed language for short commands. Tiny can highlight Cyrillic labels and headlines. Semantic search works best in English and Tiny does not translate. The web demo uses English. The [standalone recorder](docs/RECORDER.md) lets you select any of the three languages and export subtitles.
+**Spoken language** in the [extension settings](extension/README.md#spoken-language) covers all 73 languages TinyASR supports. English (default), Russian, Ukrainian and Auto-detect between those three are built in. Others, such as Spanish, Turkish or Japanese, download once at 30 to 40 MB. Tiny highlights labels and headlines in the language of the page. Semantic search works best in English and Tiny does not translate. The web demo uses English. The [standalone recorder](docs/RECORDER.md) lets you select any of the three languages and export subtitles.
 
 <details>
 <summary>Runtime versions, model sources and build tools</summary>

@@ -1,4 +1,6 @@
-import { foldLabel, rankArticles } from './articles.js';
+import { rankArticles } from './articles.js';
+import { foldLabel, sameStem, splitWords } from './fold.js';
+import { skipWords } from './phrases.js';
 
 // Lexical fallback when the visitor hasn't connected a provider. No page
 // routes, selectors, action IDs or product-specific configuration live here.
@@ -22,30 +24,32 @@ const ignored = new Set(('please can could will would i my our the a an for to o
 const searchPrompt = /^(?:(?:пожалуйста|будь ласка),?\s+)?(?:найди(?:те)?|знайди|знайдіть|покажи(?:те)?|покажіть|где|де)(?:\s+(?:мне|мені))?\s+/;
 const controlPrompt = /^(?:кнопк[ау]|поле|ссылк[ау]|посилання)\s+/;
 
-function words(value) {
+function words(value, language) {
+  const skip = skipWords(language);
   const clean = foldLabel(value).replace(/\bwork[ -]flow\b/g, 'workflow').replace(/\bteam[ -]mate\b/g, 'teammate');
-  return new Set((clean.match(/\p{L}+/gu) || []).filter(w => !ignored.has(w)).map(w =>
+  return new Set(splitWords(clean.replace(/\p{N}+/gu, ' ')).filter(w => !ignored.has(w) && !skip.has(w)).map(w =>
     w.length > 4 && !w.endsWith('ss') ? w.replace(/s$/, '') : w));
 }
 
-export function rank(text, entries) {
+export function rank(text, entries, language = 'en') {
   const phrase = foldLabel(text);
   const query = phrase.replace(searchPrompt, '');
   const control = query !== phrase && controlPrompt.test(query);
   const subject = control ? query.replace(controlPrompt, '') : query;
   const destination = subject.replace(/^(?:please,? )?(?:go to|navigate to|take me to|open|visit) (?:the )?/, '')
     .replace(/[.!?]+$/, '');
-  const articles = !control && rankArticles(text, entries, destination);
+  const articles = !control && rankArticles(text, entries, destination, language);
   if (articles) return articles;
-  const tokens = words(subject);
+  const tokens = words(subject, language);
   const preferControl = control || /\b(button|field|input|link|control|chart|heading)\b/i.test(text);
   const preferNavigation = /\b(go to|take me to|navigate to|open)\b/i.test(text);
   const results = entries.filter(item => item.kind !== 'article').map(item => {
-    const terms = words(item.name);
+    const terms = words(item.name, language);
     let score = 0;
     for (const word of tokens) {
       if (terms.has(word)) score += 12;
       else if (related.some(group => group.has(word) && [...terms].some(term => group.has(term)))) score += 4;
+      else if (language !== 'en' && [...terms].some(term => sameStem(term, word))) score += 8;
     }
     const nav = item.kind === 'nav';
     if (score) {
