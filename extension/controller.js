@@ -172,7 +172,7 @@ async function listen(download) {
   }
   downloading = pack ? speechLanguages[language] : '';
   voice ??= createVoice({
-    isLong: continuesSpeaking,
+    isLong: text => spokenTarget(text, spoken || prefs.language)?.verb !== 'click' && continuesSpeaking(text),
     onState(next) {
       if (next === 'loading' && downloading) response('Downloading ' + downloading + '…');
       if (next === 'permission' && downloading) response('');
