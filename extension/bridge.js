@@ -26,12 +26,17 @@ export async function send(page, op, args = {}) {
   return broker('page', { tabId, documentId, request: { op, href, token, ...args } });
 }
 
+// A background scan can finish after a newer command's scan. Order them
+// at issue time. A restarted controller gets an independent sequence.
+let scanner, scanId = 0;
 export async function inspect(site, names = []) {
+  scanner ??= crypto.randomUUID();
+  const issued = ++scanId;
   const documentId = await broker('inject', { tabId: site.tabId, href: site.href });
-  if (!documentId) throw new Error('Missing document');
+  if (!documentId || issued !== scanId) throw new Error('Missing or superseded document');
   const page = { ...site, documentId, token: crypto.randomUUID() };
-  const { items, controls } = await send(page, 'scan', { names, controlReport: true }) || {};
-  if (!Array.isArray(items)) throw new Error('Page changed');
+  const { items, controls } = await send(page, 'scan', { names, controlReport: true, scanner, scanId: issued }) || {};
+  if (!Array.isArray(items) || issued !== scanId) throw new Error('Page changed');
   if (local) await session().set({ [overlayKey]: { tabId: page.tabId, documentId, token: page.token } });
   return { ...page, items, controls };
 }

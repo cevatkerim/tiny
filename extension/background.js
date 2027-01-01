@@ -142,14 +142,16 @@ async function fromController(msg) {
     if (!site || site.tabId !== tabId || site.href !== (request?.href ?? msg.href)) return;
   }
   if (msg.op === 'inject') {
-    const [frame] = await chrome.scripting.executeScript({ target: { tabId }, files: ['page.js'] });
+    const [frame] = await chrome.scripting.executeScript({
+      target: { tabId }, files: ['page.js'], ...(!import.meta.env.EVENT_PAGE && { world: 'ISOLATED' }),
+    });
     if (import.meta.env.EVENT_PAGE) return topFrame(tabId, { identify: true });
     return frame?.documentId;
   }
   if (msg.op === 'page') {
     if (import.meta.env.EVENT_PAGE) return topFrame(tabId, { documentId, request });
     const [frame] = await chrome.scripting.executeScript({
-      target: { tabId, documentIds: [documentId] }, func: invokePage, args: [request],
+      target: { tabId, documentIds: [documentId] }, world: 'ISOLATED', func: invokePage, args: [request],
     });
     return frame?.result;
   }
@@ -201,29 +203,38 @@ async function route(msg, sender) {
     if (['init','enable'].includes(msg.op)) return configure(msg, sender.url === url('panel.html'));
     return;
   }
-  if (!sender.tab?.active || sender.frameId !== 0) return;
-  if (!import.meta.env.EVENT_PAGE && !sender.documentId) return;
+  if (!sender.tab?.active || sender.frameId !== 0 ||
+      sender.documentLifecycle && sender.documentLifecycle !== 'active') return false;
+  if (!import.meta.env.EVENT_PAGE && !sender.documentId) return false;
   // sidePanel.open needs the original user gesture, before any async work.
   if (!import.meta.env.EVENT_PAGE && msg.op === 'debug') return chrome.sidePanel.open({ windowId: sender.tab.windowId });
   const site = await active();
-  if (!site || sender.tab.id !== site.tabId || sender.url !== site.href) return;
+  // sender.url can stay at the isolated world's initial URL across
+  // pushState and replaceState. Check its origin, then require the live
+  // location to agree with the independently authorized active tab.
+  if (!site || sender.tab.id !== site.tabId || msg.href !== site.href ||
+      !sender.url || new URL(sender.url).origin !== site.origin ||
+      (sender.origin !== undefined && sender.origin !== site.origin)) return false;
   const documentId = import.meta.env.EVENT_PAGE ? msg.documentId : sender.documentId;
   if (import.meta.env.EVENT_PAGE) {
     if (!documentId || documentId !== await topFrame(site.tabId, { identify: true })) return;
     if (msg.op === 'debug') return openTool('panel.html', site);
-    if (msg.op === 'overlay' && msg.action === 'talk') return openTool('voice.html', site, documentId);
+    if (msg.op === 'overlay' && msg.action === 'talk') {
+      await openTool('voice.html', site, documentId);
+      return true;
+    }
     if (msg.action === 'speech') return;
   }
   if (msg.op === 'disable') return configure({ ...site, op: 'enable', enabled: false });
-  if (msg.op === 'overlay' || msg.type === 'tiny-stories-changed') {
+  if (msg.op === 'overlay') {
     if (!await controller(true)) return;
-    await toController('overlay', { tabId: site.tabId, documentId, href: site.href,
-      action: msg.type === 'tiny-stories-changed' ? 'rescan' : msg.action, value: msg.value });
+    return toController('overlay', { tabId: site.tabId, documentId, href: site.href,
+      action: msg.action, value: msg.value });
   }
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (msg?.to !== 'broker' && msg?.type !== 'tiny-stories-changed') return;
+  if (msg?.to !== 'broker') return;
   route(msg, sender).then(result => reply({ ok: true, result }), () => reply({ ok: false }));
   return true;
 });

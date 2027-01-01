@@ -117,7 +117,10 @@ async function check(browser, debug) {
       });
       await find('Mentions', 'Mentions', filter('Mentions'));
       assert.equal(await dock.count(), 1);
-      await dock.evaluate(host => host.remove());
+      for (let i = 0; i < 2; i++) {
+        await dock.evaluate(host => host.remove());
+        await dock.waitFor({ state: 'attached' });
+      }
       await find('My posts filter', 'My posts', filter('My posts'));
       assert.equal(await dock.count(), 1);
     }

@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.1
+# Tiny Assistant browser extension 0.9.2
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -70,6 +70,8 @@ Tiny checks the current page again on each command. A matching control name take
 4. Open **Notifications** using the site's navigation. Without refreshing, try **“My posts”** when the filters appear. The old outline should clear and the new one should surround the filter. Select the filter yourself to apply it.
 5. If a target is missing, switch to **Skipped**. Search by label, role, area or reason. Clear the search to see entries with withheld labels. Private, hidden or invalid labels can have a reason without showing the original text. A control that the browser has not rendered will have no row.
 
+To test a route change, ask for **Messages**, click the highlighted **Messaging** link and try **Notifications** from the inbox without reloading. The bar should keep accepting both typed and spoken commands, even with Debug closed.
+
 <p>
   <img src="../docs/images/controls-found.png" width="300" alt="Controls view showing the selected Messaging link and its alternate Inbox label">
   <img src="../docs/images/controls-skipped.png" width="300" alt="Skipped controls showing disabled, external and private entries">
@@ -80,6 +82,12 @@ Tiny checks short captions, explicitly associated static labels, icon descriptio
 The control index lives in memory for the active document. It covers the main page, open shadow roots and accessible same-origin frames. Cross-origin frames, closed shadow roots, protected regions, covered controls and unmounted items can be unavailable. A bounded scan prioritizes navigation and reports when it reaches its limit. The scan time in **Controls** covers the control pass alone. Tiny refreshes on each new command and watches for changes while the Controls view is idle. Choose **Rescan page** after a layout change or to replace a snapshot you are inspecting.
 
 Tiny uses existing site access. It never requests debugger access. Extra captions and alternate names, skip details and element references stay out of provider prompts, saved maps, content indexing and prefetching. Ordinary page labels can still appear in the session map and in optional cloud matching, as described below.
+
+### What the site can affect
+
+Chrome runs the page adapter in an [isolated world](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts#work_in_isolated_worlds). The bar uses a closed shadow root, and the extension keeps speech processing and provider settings in its own context. After an in-app transition Chrome can report the URL at which the script first ran. Tiny checks the sender's origin and the current authorized tab, document and URL before accepting a command.
+
+The bar shares the page's document. A site can remove or cover it, move focus or observe keyboard events. Keep passwords and API keys out of the bar. Enter an optional provider key only in the extension's Debug settings. Tiny retries missed display updates without repeating the command. If the bar loses its connection after an extension update, reload the site once.
 
 ## Spoken language
 

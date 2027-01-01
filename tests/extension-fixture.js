@@ -148,8 +148,8 @@ function installChrome({ role, origin, extensionId, incognito, portable }) {
   });
   chrome.storage = { session: area('session'), local: area('local') };
   chrome.scripting = {
-    executeScript: ({ target, files, func, args }) =>
-      api('execute', { target, files, invoke: typeof func === 'function', args }),
+    executeScript: ({ target, files, func, args, world }) =>
+      api('execute', { target, files, invoke: typeof func === 'function', args, world }),
   };
 }
 
@@ -311,10 +311,15 @@ export async function fixture(browser, options = {}) {
       if (documentIds && !documentIds.includes(documentId)) throw new Error('No matching document.');
       return { view, documentId };
     }
-    async function execute({ target, files, invoke, args }) {
+    async function execute({ target, files, invoke, args, world }) {
+      if (!portable && world !== 'ISOLATED') throw new Error('Expected isolated script execution.');
       const { view, documentId } = await documentFor(target.tabId, target.documentIds, true);
       let result;
       if (files?.length === 1 && files[0] === 'page.js') {
+        // Chrome may retain the source URL of the isolated script context
+        // through pushState/replaceState. Reinjection reuses that context.
+        const record = tabs.get(view);
+        if (record.script?.documentId !== documentId) record.script = { documentId, url: view.url() };
         await view.addScriptTag({ path: resolve(dist, 'page.js') });
       } else if (invoke) {
         if (portable) throw new Error('Use a pinned message in portable builds.');
@@ -366,7 +371,11 @@ export async function fixture(browser, options = {}) {
       const sender = role === 'background'
         ? { id: extensionId, url: origin + '/background.js' }
         : { id: extensionId, url: frame.url(), documentId: portable ? undefined : documentId };
-      if (role === 'site') Object.assign(sender, { tab: tab(page), frameId: 0 });
+      if (role === 'site') {
+        const script = tabs.get(page)?.script;
+        if (!portable && script?.documentId === documentId) sender.url = script.url;
+        Object.assign(sender, { tab: tab(page), frameId: 0, origin: new URL(sender.url).origin, documentLifecycle: 'active' });
+      }
       if (portable && (role === 'voice' || role === 'panel')) {
         sender.tab = { id: role === 'panel' ? 22 : 33, windowId: role === 'panel' ? 2 : 3 };
       }

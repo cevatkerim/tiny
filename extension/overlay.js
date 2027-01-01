@@ -275,6 +275,16 @@ export function mountOverlay(send, preferences) {
   on(dock, 'pointerleave', () => { inside = false; wake(); });
   on(dock, 'focusout', () => queueMicrotask(wake));
   on(dock, 'focusin', wake);
+  // Some messaging apps refocus the composer on every focus event.
+  // Keep the bar's trusted focus events out of document-level handlers.
+  for (const event of ['focus', 'focusin']) {
+    on(window, event, e => {
+      if (e.target === host) {
+        e.stopPropagation();
+        wake();
+      }
+    }, true);
+  }
   on(window, 'pointermove', e => {
     if (!hidden || prefs.reveal !== 'hover' || e.pointerType !== 'mouse') return;
     const near = innerHeight - e.clientY < 56 && Math.abs(e.clientX - innerWidth / 2) < 170;
@@ -317,7 +327,7 @@ export function mountOverlay(send, preferences) {
   else reveal();
   return {
     update, configure, reveal,
-    get connected() { return host.isConnected && host.ownerDocument === document; },
+    get connected() { return host.isConnected && host.parentElement === document.documentElement; },
     destroy() {
       life.abort();
       clearTimeout(timer);

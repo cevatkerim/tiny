@@ -20,7 +20,8 @@ let page, map, voice, operation, landing, syncTimer, results, library, onFollow;
 let mode = 'idle', revision = 0, selected = '', toggling = false;
 let message = '', follow = '', call = '', progress = 0, level = 0, spoken;
 let prefs = defaults, silenceMs = normalizeSilenceMs(), kev = !!import.meta.env.KEV;
-let provider, frame, lastDraw;
+let provider, frame, lastDraw, syncing;
+let drawSequence = 0;
 const ports = new Map();
 const ledger = createLedger(publish);
 const resolver = import.meta.env.FIREFOX ? null : (query, { signal, choices, onModel, command }) => matchWithAI({
@@ -51,7 +52,7 @@ function overlayState() {
     level, ready: !!page, host: page?.host,
     message, follow, pager, suggestions: suggestions() };
 }
-function draw(reveal = false) {
+function draw(reveal = false, retry = true) {
   if (!page) return;
   const { tabId, documentId, token } = page;
   // An SPA can keep its document and identical suggestions across routes.
@@ -60,8 +61,15 @@ function draw(reveal = false) {
   const stamp = JSON.stringify([documentId, update]);
   if (stamp === lastDraw && !reveal) return;
   lastDraw = stamp;
-  broker('draw', { tabId, documentId, update: { ...update, reveal } }).catch(() => false).then(shown => {
-    if (!shown && lastDraw === stamp) lastDraw = '';
+  const sequence = ++drawSequence;
+  broker('draw', { tabId, documentId, update: { ...update, reveal, sequence } }).catch(() => false).then(shown => {
+    if (shown || lastDraw !== stamp || sequence !== drawSequence) return;
+    lastDraw = '';
+    // A missed completion would otherwise leave the bar on “Finding…”.
+    // Retry just the presentation, never the command itself.
+    if (retry) setTimeout(() => {
+      if (!lastDraw && page?.token === token) draw(reveal, false);
+    }, 150);
   });
 }
 
@@ -177,7 +185,12 @@ async function setIndex(enabled, linksOnly = false) {
   }
 }
 
-async function sync(reveal = false) {
+function sync(reveal = false) {
+  const task = syncing = syncActive(reveal);
+  return task.finally(() => { if (syncing === task) syncing = null; });
+}
+
+async function syncActive(reveal) {
   const version = ++revision;
   const active = await activeSite().catch(() => null);
   if (version !== revision) return;
@@ -493,11 +506,16 @@ export async function dispatch(msg) {
   if (msg.op === 'overlay') {
     const samePage = () => page && page.tabId === msg.tabId && page.documentId === msg.documentId &&
       (!msg.href || page.href === msg.href);
+    // Voice draws use the current scan token until transcription finishes.
+    // Let an already running refresh install that token before starting.
+    if (msg.action === 'talk' && mode === 'idle' && syncing) await syncing;
     if (!samePage() || msg.action === 'route') {
       await sync();
       // Only a new command may cross a refresh. Never replay a follow,
       // suggestion, or result pager against a different set of targets.
       if (!['type', 'talk', 'speech', 'preferences'].includes(msg.action)) return false;
+      // Another tab update may have superseded our scan while it ran.
+      if (!samePage() && syncing) await syncing;
     }
     if (!samePage()) return false;
     if (msg.action === 'restore') {

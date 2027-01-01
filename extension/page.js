@@ -10,7 +10,8 @@ import { controlBox } from './control-geometry.js';
 
 function install() {
   let snapshot, remove, updates, overlay, appearance;
-  let routeEvents, routeTimer, shownToken;
+  let routeEvents, routeTimer, shownToken, deliveryError = false;
+  let repairTimer, lastRepair = 0, repairs = 0;
   // Firefox and Safari cannot target a documentId through scripting.
   // Bind all requests, including cleanup, to this isolated document.
   const documentId = import.meta.env.EVENT_PAGE ? crypto.getRandomValues(new Uint32Array(4)).join('-') : undefined;
@@ -33,25 +34,49 @@ function install() {
       reply(false);
       return;
     }
+    // Audio frames and status updates travel independently. A late
+    // "Finding…" from this same scan must not overwrite its final result.
+    if (msg.sequence <= snapshot.sequence) {
+      reply(true);
+      return;
+    }
+    snapshot.sequence = msg.sequence;
     if (!overlay?.connected) {
       overlay?.destroy();
       overlay = mountOverlay(notify, msg.prefs);
+      watchMount();
     }
     const current = JSON.stringify(msg.prefs);
     if (current !== appearance) overlay.configure(msg.prefs);
     appearance = current;
     overlay.update(msg.state);
     shownToken = msg.token;
+    deliveryError = false;
     if (msg.reveal) overlay.reveal();
     reply(true);
   });
 
-  function notify(action, value) {
-    if (!snapshot || !chrome.runtime?.sendMessage) return;
+  async function notify(action, value) {
+    if (!snapshot) return;
+    if (deliveryError && action === 'dismiss') {
+      deliveryError = false;
+      overlay.update({ message: '' });
+      return;
+    }
     if (['suggest','follow','previous','next'].includes(action) &&
         (snapshot.stale || snapshot.href !== location.href || snapshot.token !== shownToken)) return;
     const op = ['debug','disable'].includes(action) ? action : 'overlay';
-    chrome.runtime.sendMessage({ to: 'broker', op, action, value, documentId }).catch(() => {});
+    const href = location.href, token = shownToken;
+    try {
+      const reply = await chrome.runtime.sendMessage({ to: 'broker', op, action, value, documentId, href });
+      if (reply?.ok && reply.result === true) return;
+    } catch { /* The extension may have restarted while this tab was open. */ }
+    // Never replay a voice start or a navigation after a lost response.
+    if (['type','talk'].includes(action) && overlay?.connected && href === location.href && token === shownToken) {
+      deliveryError = true;
+      overlay.update({ message: 'Tiny couldn’t confirm the command. Reopen Tiny from the extension icon and try again.',
+        follow: '', pager: '' });
+    }
   }
 
   // A client router can replace the app without replacing the document.
@@ -67,22 +92,38 @@ function install() {
     clearTimeout(routeTimer);
     if (!document.hidden) routeTimer = setTimeout(() => notify('route'), 80);
   }
-  // Observe only the host's immediate parent. Request at most one repair
-  // per scan if the app repeatedly removes extension UI.
+  // Watch only the document root and its immediate children. Hydration can
+  // remove the host repeatedly. Rate-limit repairs and recheck authorization.
   const mountWatch = new MutationObserver(() => {
-    if (!overlay || overlay.connected) return;
-    mountWatch.disconnect();
-    if (!document.hidden && snapshot?.href === location.href) notify('restore');
+    if (!overlay || overlay.connected || repairTimer) return;
+    if (performance.now() - lastRepair > 3000) repairs = 0;
+    if (repairs >= 4) return;
+    repairTimer = setTimeout(() => {
+      repairTimer = null;
+      if (overlay && !overlay.connected && !document.hidden && snapshot?.href === location.href) {
+        repairs++;
+        lastRepair = performance.now();
+        notify('restore');
+      }
+    }, Math.max(0, lastRepair + 500 - performance.now()));
   });
+  function watchMount() {
+    mountWatch.disconnect();
+    mountWatch.observe(document, { childList: true });
+    mountWatch.observe(document.documentElement, { childList: true });
+  }
   function watchRoute() {
     clearTimeout(routeTimer);
-    mountWatch.observe(document.documentElement, { childList: true });
+    repairs = 0;
     if (routeEvents) return;
     routeEvents = new AbortController();
     const options = { signal: routeEvents.signal };
     window.navigation?.addEventListener('currententrychange', routeChanged, options);
     for (const name of ['popstate','hashchange','pageshow']) window.addEventListener(name, routeChanged, options);
-    document.addEventListener('visibilitychange', routeChanged, options);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && snapshot?.href === location.href && !snapshot.stale) notify('restore');
+      else routeChanged();
+    }, options);
   }
   const controls = createControlIndex(() => {
     if (snapshot && snapshot.href !== location.href) routeChanged();
@@ -103,7 +144,7 @@ function install() {
       if (document.hidden || !changes.some(change => [...change.addedNodes].some(node =>
         node.nodeType === Node.ELEMENT_NODE && (node.matches(story) || node.querySelector(story))))) return;
       stopWatching();
-      chrome.runtime.sendMessage({ type: 'tiny-stories-changed', documentId }).catch(() => {});
+      notify('rescan');
     });
     updates.observe(document.documentElement, { childList: true, subtree: true });
   }
@@ -114,6 +155,9 @@ function install() {
 
   function release() {
     clearTimeout(routeTimer);
+    clearTimeout(repairTimer);
+    repairTimer = null;
+    deliveryError = false;
     routeEvents?.abort();
     routeEvents = null;
     mountWatch.disconnect();
@@ -194,11 +238,13 @@ function install() {
     }
     if (location.href !== request.href || document.hidden) return null;
     if (request.op === 'scan') {
+      if (request.scanner && snapshot?.scanner === request.scanner && request.scanId <= snapshot.scanId) return null;
       if (snapshot && snapshot.href !== location.href && !snapshot.stale) routeChanged();
       watchRoute();
       const items = scan();
       const index = controls.scan(items, request.names);
-      snapshot = { token: request.token, href: location.href, items, targets: index.targets };
+      snapshot = { token: request.token, href: location.href, items, targets: index.targets, sequence: 0,
+        scanner: request.scanner, scanId: request.scanId };
       const projected = index.items.map(item => ({
         id: item.id, name: item.name, kind: item.kind, label: item.label,
         caption: !!item.caption, toolbar: !!item.toolbar,
