@@ -2,7 +2,11 @@
 
 A browser transcription prototype with an optional, text-only conversational assistant. A complete language pack ships with the app, so you can test the actual recognizer without downloading weights separately.
 
-## Try it
+## Embedded voice guide
+
+[Try the Orbit dashboard](https://tinyasr-orbit-guide.k-324.workers.dev/) or read the [site owner integration guide](widget/README.md). This separate demo uses TinyASR for voice input, can match unfamiliar tasks through OpenRouter, and restores the conversation and highlighted control across page loads in one tab.
+
+## Try the recorder
 
 Use Node.js 22.12+ or 24, a recent browser and localhost.
 

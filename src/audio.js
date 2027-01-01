@@ -14,14 +14,14 @@ export class Capture {
     this.context = new AudioContext();
   }
 
-  async prepare(sample, deviceId) {
+  async prepare(sample, deviceId, workletUrl = asset('capture.js')) {
     this.sample = sample;
     const context = this.context;
     // Resume inside the user gesture, before any permission prompt or fetch.
     await context.resume();
     if (this.closed) return;
     if (!context.audioWorklet) throw new Error('AudioWorklet is unavailable. Use HTTPS or localhost in a recent browser.');
-    await context.audioWorklet.addModule(asset('capture.js'));
+    await context.audioWorklet.addModule(workletUrl);
     if (this.closed) return;
     if (sample) {
       const response = await fetch(asset('sample.wav'));
