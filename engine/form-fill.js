@@ -106,13 +106,14 @@ function place(phrase) {
   return noun && { order, test: noun[1], noun: rest };
 }
 
+const rank = order => ['first', 'second', 'third', 'fourth', 'fifth'].findIndex((w, i) => w === order || order[0] === String(i + 1));
 function byPosition({ order, test }, fields, cursor) {
   if (/^(?:this|that|current|same|focused|it)$/.test(order)) return cursor >= 0 && test(fields[cursor]) ? fields[cursor] : undefined;
   const usable = fields.filter(f => test(f) && !['disabled', 'readonly'].includes(f.locked));
   if (/^(?:next|following)$/.test(order)) return usable.find(f => fields.indexOf(f) > cursor);
   if (order === 'previous') return cursor < 0 ? undefined : usable.findLast(f => fields.indexOf(f) < cursor);
   if (/^(?:last|final)$/.test(order)) return usable.at(-1);
-  return usable[['first', 'second', 'third', 'fourth', 'fifth'].findIndex((w, i) => w === order || order[0] === String(i + 1))];
+  return usable[rank(order)];
 }
 
 const polite = /^[\s,.]*(?:(?:ok(?:ay)?|so|now|then|and|hey|tiny|please|(?:can|could|would|will) you|let['’]?s|let us|i(?:['’]d like| want| would like) to|help me(?: to)?)\b[\s,.]*)+/i;
@@ -269,6 +270,8 @@ export function parseForm(input, fields, voice = false) {
       if (!last || known || box || explicit.op === 'focus' ||
           explicit.op === 'choose' && fields.some(f => f.options && matchOption(explicit.raw, f.options).length === 1)) {
         added = [{ ...explicit, known: !!known, explicit: !!known || ['focus'].includes(explicit.op) }];
+        // A value at the end can continue in the next sentence.
+        if (explicit.op === 'set' && body.endsWith(explicit.raw)) Object.assign(added[0], { from: at + body.length - explicit.raw.length, to });
       }
     } else if (!asked) {
       added = runs(body, fields, filling || steps.length > 0).map(step => ({ ...step, from: at + step.from, to: step.to === body.length ? to : at + step.to, known: true }));
@@ -281,11 +284,12 @@ export function parseForm(input, fields, voice = false) {
       last = added.at(-1);
       sure ||= added.some(s => s.explicit || s.known && s.op === 'set');
     } else if (last?.from !== undefined) last.to = to; // “St. Louis” or a second sentence.
-    else if (filling) steps.push(last = { op: 'self', self: '', from: at, to });
-    else return null;
+    // Report a sentence that fits nowhere without giving up on the others.
+    else steps.push(last = { op: 'self', self: '', from: at, to });
   }
   for (const step of steps) if (step.from !== undefined) step.raw = text.slice(step.from, step.to);
   if (dictated) steps.push(dictated);
+  if (!filling && steps.every(step => step.op === 'self' && !step.self)) return null;
   return steps.length ? { steps, filling, sure } : null;
 }
 
@@ -342,12 +346,19 @@ export async function resolveSteps(steps, fields, current, embed) {
     } else if (op === 'check') {
       const boxes = fields.filter(f => f.kind === 'checkbox');
       const where = place(step.target);
-      field = where ? byPosition(where, fields, cursor) : findField(step.target, boxes);
-      if (!field) {
+      if (where) {
+        // “The second checkbox” counts the boxes, even inside a group.
+        const parts = fields.filter(where.test).flatMap(f => ['checks', 'radio'].includes(f.kind)
+          ? f.options.map((_, index) => ({ field: f, option: [index] })) : [{ field: f }]);
+        const part = /^(?:last|final)$/.test(where.order) ? parts.at(-1) : parts[rank(where.order)];
+        ({ field, option } = part || { field: rank(where.order) < 0 ? byPosition(where, fields, cursor) : undefined });
+        step.where = where;
+      } else field = findField(step.target, boxes);
+      if (!field && !where) {
         field = choices.find(f => ['checks', 'radio'].includes(f.kind) && (option = matchOption(step.target, f.options)).length === 1);
         if (!field) option = undefined;
       }
-      if (!field) field = boxes[await nearest(strip(step.target), boxes.map(f => f.label), embed)];
+      if (!field && !where) field = boxes[await nearest(strip(step.target), boxes.map(f => f.label), embed)];
     } else {
       const where = place(step.target);
       field = where && byPosition(where, fields, cursor);

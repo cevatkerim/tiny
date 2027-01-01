@@ -24,6 +24,7 @@ try {
         <label for="occupation">Occupation</label><input id="occupation">
         <span>Contact</span><input id="contact" value="old@example.com">
         <fieldset><legend>Gender</legend><label><input type="radio" name="g" value="f">Female</label><label><input type="radio" name="g" value="m">Male</label></fieldset>
+        <label>Toppings<select id="multi" multiple><option selected>Olives</option><option>Basil</option><option>Onion</option></select></label>
         <label><input id="terms" type="checkbox">I agree to the terms</label>
         <label>Locked<input id="locked" disabled value="x"></label>
         <label>Message<textarea id="message"></textarea></label>
@@ -84,6 +85,11 @@ try {
   assert.equal(await value('contact'), 'new@example.com', 'An existing address identifies an unclear label');
   await say('My profession is designer', /Filled “Occupation”/);
   assert.equal(await value('occupation'), 'designer', 'MiniLM matches a different word for the label');
+  await say('Toppings are basil and onion', /Filled “Toppings”/);
+  assert.deepEqual(await site.locator('#multi').evaluate(el => [...el.selectedOptions].map(o => o.text)), ['Basil', 'Onion']);
+  await say('Check first radio button', /Filled “Gender”/);
+  assert.ok(await site.locator('[value=f]').isChecked());
+  await say('Check next radio button', /There’s no next radio button here|Say which choice/);
   await say('Locked is open', /disabled on this page/);
 
   await say("Focus on Message field. Dictate 'I don't know'", /Filled “Message”/);

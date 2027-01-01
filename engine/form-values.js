@@ -38,7 +38,7 @@ function numbers(text) {
     else if (n < 0 && bare === 'thirtieth') { n = 30; last = true; size = 2; }
     if (n > 0 || bare === 'zero') {
       if (run && size === 1 && run.open && n) run.value += n;
-      else if (run && run.value >= 100 && !run.open && run.value % 100 === 0 && size !== 1) { run.value += n; }
+      else if (run && run.value >= 100 && !run.open && run.value % 100 === 0) { run.value += n; }
       else if (run && run.sum && !run.value) run.value = n;
       else if (run && run.value >= 10 && run.value < 100 && size !== 1 && !run.sum) run.sum = run.value * 100, run.value = n;
       else { flush(); run = { sum: 0, value: n }; }

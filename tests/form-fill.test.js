@@ -69,6 +69,21 @@ test('dictation is kept as spoken, including words that look like commands', asy
   await expect('Message is Hello. How are you?', profile, [['Message', 'Hello. How are you?']]);
 });
 
+test('an explicit assignment keeps every sentence of its value', async () => {
+  await expect('Set Message to Call me at 555-1234. I need help.', profile, [['Message', 'Call me at 555-1234. I need help.']]);
+  await expect('Enter Kerim as first name. Thank you', profile, [['First name', 'Kerim'], [null]]);
+});
+
+test('a position counts individual choices when checking one', async () => {
+  const option = async (text, at) => {
+    const [step] = await resolveSteps(parseForm(text, profile).steps, profile, at);
+    return [step.field?.label, step.option];
+  };
+  assert.deepEqual(await option('check first radio button'), ['Gender', [0]]);
+  assert.deepEqual(await option('check the second checkbox'), ['Interests', [1]]);
+  assert.deepEqual(await option('check the last checkbox'), ['I agree to the terms and conditions', undefined]);
+});
+
 test('common equivalents, descriptions and existing values identify a field', async () => {
   await expect('My surname is Ryan', profile, [['Last name', 'Ryan']]);
   await expect("I'm 35 years old", profile, [['Age', '35']]);
@@ -125,6 +140,9 @@ test('values are converted or refused, never guessed', () => {
   assert.equal(parseDate('February 30, 2027'), null);
   assert.equal(parseNumber('two thousand twenty seven'), 2027);
   assert.equal(parseNumber('five or six'), null);
+  assert.equal(parseNumber('one hundred five'), 105);
+  assert.equal(parseNumber('one hundred and five'), 105);
+  assert.equal(parseNumber('three hundred forty two'), 342);
   assert.equal(parseTime('3:30 pm'), '15:30');
   assert.deepEqual(coerce(field('email', 'Email'), 'kerim at example dot com.'), { value: 'kerim@example.com' });
   assert.ok(coerce(field('email', 'Email'), 'kerim').error);

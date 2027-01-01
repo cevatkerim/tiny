@@ -365,7 +365,7 @@ export function createForms(onFocus) {
     } else if (fresh.kind === 'select') {
       const wanted = new Set(request.options);
       if (request.options.some(index => clip(el.options[index]?.label || '') !== row.field.options[index].label)) return 'stale';
-      if (el.multiple) for (const index of wanted) el.options[index].selected = true;
+      if (el.multiple) [...el.options].forEach((option, index) => { option.selected = wanted.has(index); });
       else el.selectedIndex = request.options[0];
       for (const name of ['input', 'change']) el.dispatchEvent(new Event(name, { bubbles: true, composed: true }));
       if (!el.options[request.options[0]]?.selected) return 'rejected';

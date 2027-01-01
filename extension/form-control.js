@@ -27,7 +27,7 @@ export async function planForm(text, page, embed, voice) {
   // Without clear form wording, only a field that fits makes this a form command.
   // Something like “X is Y” may still hold a personal value, so say so and
   // let the caller keep the text away from an optional cloud model.
-  if (!parsed.sure && steps.some(step => !step.field)) return { unclear: steps.some(step => step.op === 'set') };
+  if (!parsed.sure && steps.some(step => !step.field)) return { unclear: true };
   const labels = [...new Set(steps.filter(s => s.field).map(s => title(s.field)))];
   const log = (parsed.filling ? 'Fill the form' : 'Form command') + (labels.length ? ' · ' + labels.join(', ') : '') + ' (values hidden)';
   return { ...parsed, steps, fields, meaning, log };
@@ -62,6 +62,11 @@ export async function runForm(plan, page, { signal, voice }) {
       if (outcome === 'focused') focused.push(field);
       else if (refused[outcome]) problems.push(refused[outcome](field));
       else throw new Error('Page changed');
+      continue;
+    }
+    if (op === 'check' && !['checkbox', 'checks', 'radio'].includes(field.kind) || op === 'check' && field.kind !== 'checkbox' && !step.option) {
+      await send(page, 'focusField', request);
+      problems.push('Say which choice to check in ' + title(field) + '.');
       continue;
     }
     if (op === 'check') request = { ...request, checked: step.checked, options: step.option };
