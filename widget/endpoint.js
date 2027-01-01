@@ -1,11 +1,16 @@
 // The worklet delivers 40 ms frames of mono 16 kHz PCM. Count samples, not
 // timer ticks, so a busy UI thread doesn't turn speech into a false pause.
+const sampleRate = 16000;
+
 export class Endpoint {
   floor = 0.002;
   quiet = 0;
   loud = 0;
   stable = 0;
   text = '';
+  samples = 0;
+  origin = Infinity;
+  lastSpeech = null;
 
   update(text) {
     if (text === this.text) return false;
@@ -14,7 +19,17 @@ export class Endpoint {
     return true;
   }
 
-  push(samples) {
+  speechEndAt(stoppedAt) {
+    if (this.lastSpeech === null) return null;
+    // The final partial frame can arrive after a manual stop.
+    return Math.min(stoppedAt, this.origin + this.lastSpeech * 1000 / sampleRate);
+  }
+
+  push(samples, receivedAt = performance.now()) {
+    this.samples += samples.length;
+    // A worklet message arrives at or after the frame's end. Keep the
+    // least delayed estimate of the first frame's start on the UI clock.
+    this.origin = Math.min(this.origin, receivedAt - this.samples * 1000 / sampleRate);
     let power = 0;
     for (const sample of samples) power += sample * sample;
     const rms = Math.sqrt(power / samples.length);
@@ -24,7 +39,10 @@ export class Endpoint {
     this.floor += (rms - this.floor) * (rms < this.floor ? 0.35 : rise);
     const threshold = Math.min(0.035, Math.max(0.004, this.floor * 2.2));
     if (rms > threshold) {
-      if (++this.loud >= 2) this.quiet = 0;
+      if (++this.loud >= 2) {
+        this.quiet = 0;
+        this.lastSpeech = this.samples;
+      }
     } else {
       this.loud = 0;
       this.quiet += samples.length;
@@ -33,7 +51,7 @@ export class Endpoint {
     return {
       level: Math.min(1, rms * 8),
       // Require a real draft. Give late text revisions a moment to settle.
-      done: !!this.text && !this.loud && this.quiet >= 0.9 * 16000 && this.stable >= 0.2 * 16000,
+      done: !!this.text && !this.loud && this.quiet >= 0.9 * sampleRate && this.stable >= 0.2 * sampleRate,
     };
   }
 }

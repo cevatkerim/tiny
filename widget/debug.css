@@ -71,6 +71,41 @@
 .debug-flow i { width: 29px; height: 3px; background: radial-gradient(circle,#beb8ea 1.3px,transparent 1.4px) center / 8px 3px }
 .debug-empty .debug-connect { margin-top: 19px; color: white; font-weight: 550; padding: 11px 16px; background: #5845dc; border-radius: 10px }
 .debug-empty .debug-connect:hover { color: white; background: #4636c3 }
+.debug-command { border: 1px solid var(--debug-line); border-radius: 14px; margin-bottom: 10px; overflow: hidden }
+.debug-command[open] { border-color: #d7d2f3 }
+.debug-command > summary { cursor: pointer; list-style: none; position: relative; padding: 14px }
+.debug-command > summary::-webkit-details-marker { display:none }
+.debug-command > summary:hover, .debug-command[open] > summary { background: #f9f9ff }
+.debug-command > summary:focus-visible { outline: 2px solid #998aff; outline-offset: -2px }
+.debug-command > summary > svg { position: absolute; right: 12px; top: 14px; width: 16px; height: 16px; color: var(--debug-muted) }
+.debug-command[open] > summary > svg { transform: rotate(180deg) }
+.command-meta, .command-stats, .command-stages > div, .command-meta span {
+  display: flex; align-items: center; gap: 7px; color: var(--debug-muted); font-size: 12px;
+}
+.command-meta span:first-child { color: var(--debug-accent); font-weight: 600; gap: 5px }
+.command-meta svg { width: 15px; height: 15px }
+.command-meta span:last-child { margin-left: auto; margin-right: 23px }
+.command-text { margin: 8px 0 10px; font-size: 15px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere }
+.command-stats { flex-wrap: wrap }
+.command-stats strong { color: #242d50; font-size: 13px; font-weight: 620 }
+.command-stats .command-cost { margin-left: auto; color: var(--debug-accent); overflow-wrap: anywhere }
+.command-content { padding: 13px 14px; border-top: 1px solid var(--debug-line) }
+.command-content [data-tone=pause] { --tone: #91a1c0 }
+.command-content [data-tone=asr] { --tone: #11ad99 }
+.command-content [data-tone=model] { --tone: #6452e5 }
+.command-content [data-tone=mistral] { --tone: #f39749 }
+.command-content [data-tone=page] { --tone: #529ef0 }
+.command-timeline:not(:empty) { display: flex; border-radius: 8px; overflow: hidden; height: 8px; margin: 0 0 11px }
+.command-timeline i { background: var(--tone) }
+.command-stages > div { color: #465371; padding: 2px 0; font-size: 13px }
+.command-stages > div::before { content:''; width: 8px; height: 8px; background: var(--tone); border-radius: 3px }
+.command-stages span { margin-left: auto; font-weight: 550; color: #273450 }
+.command-note:not(:empty) { font-size: 12px; color: var(--debug-muted); line-height: 1.5; margin-top: 6px }
+.command-outcome:not(:empty) { margin-top: 9px; font-size: 13px; line-height: 1.45; color: #5a547a; overflow-wrap: anywhere }
+.debug-command[data-state=action] .command-outcome { color: #04765e }
+.command-requests .debug-entry { margin: 10px -4px 0; border-radius: 11px }
+.command-requests .debug-entry > summary { padding: 11px 33px 10px 10px }
+.command-requests .debug-sub { margin-top: 4px }
 .debug-entry { border: 1px solid var(--debug-line); border-radius: 14px; margin-bottom: 10px; background: #fff }
 .debug-entry[open] { border-color: #d7d2f3; box-shadow: 0 2px 6px #312f6508 }
 .debug-entry summary { cursor: pointer; list-style: none; position: relative; padding: 14px 34px 13px 13px; border-radius: 14px }

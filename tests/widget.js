@@ -125,6 +125,14 @@ try {
   await ui('.draft').filter({ hasText: /early train|to the coast/i }).waitFor();
   await ui('.finish').click();
   await checkChoices();
+  const recent = ui('.debug-command').first();
+  assert.match(await recent.locator('.command-meta').textContent(), /Voice.*Local/);
+  assert.equal(await recent.locator('.command-label').textContent(), 'Speech end → result');
+  assert.match(await recent.locator('.command-total').textContent(), /^≈[\d,]+ ms$/);
+  assert.match(await recent.locator('.command-note').textContent(), /TinyASR ran for [\d,]+ ms/);
+  assert.deepEqual(await recent.locator('.command-stages div').evaluateAll(rows => rows.map(row => row.dataset.tone)),
+    ['pause', 'asr', 'page']);
+  assert.equal(await recent.locator('.command-cost').textContent(), '$0.00');
   assert.deepEqual(await page.evaluate(() => tracks.map(t => t.readyState)), ['ended']);
   const loads = requests.length;
   assert.ok(loads >= 3);
@@ -175,12 +183,18 @@ try {
   await send(question);
   await checkPage('billing', 'download-invoice');
   assert.deepEqual(payloads.map(p => p.model), ['typesafe/jev-1.16', 'typesafe/jev-1.16', 'mistralai/mistral-5-nano']);
+  assert.equal(await recent.locator('.command-text').textContent(), question);
+  assert.equal(await recent.locator('.debug-entry').count(), 3);
+  assert.match(await recent.locator('.command-stages').textContent(), /Jev 1\.16 × 2.*Mistral 5 Nano/s);
+  assert.equal(await recent.locator('.command-label').textContent(), 'Submit → action');
+  assert.equal(await recent.locator('.command-cost').textContent(), 'Not reported');
   assert.deepEqual(JSON.parse(payloads[0].state), { query: question });
   assert.doesNotMatch(JSON.stringify(payloads), /sk-or-|How do I invite|Where is my latest|Can I export|page=|Atlas Studio|Alex Morgan|\$96/);
   assert.equal(downloads.length, 1);
   assert.ok(!await page.evaluate(key => JSON.stringify([localStorage, sessionStorage]).includes(key), fakeKey));
   await page.reload();
   await checkSpot('download-invoice');
+  assert.equal(await ui('.debug-command').count(), 0);
   await send(question);
   await checkChoices();
   assert.deepEqual(calls, ['GET /api/v1/key', 'POST /api/v1/decisions', 'POST /api/v1/decisions', 'POST /api/v1/chat/completions']);

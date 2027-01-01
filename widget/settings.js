@@ -78,8 +78,8 @@ export function setupMatching(root, setResolver, signal, ledger) {
       if (!ok) return showError('OpenRouter could not verify this key. Check your key and connection.');
     }
     connection = { key, model: model.value };
-    setResolver((query, { signal, choices, onModel }) => matchWithAI({
-      ...connection, query, signal, choices, onModel, ledger,
+    setResolver((query, { signal, choices, onModel, command }) => matchWithAI({
+      ...connection, query, signal, choices, onModel, ledger: command,
     }), model.selectedOptions[0].textContent);
     input.value = '';
     dialog.close();

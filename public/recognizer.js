@@ -2,6 +2,7 @@
 // and creates a fresh session (including all recognition state) on each start.
 let wasm, model, initialization;
 let session = 0;
+let decodeMs = 0;
 const decoder = new TextDecoder();
 
 async function fetchAsset(path) {
@@ -119,6 +120,7 @@ self.onmessage = async ({ data }) => {
         // refreshes mid-sentence to help slower devices keep up.
         const beam = 0;
         const lowCpu = 1;
+        decodeMs = 0;
         session = withBuffer(code, lang => checkedHandle((err, size) =>
           wasm.tinyasr_session_new(model, lang, wasm.tinyasr_clock(), beam, lowCpu, err, size)));
         postMessage({ type: 'started' });
@@ -127,14 +129,24 @@ self.onmessage = async ({ data }) => {
       case 'audio': {
         const { samples } = data;
         if (session && samples.length) {
-          withBuffer(samples, ptr => emitEvents(wasm.tinyasr_session_push(session, ptr, samples.length)));
+          withBuffer(samples, ptr => {
+            const start = performance.now();
+            const events = wasm.tinyasr_session_push(session, ptr, samples.length);
+            decodeMs += performance.now() - start;
+            emitEvents(events);
+          });
         }
         break;
       }
       case 'stop':
-        if (session) emitEvents(wasm.tinyasr_session_finish(session));
+        if (session) {
+          const start = performance.now();
+          const events = wasm.tinyasr_session_finish(session);
+          decodeMs += performance.now() - start;
+          emitEvents(events);
+        }
         releaseSession();
-        postMessage({ type: 'stopped' });
+        postMessage({ type: 'stopped', decodeMs });
         break;
     }
   } catch (error) {

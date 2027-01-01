@@ -15,15 +15,44 @@ Tap **Talk to Orbit** once, allow microphone access and speak English. The first
 | “Invite a teammate.” | Orbit opens the invitation form. You choose whether to submit it. No emails go out. |
 | “Export usage for the last 14 days.” | Orbit changes the reporting period and starts a sample CSV download. |
 
-Tap the keyboard icon to type instead, see suggestions and check the last command's timing. **First draft** starts at microphone capture and includes any initial silence. **Stop to result** starts when recognition begins finalizing and includes any lookup. It excludes the preceding pause. The trash icon clears the session. A new command requires a new tap.
+Tap the keyboard icon to type instead, see suggestions and check the last command's timing. **First draft** starts at microphone capture and includes any initial silence. The trash icon clears the session. A new command requires a new tap.
 
-## Inspect requests and costs
+## Inspect timing and costs
 
-[Open the demo with Debug visible](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) or choose **Debug** on the right. Select **Connect OpenRouter**, enter a personal key, and speak or type a command. Expand any request to inspect its endpoint, JSON, list of submitted page labels, model choice, timing and reported token counts. The copy button copies the request JSON. Debug omits credentials, request headers and raw responses.
+[Open the command inspector](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) or choose **Debug** on the right. Try a local voice command. Then use the inspector's gear to connect OpenRouter and choose **Jev → Mistral 5 Nano**. Try “I need a copy for my accountant.” Each command has its own cost, latency and outcome. The latest command opens automatically when you're at the top of the log.
 
-The USD total adds the [OpenRouter charge](https://openrouter.ai/docs/cookbook/administration/usage-accounting) from each call's `usage.cost`, including fallback and follow-up calls. A missing price is flagged as unpriced and excluded from the subtotal. Key checks and local speech recognition do not count as model calls. The panel retains the latest 50 entries in memory, with totals across all calls in this page session. Closing the panel keeps logging. **Clear**, clearing the voice session, or reloading the document resets the log and totals.
+**Speech end → action** starts at the end of the last detected speech frame and ends after the widget invokes the action and positions the highlight. It measures the browser's work through the DOM update. It excludes screen painting, the start-up download and any subsequent work a site performs, such as completing a file transfer. A clarification is labeled as a result. Typed commands start at submission.
 
-On another test site, use `debug: true` alongside `personalKey: true` for the toggle, or `debug: { open: true }` to start with the panel open. The inspector is disabled by default on external embeds. Only enable it where displaying command text and page labels is appropriate.
+| Stage | What the time covers |
+| --- | --- |
+| Silence wait | From the estimated end of speech until recording stops. The detector uses 40 ms frames, a noise threshold and about 0.9 seconds of quiet. Background sounds and soft speech can affect the estimate. Tap the checkmark to finish early. If speech end is unknown, the timer starts at mic stop. |
+| TinyASR finish | From the stop signal through the audio flush and receipt of the final transcription. The separate full-recording figure sums elapsed time inside TinyASR's decoding calls. That work overlaps speech, silence and finalization, so it is excluded from the sum of stages. |
+| Jev, Mistral or GPT | Time for each model's sequential requests through reading the response, including network and provider latency. A second lookup after navigating contributes to the same command. |
+| Page & widget | Remaining time, including local matching, navigation, UI updates, action dispatch and highlighting. |
+
+Expand a request under a command to inspect its endpoint, JSON, submitted page labels, model choice, timing and reported token counts. The copy button copies the request JSON. Debug omits credentials, request headers and raw responses.
+
+Command and session totals add the [OpenRouter charge](https://openrouter.ai/docs/cookbook/administration/usage-accounting) from each call's `usage.cost`, including fallback and follow-up calls. Missing prices are flagged. An asterisk on a command subtotal indicates that some charges are pending or unknown. Key checks appear separately. Local matching and transcription incur no OpenRouter charge.
+
+The panel retains the latest 50 commands and key checks in memory, with totals across all calls in this page session. Closing the panel keeps logging. **Clear**, clearing the voice session, or reloading the document resets the log and totals.
+
+Use `debug: true` on a test embed to enable the toggle, or `debug: { open: true }` to start with the panel open. It works with or without `personalKey`. The built-in OpenRouter integration reports requests automatically. The widget cannot infer charges for a custom backend. The inspector is disabled by default on external embeds. Only enable it where displaying command text and page labels is appropriate.
+
+## Run entirely offline
+
+After `npm ci`, run `npm run offline:widget`. Open the resulting `portable/Orbit-offline.html` in a recent browser and allow the mic. This single file includes the dashboard, TinyASR, its weights, local label matching, navigation, demo actions and the inspector. It has no provider settings or external requests. Commands that need semantic interpretation by Jev or Mistral may need more literal phrasing. Try “Show the last seven days of workflow activity.”
+
+If browser policy restricts local files, run `python3 -m http.server 3000 --bind 127.0.0.1 --directory portable` and open [Orbit on localhost](http://127.0.0.1:3000/Orbit-offline.html). Run `npm run test:offline` to exercise the generated HTML under Chromium with network access disabled after loading.
+
+## Would an extension help?
+
+The embed works for site owners. An extension would let a visitor opt into guidance on a site they do not control. A separate Chrome Manifest V3 implementation could share the local speech engine and page ranking code.
+
+- Use a toolbar click to grant [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) access and open a [side panel](https://developer.chrome.com/docs/extensions/reference/api/sidePanel). Ask for microphone permission only on a mic click. Keep audio, diagnostics and any optional provider key inside the extension.
+- Use an [isolated content script](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) for discovery and highlighting. Revalidate each target after page changes. Start with read-only guidance. Stop the mic when the tab changes or the panel closes.
+- [Package the executable code](https://developer.chrome.com/docs/extensions/develop/migrate/improve-security), including worker scripts, worklets and WASM, with the extension. Test permissions and same-origin navigation in Chrome before adding AI matching. Require a new user gesture on a different origin.
+
+The offline HTML is the local prototype. This repository does not yet include a browser extension.
 
 ## Embed without a page map
 

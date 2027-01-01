@@ -20,13 +20,43 @@ function modelName(body) {
   }
 }
 
-export function createLedger(onChange = () => {}) {
+// Model calls for a command are sequential. Aggregate repeated passes on a
+// second page, but keep the individual requests available in execution order.
+export function summarizeCommand(group) {
+  const stages = [];
+  const models = new Map();
+  let cost = 0, unpriced = 0, pending = 0;
+  for (const request of group.requests) {
+    if (request.state === 'pending') pending++;
+    else if (request.cost === null) unpriced++;
+    else cost += request.cost;
+    if (!models.has(request.model)) models.set(request.model, {
+      kind: 'model', model: request.model, duration: 0, calls: 0,
+    });
+    const stage = models.get(request.model);
+    stage.calls++;
+    stage.duration += request.duration;
+  }
+  if (group.pause !== null) stages.push({ kind: 'pause', duration: group.pause });
+  if (group.asr !== null) stages.push({ kind: 'asr', duration: group.asr });
+  stages.push(...models.values());
+  if (group.duration !== null) {
+    const elapsed = stages.reduce((ms, stage) => ms + stage.duration, 0);
+    stages.push({ kind: 'page', duration: Math.max(0, group.duration - elapsed) });
+  }
+  const calls = group.requests.length;
+  return { stages, calls, pending, unpriced, cost: calls && calls === unpriced + pending ? null : cost };
+}
+
+export function createLedger(onChange = () => {}, now = () => performance.now()) {
   const entries = [];
   let totals = emptyTotals();
   let nextId = 1;
 
   function snapshot() {
-    return { ...totals, entries: entries.map(entry => ({ ...entry })) };
+    return { ...totals, entries: entries.map(entry => entry.requests
+      ? { ...entry, requests: entry.requests.map(request => ({ ...request })) }
+      : { ...entry }) };
   }
 
   function clear() {
@@ -35,7 +65,41 @@ export function createLedger(onChange = () => {}) {
     onChange(snapshot());
   }
 
-  function start({ path, body }) {
+  function add(entry) {
+    entries.unshift(entry);
+    if (entries.length > 50) entries.pop();
+  }
+
+  function beginCommand({ text, source, timing, submittedAt = now() }) {
+    const session = totals;
+    const startAt = timing?.speechEndAt ?? timing?.stoppedAt ?? submittedAt;
+    const group = {
+      id: nextId++, kind: 'command', time: Date.now(), source, text: redact(text),
+      state: 'pending', revision: 0, requests: [], duration: null, outcome: '',
+      pause: timing?.speechEndAt == null ? null : Math.max(0, timing.stoppedAt - startAt),
+      asr: timing ? Math.max(0, timing.finalAt - timing.stoppedAt) : null,
+      decodeMs: timing?.decodeMs ?? null,
+    };
+    add(group);
+    onChange(snapshot());
+    return {
+      start(options) {
+        if (session !== totals || group.state !== 'pending') return () => {};
+        return start(options, group);
+      },
+      end(outcome, state = 'action', at = now()) {
+        if (session !== totals || group.state !== 'pending') return;
+        group.outcome = redact(outcome);
+        group.duration = Math.max(0, at - startAt);
+        group.state = state;
+        if (state === 'cancelled') group.cancelledAt = at;
+        group.revision++;
+        onChange(snapshot());
+      },
+    };
+  }
+
+  function start({ path, body }, group) {
     const billable = path === decisionsPath || path === chatPath;
     if (!billable && path !== keyPath) return () => {};
     const request = billable && typeof body === 'string' ? redact(body) : '';
@@ -44,19 +108,25 @@ export function createLedger(onChange = () => {}) {
       state: 'pending', status: null, cost: null, input: null, output: null,
       duration: 0, time: Date.now(), choice: null, confidence: null,
     };
-    entries.unshift(entry);
-    if (entries.length > 50) entries.pop();
+    if (group) {
+      group.requests.push(entry);
+      group.revision++;
+    } else add(entry);
     const session = totals;
     if (billable) {
       totals.calls++;
       totals.pending++;
     }
     onChange(snapshot());
+    const sentAt = now();
 
     // Evicted requests still count. Requests from before a clear never do.
     return function finish({ status, usage, failed, cancelled, choice, confidence } = {}) {
       if (session !== totals || entry.state !== 'pending') return;
-      entry.duration = Math.max(0, Date.now() - entry.time);
+      // Aborting a fetch can settle after the command has already stopped.
+      const end = group?.state === 'cancelled' ? group.cancelledAt : now();
+      entry.duration = Math.max(0, end - sentAt);
+      if (group) group.revision++;
       entry.status = Number.isInteger(status) && status >= 100 && status <= 599 ? status : null;
       entry.state = cancelled ? 'cancelled' : failed || entry.status >= 400 ? 'failed' : 'ok';
       if (billable) {
@@ -78,5 +148,5 @@ export function createLedger(onChange = () => {}) {
     };
   }
 
-  return { start, clear, snapshot };
+  return { start, beginCommand, clear, snapshot };
 }

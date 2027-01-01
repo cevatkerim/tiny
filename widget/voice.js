@@ -6,7 +6,9 @@ import { Endpoint } from './endpoint.js';
 
 // The standalone widget has no asset server. Pin the same TinyASR v10 files
 // as scripts/check-assets.js and restrict the worker to these four GETs.
-const fetchAssets = `
+const fetchAssets = import.meta.env.ORBIT_OFFLINE
+  ? 'const files = ' + JSON.stringify(window.tinyAssets) + '; const fetch = path => self.fetch(files[path]);\n'
+  : `
 const integrity = {
   'tinyasr-relaxed.wasm': 'sha256-AvW2jAaacVloF5kq39/rFlfpebOf25RjxI7L73rPHh0=',
   'tinyasr.wasm': 'sha256-/q9nT4W2b/gCQzl/PBDxA9Xu+S/64ndJBgHqRa8usOc=',
@@ -129,11 +131,14 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
       }
       case 'stopped': {
         clearTimeout(timer);
+        const { stoppedAt, endpoint } = turn;
+        const speechEndAt = endpoint.speechEndAt(stoppedAt);
         const text = wordsToText(turn.words).trim();
+        const finalAt = performance.now();
         turn = undefined; // Keep the loaded model available for the next tap.
         onDraft('');
         setState('idle');
-        if (text) onText(text);
+        if (text) onText(text, { speechEndAt, stoppedAt, finalAt, decodeMs: data.decodeMs });
         else onError('No speech detected. Please try again.');
         break;
       }
@@ -155,10 +160,12 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
       current.capture = new Capture({
         onAudio(samples) {
           if (turn !== current) return;
-          const frame = state === 'listening' ? current.endpoint.push(samples) : null;
+          // Measure the tail flushed by finish() but only trigger one stop.
+          const frame = current.endpoint.push(samples);
           worker.postMessage({ type: 'audio', samples }, [samples.buffer]);
-          if (frame) onLevel?.(frame.level);
-          if (frame?.done && turn === current) stop();
+          if (state !== 'listening') return;
+          onLevel?.(frame.level);
+          if (frame.done && turn === current) stop();
         },
         onError(message) {
           if (turn === current) cancel(message);
@@ -187,6 +194,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
     if (!turn || state === 'finishing') return;
     if (state !== 'listening') return cancel();
     const current = turn;
+    current.stoppedAt = performance.now();
     watch(current, 30000);
     setState('finishing');
     onLevel?.(0);

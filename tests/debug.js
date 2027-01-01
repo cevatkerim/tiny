@@ -10,6 +10,7 @@ try {
   const ui = selector => page.locator('#tiny-guide').locator(selector);
   const panel = ui('.debug-panel');
   const entries = ui('.debug-list .debug-entry');
+  const groups = ui('.debug-command');
   const total = async () => Number((await ui('.debug-total').textContent()).match(/\$\s*([\d.]+)/)?.[1]);
   const errors = [], calls = [], payloads = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -67,6 +68,12 @@ try {
   await send('How many hours have I saved?');
   assert.equal(await entries.count(), 3);
   assert.equal(await total(), 0.000006);
+  assert.equal(await groups.count(), 1);
+  assert.equal(await groups.first().locator('.command-cost').textContent(), '$0.000006');
+  assert.equal(await groups.first().locator('.debug-entry').count(), 2);
+  assert.deepEqual(await groups.first().locator('.command-stages div').evaluateAll(rows => rows.map(row => row.dataset.tone)),
+    ['model', 'mistral', 'page']);
+  assert.match(await groups.first().locator('.command-outcome').textContent(), /Time saved/);
   assert.deepEqual(payloads.map(p => p.model), ['typesafe/jev-1.16', 'mistralai/mistral-5-nano']);
   const shown = (await entries.locator('pre').allTextContents()).filter(text => text.includes('"model"')).map(JSON.parse);
   assert.equal(shown.length, 2);
@@ -74,6 +81,10 @@ try {
 
   await send('Find the time savings metric.');
   assert.equal(await entries.count(), 4);
+  assert.equal(await groups.count(), 2);
+  assert.equal(await groups.first().locator('.debug-entry').count(), 1);
+  assert.equal(await groups.first().locator('.command-cost').textContent(), 'Not reported');
+  assert.equal(await groups.last().locator('.command-cost').textContent(), '$0.000006');
   assert.equal(await total(), 0.000006);
   assert.match(await ui('.debug-note').textContent(), /unpriced|not reported/i);
   const sensitive = /authorization|bearer |sk-or-|debug-fixture-only|provider-only-marker/i;
@@ -83,10 +94,11 @@ try {
   assert.doesNotMatch(storage, /select_destination|chat\/completions|typesafe\/jev|mistralai\/mistral|tool_choice/);
   await ui('.debug-clear').click();
   assert.equal(await entries.count(), 0);
+  assert.equal(await groups.count(), 0);
   assert.equal(await total(), 0);
   assert.deepEqual(calls, ['GET /api/v1/key', 'POST /api/v1/decisions', 'POST /api/v1/chat/completions', 'POST /api/v1/decisions']);
   assert.deepEqual(errors, []);
-  console.log('Debug toggles, request bodies, costs, privacy and reset passed');
+  console.log('Grouped command timings, request bodies, costs, privacy and reset passed');
 } finally {
   await browser.close();
 }

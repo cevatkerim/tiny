@@ -35,3 +35,43 @@ test('resumed speech resets the pause, isolated clicks do not, and late revision
   assert.equal(endpoint.update('Where is billing?'), false);
   assert.equal(frames(endpoint, 0, 1)[0].done, true);
 });
+
+test('speech time stays unknown through leading silence and isolated clicks', () => {
+  const endpoint = new Endpoint();
+  assert.equal(endpoint.speechEndAt(1000), null);
+  endpoint.push(new Float32Array(640), 1040);
+  endpoint.push(new Float32Array(640).fill(0.1), 1080);
+  endpoint.push(new Float32Array(640), 1120);
+  assert.equal(endpoint.speechEndAt(13120), null);
+});
+
+test('automatic finish estimates the last speech frame despite queued audio and a later click', () => {
+  const endpoint = new Endpoint();
+  const quiet = new Float32Array(640);
+  const speech = new Float32Array(640).fill(0.05);
+  // The first frames were delivered late. The most punctual frame places
+  // the start at 1000 ms, so the two speech frames end at 1160 ms.
+  endpoint.push(quiet, 1070);
+  endpoint.push(quiet, 1080);
+  endpoint.push(speech, 1170);
+  endpoint.push(speech, 1171);
+  endpoint.update('Show billing');
+  endpoint.push(quiet, 1200);
+  endpoint.push(speech, 1240);
+  let result;
+  for (let i = 1; i <= 22; i++) result = endpoint.push(quiet, 1240 + i * 40);
+  assert.equal(result.done, true);
+  assert.equal(endpoint.speechEndAt(2120), 1160);
+  assert.equal(endpoint.speechEndAt(14120), 1160); // A later timeout cannot move speech.
+});
+
+test('manual stop measures the actual partial frame and never backdates by a fixed pause', () => {
+  const endpoint = new Endpoint();
+  endpoint.push(new Float32Array(640).fill(0.1), 5040);
+  endpoint.push(new Float32Array(640).fill(0.1), 5080);
+  assert.equal(endpoint.speechEndAt(5098), 5080);
+  // Worklet flush delivers 20 ms more audio after the 5098 ms click.
+  endpoint.push(new Float32Array(320).fill(0.1), 5120);
+  assert.equal(endpoint.speechEndAt(5098), 5098);
+  assert.equal(endpoint.speechEndAt(5120), 5100);
+});

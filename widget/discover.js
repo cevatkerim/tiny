@@ -66,6 +66,8 @@ function safeHref(el, name) {
       el.matches('[download],[ping],[rel~="external" i],[onclick],[data-method],[data-turbo-method],[hx-post],[hx-delete]')) return;
   try {
     const url = new URL(raw, el.baseURI);
+    if (import.meta.env?.ORBIT_OFFLINE && location.protocol === 'file:' &&
+        /^#page=[a-z-]+$/.test(raw) && url.href.split('#')[0] === location.href.split('#')[0]) return url.href;
     if (!/^https?:$/.test(url.protocol) || url.origin !== location.origin || url.username || url.password) return;
     const route = decodeURIComponent(url.pathname + url.search + url.hash);
     if (opaque.test(route) || /[%\\]|\.(?:pdf|zip|csv|exe|docx?|xlsx?|json)(?:$|[?#])/i.test(route) ||

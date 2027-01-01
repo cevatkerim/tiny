@@ -66,7 +66,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   const session = createSession(scope, destinations);
   let state = session.read();
   let voice, target, request, timeout, modelName, latency = '';
-  let listeningAt, firstDraft, stoppedAt;
+  let listeningAt, firstDraft;
   const events = new AbortController();
   const host = document.createElement('div');
   host.id = 'tiny-guide';
@@ -118,11 +118,10 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     }
     if (next === 'listening') {
       listeningAt = performance.now();
-      firstDraft = stoppedAt = undefined;
+      firstDraft = undefined;
       draft.textContent = 'Listening…';
     }
     if (next === 'finishing') {
-      stoppedAt = performance.now();
       if (!firstDraft) draft.textContent = 'Transcribing…';
     }
     if (live || idle) $(live ? '.spectrum' : '.signature').append(canvas);
@@ -183,7 +182,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
         draft.textContent = text;
         draft.scrollTop = draft.scrollHeight;
       },
-      onText(text) { run(text, null, { listeningAt, firstDraft, stoppedAt }); },
+      onText(text, timing) { run(text, null, { ...timing, listeningAt, firstDraft }); },
       onError(message) { show(message); },
     });
     voice.start();
@@ -238,6 +237,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   function restore() {
     removeSpot();
     page?.scan();
+    latency = '';
     state = session.read();
     let item = page ? page.items.find(i => i.id === state.highlight) : routes.get(state.highlight);
     if (page?.consume()) {
@@ -253,29 +253,41 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     } else removeSpot();
   }
   async function run(value, choice, timing) {
+    const submittedAt = performance.now();
     const text = value.trim().slice(0, 500);
     if (!text || request) return;
     close();
     if (/sk-or-[a-zA-Z0-9_.-]{8,}/.test(text)) return show('Enter API keys in settings only.');
     if (/^(?:cancel|never ?mind|stop|forget it)\W*$/i.test(text)) return;
     if (/\b(?:do not|don['’]?t|never|cancel)\b/i.test(text)) return show('Cancelled. Nothing changed.');
+    const command = inspector?.ledger.beginCommand({
+      text, timing, submittedAt, source: timing ? 'voice' : choice ? 'shortcut' : 'typed',
+    });
+    const lookup = resolve && ((query, context) => resolve(query, { ...context, command }));
     const current = state.current;
     removeSpot();
+    latency = '';
     state.messages.push({ role: 'user', text });
     state.current = '';
     const pending = request = new AbortController();
-    const start = performance.now();
-    const times = [];
-    const models = [];
+    pending.signal.addEventListener('abort', () => command?.end('Cancelled', 'cancelled'), { once: true });
+    function complete(outcome, state = 'action') {
+      const at = performance.now();
+      const start = timing?.speechEndAt ?? timing?.stoppedAt ?? submittedAt;
+      const from = timing ? timing.speechEndAt == null ? 'Mic stop' : 'Speech end' : 'Submit';
+      const draftTime = timing?.firstDraft ? 'First draft ' + ((timing.firstDraft - timing.listeningAt) / 1000).toFixed(1) + ' s · ' : '';
+      latency = draftTime + from + ' to ' + (state === 'action' ? 'action ' : 'result ') + Math.round(at - start) + ' ms';
+      $('.meta').textContent = latency;
+      command?.end(outcome, state, at);
+    }
     let item, failed, direct;
     try {
       if (page) {
         if (resolve && !choice) mode('resolving');
         ({item, failed, direct} = await page.find({
-          text, choice, current, resolve, signal: pending.signal,
+          text, choice, current, resolve: lookup, signal: pending.signal,
           onModel(name) {
             if (request !== pending) return;
-            if (!models.includes(name)) models.push(name);
             $('.stage-title').textContent = 'Finding with ' + name + '…';
           },
           beforeNavigation() {
@@ -286,33 +298,27 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
       } else {
         const match = choice || matchDestination(text, destinations, current);
         item = routes.get(match?.id);
-        if (!item && resolve) {
+        if (!item && lookup) {
           mode('resolving');
           const choices = destinations.map(({id, label}) => ({id, label}));
-          item = routes.get(await resolve(text, { signal: pending.signal, choices }));
+          item = routes.get(await lookup(text, { signal: pending.signal, choices }));
         }
       }
     } catch { failed = true; }
     if (request !== pending) return;
-    if (resolve && !choice && bar.dataset.state === 'resolving') {
-      times.push((failed ? 'Local fallback' : models.join(' → ') || modelName) + ' · ' + Math.round(performance.now() - start) + ' ms');
-    }
     request = undefined;
     mode('idle');
-    if (timing?.stoppedAt) {
-      times.unshift('Stop to result ' + Math.round(performance.now() - timing.stoppedAt) + ' ms');
-      if (timing.firstDraft) times.unshift('First draft ' + ((timing.firstDraft - timing.listeningAt) / 1000).toFixed(1) + ' s');
-    }
-    latency = times.join(' · ');
     state.current = state.highlight = item?.id || '';
     if (!item) {
       session.save(state);
       show(failed ? 'AI unavailable. Choose a task.' : 'Which task did you mean?', true);
+      complete(failed ? 'AI unavailable' : 'Needs clarification', 'result');
       return;
     }
     if (!page && !here(item)) {
       session.save(state);
       location.assign(item.url.href);
+      complete('Navigating to ' + item.label);
       return;
     }
     // Only the owner can implement an action. Never forward a model decision
@@ -325,6 +331,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
       removeSpot();
       show('Couldn’t open that task. Try again.');
     }
+    complete($('.status').textContent, target ? 'action' : 'result');
     session.save(state);
   }
 
@@ -357,9 +364,9 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     run(input.value);
   };
   input.oninput = () => { $('.send').disabled = !input.value.trim(); };
-  const inspector = debug && personalKey ? setupDebug(root, {
+  const inspector = debug ? setupDebug(root, {
     open: debug.open, signal: events.signal, reposition: position,
-    onSettings: () => { close(); onSettings?.(); },
+    onSettings: personalKey || onSettings ? () => { close(); onSettings?.(); } : null,
   }) : null;
   if (personalKey) onSettings = setupMatching(root, setResolver, events.signal, inspector?.ledger);
   $('.settings').onclick = () => {

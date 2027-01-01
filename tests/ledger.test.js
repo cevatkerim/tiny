@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLedger } from '../widget/ledger.js';
+import { createLedger, summarizeCommand } from '../widget/ledger.js';
 
 const key = { path: '/api/v1/key' };
 const jev = { path: '/api/v1/decisions', body: '{ "model": "typesafe/jev-1.16", "state": "{}" }' };
@@ -9,7 +9,7 @@ const empty = { calls: 0, pending: 0, total: 0, unpriced: 0, input: 0, output: 0
 
 test('reports pending and completed calls synchronously, newest request first', t => {
   const events = [];
-  const ledger = createLedger(s => events.push(s));
+  const ledger = createLedger(s => events.push(s), () => time);
   let time = 1700000000000;
   t.mock.method(Date, 'now', () => time);
   assert.deepEqual(ledger.snapshot(), { ...empty, entries: [] });
@@ -114,4 +114,97 @@ test('an evicted request can finish once, and clear discards stale completions w
   assert.equal(ledger.snapshot().entries[0].id, 53);
   assert.equal(ledger.snapshot().pending, 1);
   assert.equal(ledger.snapshot().total, 0);
+});
+
+test('one spoken command includes silence, finalization, two Jev passes, fallback and page work', () => {
+  let time = 2000;
+  const ledger = createLedger(undefined, () => time);
+  const timing = { speechEndAt: 1000, stoppedAt: 1920, finalAt: 2000, decodeMs: 480 };
+  const command = ledger.beginCommand({ source: 'voice', text: 'Find my invoice', timing });
+  const first = command.start(jev);
+  const snapshot = ledger.snapshot();
+  time += 150;
+  first({ status: 200, usage: { cost: 0.125 } });
+  time += 30; // routing
+  const second = command.start(jev);
+  time += 100;
+  second({ status: 200, usage: { cost: 0.125 } });
+  const third = command.start(chat);
+  time += 440;
+  third({ status: 200, usage: { cost: 0.5 } });
+  time += 10;
+  command.end('Highlighted Download');
+  command.end('Ignored');
+  command.start(chat)({ usage: { cost: 9 } });
+
+  assert.equal(snapshot.entries[0].requests.length, 1);
+  assert.equal(snapshot.entries[0].requests[0].state, 'pending');
+  const { entries, total, calls } = ledger.snapshot();
+  assert.equal(calls, 3);
+  assert.equal(total, 0.75);
+  assert.equal(entries.length, 1);
+  const [group] = entries;
+  assert.equal(group.duration, 1730);
+  assert.equal(group.decodeMs, 480); // overlapping work, not an extra delay
+  assert.equal(group.outcome, 'Highlighted Download');
+  assert.deepEqual(group.requests.map(r => r.duration), [150, 100, 440]);
+  assert.deepEqual(summarizeCommand(group), {
+    calls: 3, cost: 0.75, unpriced: 0, pending: 0, stages: [
+      { kind: 'pause', duration: 920 }, { kind: 'asr', duration: 80 },
+      { kind: 'model', model: 'typesafe/jev-1.16', calls: 2, duration: 250 },
+      { kind: 'model', model: 'mistralai/mistral-5-nano', calls: 1, duration: 440 },
+      { kind: 'page', duration: 40 },
+    ],
+  });
+});
+
+test('local, partially priced and cancelled commands remain distinct, even with identical text', () => {
+  let time = 50;
+  const ledger = createLedger(undefined, () => time);
+  const turn = { source: 'typed', text: 'Find sk-or-v1-local-secret' };
+  const local = ledger.beginCommand(turn);
+  time += 30;
+  local.end('Highlighted');
+  const partial = ledger.beginCommand(turn);
+  partial.start(jev)({ status: 200, usage: { cost: 0.25 } });
+  partial.start(chat)({ status: 200 });
+  partial.end('Unknown', 'result');
+  const cancelled = ledger.beginCommand(turn);
+  const late = cancelled.start(chat);
+  time += 80;
+  cancelled.end('Cancelled', 'cancelled');
+  time += 20;
+  late({ cancelled: true });
+  const { entries, total, unpriced } = ledger.snapshot();
+  assert.equal(entries.length, 3);
+  assert.equal(total, 0.25);
+  assert.equal(unpriced, 2);
+  assert.doesNotMatch(JSON.stringify(entries), /secret/);
+  const [aborted, subtotal, free] = entries.map(summarizeCommand);
+  assert.equal(aborted.cost, null);
+  assert.equal(aborted.stages[0].duration, 80);
+  assert.equal(aborted.stages[1].duration, 0);
+  assert.equal(subtotal.cost, 0.25);
+  assert.equal(subtotal.unpriced, 1);
+  assert.equal(free.cost, 0);
+  assert.deepEqual(free.stages, [{ kind: 'page', duration: 30 }]);
+});
+
+test('unknown speech end falls back to mic stop, and clearing drops pending groups', () => {
+  const ledger = createLedger(undefined, () => 1200);
+  const timing = { speechEndAt: null, stoppedAt: 1100, finalAt: 1190 };
+  const voice = { source: 'voice', text: 'Usage', timing };
+  ledger.beginCommand(voice).end('Found');
+  const [group] = ledger.snapshot().entries;
+  assert.equal(group.duration, 100);
+  assert.deepEqual(summarizeCommand(group).stages, [
+    { kind: 'asr', duration: 90 }, { kind: 'page', duration: 10 },
+  ]);
+  const command = ledger.beginCommand(voice);
+  const finish = command.start(jev);
+  ledger.clear();
+  finish({ usage: { cost: 1 } });
+  command.start(chat)({ usage: { cost: 1 } });
+  command.end('Found');
+  assert.deepEqual(ledger.snapshot(), { ...empty, entries: [] });
 });

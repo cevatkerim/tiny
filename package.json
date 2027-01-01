@@ -11,7 +11,9 @@
     "test": "node --test tests/*.test.js",
     "test:browser": "node tests/browser.js",
     "build:widget": "node scripts/build-widget.js",
-    "test:widget": "node tests/discover.js && node tests/embed.js && node tests/widget.js && node tests/debug.js"
+    "test:widget": "node tests/discover.js && node tests/embed.js && node tests/widget.js && node tests/debug.js",
+    "offline:widget": "npm run build:widget && node scripts/offline-widget.js",
+    "test:offline": "node tests/offline-widget.js"
   },
   "dependencies": {
     "@fontsource-variable/inter": "6.0.2",

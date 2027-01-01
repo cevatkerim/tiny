@@ -6,6 +6,8 @@ A browser transcription prototype with an optional, text-only conversational ass
 
 [Try the Orbit dashboard](https://tinyasr-orbit-guide.k-324.workers.dev/) or read the [site owner integration guide](widget/README.md). The floating voice bar uses TinyASR, discovers controls from the visible page and can use Jev with Mistral 5 Nano for navigation. It remembers the last command and highlight across page loads in one tab.
 
+[Inspect commands and costs](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) to see the delay from speech end to action, including silence detection, TinyASR finalization, individual model calls and page work. To run the dashboard entirely offline, use `npm ci` and `npm run offline:widget`, then open `portable/Orbit-offline.html`. The [offline guide](widget/README.md#run-entirely-offline) includes browser requirements and tests.
+
 ## Try the recorder
 
 Use Node.js 22.12+ or 24, a recent browser and localhost.

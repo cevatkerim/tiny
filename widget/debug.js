@@ -1,5 +1,5 @@
-import { Activity, Check, ChevronDown, Copy, KeyRound, Mic, Network, Settings, SquareTerminal, Trash2, X, createElement } from 'lucide';
-import { createLedger } from './ledger.js';
+import { Activity, Check, ChevronDown, Copy, KeyRound, Keyboard, Mic, MousePointer2, Settings, SquareTerminal, Trash2, X, createElement } from 'lucide';
+import { createLedger, summarizeCommand } from './ledger.js';
 import css from './debug.css?inline';
 
 const icon = value => createElement(value, { 'aria-hidden': 'true', 'stroke-width': 1.8 });
@@ -21,10 +21,10 @@ const markup = `
   <button class="debug-toggle" aria-controls="requests" aria-label="Open debug panel">
     Debug<span></span>
   </button>
-  <aside class="debug-panel" id="requests" aria-label="OpenRouter debug panel" hidden>
+  <aside class="debug-panel" id="requests" aria-label="Command debug panel" hidden>
     <div class="debug-head">
       <div class="debug-brand"></div>
-      <div class="debug-title">OpenRouter<div class="debug-mode"></div></div>
+      <div class="debug-title">Command inspector<div class="debug-mode"></div></div>
       <button class="debug-config" aria-label="Configure OpenRouter" title="Configure OpenRouter"></button>
       <button class="debug-close" aria-label="Close debug panel" title="Close debug panel"></button>
     </div>
@@ -39,13 +39,13 @@ const markup = `
       </div>
     </div>
     <div class="debug-tools">
-      <strong>Request log</strong>
-      <button class="debug-clear" title="Clear requests and reset totals">Clear</button>
+      <strong>Command log</strong>
+      <button class="debug-clear" title="Clear commands and reset totals">Clear</button>
     </div>
     <div class="debug-scroll">
       <div class="debug-empty">
         <div class="debug-flow" aria-hidden="true"><span></span><i></i><span></span></div>
-        <strong>No requests yet</strong>
+        <strong>No commands yet</strong>
         <p></p>
         <button class="debug-connect">Connect OpenRouter</button>
       </div>
@@ -59,6 +59,70 @@ function sentFields(body) {
     if (body.questions) return { ...JSON.parse(body.state), options: body.questions.destination.criteria };
     return JSON.parse(body.messages.find(m => m.role === 'user').content);
   } catch { return {}; }
+}
+
+const milliseconds = ms => (ms > 0 && ms < 0.5 ? '<1' : number(Math.round(ms))) + ' ms';
+const sources = { voice: [Mic, 'Voice'], typed: [Keyboard, 'Typed'], shortcut: [MousePointer2, 'Shortcut'] };
+const stageNames = { asr: 'TinyASR finish', pause: 'Silence wait', page: 'Page & widget' };
+
+function commandEntry(row) {
+  const { stages, calls, pending, unpriced, cost } = summarizeCommand(row);
+  const details = document.createElement('details');
+  details.className = 'debug-command';
+  details.dataset.id = row.id;
+  details.dataset.state = row.state;
+  details.dataset.revision = row.revision;
+  details.innerHTML = `
+    <summary>
+      <div class="command-meta"><span></span><time></time><span></span></div>
+      <div class="command-text"></div>
+      <div class="command-stats"><span class="command-label"></span><strong class="command-total"></strong><strong class="command-cost"></strong></div>
+    </summary>
+    <div class="command-content">
+      <div class="command-timeline" aria-hidden="true"></div>
+      <div class="command-stages"></div>
+      <div class="command-note"></div>
+      <div class="command-outcome"></div>
+      <div class="command-requests"></div>
+    </div>`;
+  const $ = sel => details.querySelector(sel);
+  const [glyph, source] = sources[row.source];
+  const voice = row.source === 'voice';
+  const from = voice ? row.pause === null ? 'Mic stop' : 'Speech end' : 'Submit';
+  const to = row.state === 'action' ? 'action' : row.state === 'cancelled' ? 'cancel' : 'result';
+  $('summary').append(icon(ChevronDown));
+  $('.command-meta span').append(icon(glyph), source);
+  $('time').textContent = time.format(row.time);
+  $('.command-meta span:last-child').textContent = calls ? calls + (calls === 1 ? ' call' : ' calls') : 'Local';
+  $('.command-text').textContent = row.text;
+  $('.command-label').textContent = row.state === 'pending' ? 'Working…' : from + ' → ' + to;
+  $('.command-total').textContent = row.duration === null ? '' : (row.pause === null ? '' : '≈') + milliseconds(row.duration);
+  $('.command-cost').textContent = pending && cost === null ? '…' : money(cost) + (cost !== null && (pending || unpriced) ? '*' : '');
+  const notes = [];
+  if (unpriced) notes.push(unpriced + ' unpriced ' + (unpriced === 1 ? 'call' : 'calls') + '.');
+  if (voice) notes.push(row.pause === null ? 'Speech end unknown. Timed from mic stop.' : 'Speech end estimated from audio.');
+  if (row.decodeMs !== null) notes.push('TinyASR ran for ' + milliseconds(row.decodeMs) + ' across the full recording, including while you spoke.');
+  if (calls) notes.push('Model times include network.');
+  $('.command-note').textContent = notes.join(' ');
+  $('.command-outcome').textContent = row.outcome;
+  if (row.duration !== null) {
+    for (const stage of stages) {
+      const tone = stage.model?.startsWith('mistralai/') ? 'mistral' : stage.kind;
+      const name = stage.model ? models[stage.model] || stage.model : stageNames[stage.kind];
+      const segment = document.createElement('i');
+      segment.dataset.tone = tone;
+      segment.style.flexGrow = stage.duration;
+      $('.command-timeline').append(segment);
+      const line = document.createElement('div');
+      line.dataset.tone = tone;
+      const duration = document.createElement('span');
+      duration.textContent = milliseconds(stage.duration);
+      line.append(name + (stage.calls > 1 ? ' × ' + stage.calls : ''), duration);
+      $('.command-stages').append(line);
+    }
+  }
+  for (const request of row.requests) $('.command-requests').append(entry(request));
+  return details;
 }
 
 function entry(row) {
@@ -89,7 +153,7 @@ function entry(row) {
     pending: 'Sending…', ok: row.status + ' OK',
     failed: row.status && row.status >= 400 ? 'HTTP ' + row.status : 'Failed', cancelled: 'Cancelled',
   })[row.state];
-  $('.debug-duration').textContent = pending ? '' : Math.round(row.duration) + ' ms';
+  $('.debug-duration').textContent = pending ? '' : milliseconds(row.duration);
   $('.debug-price').textContent = keyCheck ? 'No charge' : pending ? '…' : money(row.cost);
   $('.debug-path').textContent = (keyCheck ? 'GET ' : 'POST ') + row.path;
   if (keyCheck) {
@@ -144,7 +208,7 @@ export function setupDebug(root, { open, onSettings, signal, reposition }) {
   const scroller = $('.debug-scroll');
   const settings = $('.debug-config');
   for (const [sel, glyph] of [['.debug-toggle', SquareTerminal], ['.debug-brand', SquareTerminal], ['.debug-config', Settings],
-    ['.debug-close', X], ['.debug-clear', Trash2], ['.debug-flow span', Mic], ['.debug-flow span:last-child', Network]]) {
+    ['.debug-close', X], ['.debug-clear', Trash2], ['.debug-flow span', Mic], ['.debug-flow span:last-child', Activity]]) {
     $(sel).prepend(icon(glyph));
   }
 
@@ -171,7 +235,7 @@ export function setupDebug(root, { open, onSettings, signal, reposition }) {
     $('.debug-note').hidden = !notes.length;
     $('.debug-note').textContent = notes.join(' · ') + (unpriced ? ' · Total may be higher' : '');
     empty.hidden = !!entries.length;
-    clear.disabled = !entries.length || entries.some(row => row.state === 'pending');
+    clear.disabled = !entries.length || !!pending || entries.some(row => row.state === 'pending');
     $('.debug-foot').textContent = (entries.length >= 50 ? 'Latest 50 shown. ' : '') +
       'Clear or reload to reset the log and totals.';
 
@@ -180,10 +244,19 @@ export function setupDebug(root, { open, onSettings, signal, reposition }) {
     const atTop = scroller.scrollTop < 10;
     for (const row of entries) {
       const existing = previous.get(row.id);
-      if (existing && existing.dataset.state === row.state) continue;
-      const node = entry(row);
+      if (existing && existing.dataset.state === row.state && Number(existing.dataset.revision || 0) === (row.revision || 0)) continue;
+      const node = row.kind === 'command' ? commandEntry(row) : entry(row);
       if (existing) {
         node.open = existing.open;
+        // Keep an inspected request expanded when a later match returns.
+        for (const nested of existing.querySelectorAll('.debug-entry')) {
+          const next = node.querySelector('[data-id="' + nested.dataset.id + '"]');
+          if (next.dataset.state === nested.dataset.state) next.replaceWith(nested);
+          else {
+            next.open = nested.open;
+            next.querySelector('.debug-labels').open = nested.querySelector('.debug-labels').open;
+          }
+        }
         existing.replaceWith(node);
       } else {
         node.open = row.path !== '/api/v1/key' && atTop;
@@ -201,9 +274,8 @@ export function setupDebug(root, { open, onSettings, signal, reposition }) {
   function setModel(label) {
     $('.debug-mode').textContent = label || 'Local mode';
     $('.debug-mode').classList.toggle('connected', !!label);
-    $('.debug-empty p').textContent = label
-      ? 'Speak or type a command to inspect the model requests here.'
-      : 'Commands run locally until you connect an OpenRouter model.';
+    $('.debug-empty p').textContent = 'Speak or type a command to see its timing and cost.' +
+      (!label && !onSettings ? ' Everything runs on this device.' : '');
     $('.debug-connect').hidden = !!label || !onSettings;
     settings.hidden = !onSettings;
   }
