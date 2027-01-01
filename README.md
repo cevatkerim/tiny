@@ -24,7 +24,7 @@ Select **Try MiniLM and Kev** above the bar or use its chip icon. Enable either 
 | Optional download | Try on the magazine homepage | What Tiny highlights |
 | --- | --- | --- |
 | MiniLM · 24 MB | “Paying for teeth treatment” | The story about dental insurance |
-| Kev 0.6B · 359 MB | “I want to look up a keyword” | The Search button |
+| Kev 0.6B · 359 MB | “I want to look up keywords” | The Search button |
 
 Scroll or interact with the page to tuck the bar away. Hover near the bottom center, tap the gold handle or press **Alt+Shift+S** to bring it back.
 

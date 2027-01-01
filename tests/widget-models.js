@@ -126,7 +126,7 @@ try {
     assert.deepEqual(navigations, [home]);
   }
   await ask('Paying for teeth treatment', 'article [data-editable=headline]', 'embed', /cosine similarity/i);
-  await ask('I want to look up a keyword', 'header button[popovertarget=topics]', 'device', /Kev evaluated 3 labels.*Selected target/);
+  await ask('I want to look up keywords', 'header button[popovertarget=topics]', 'device', /Kev evaluated 3 labels.*Selected target/);
   assert.ok(await page.locator('#topics').isHidden());
 
   downloads.length = 0;

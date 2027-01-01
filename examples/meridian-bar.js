@@ -7,7 +7,7 @@ const prompts = {
 };
 const debug = new URLSearchParams(location.search).get('debug') === '1';
 const examples = {
-  '/': { mini: 'Paying for teeth treatment', kev: 'I want to look up a keyword' },
+  '/': { mini: 'Paying for teeth treatment', kev: 'I want to look up keywords' },
   '/help': { mini: 'Working without internet', kev: 'I want to change who has access' },
 };
 const assistant = mountGuide({

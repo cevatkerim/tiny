@@ -11,11 +11,13 @@ Meridian runs locally in the browser with no provider key. Select **Try MiniLM a
 | On-device model | [Magazine](https://tiny-assistant-meridian.k-324.workers.dev/) | [Studio help](https://tiny-assistant-meridian.k-324.workers.dev/help) |
 | --- | --- | --- |
 | MiniLM · 24 MB | “Paying for teeth treatment” finds the dental insurance story. | “Working without internet” finds Offline editing. |
-| Kev 0.6B · 359 MB | “I want to look up a keyword” highlights Search. | “I want to change who has access” points to Roles and permissions. |
+| Kev 0.6B · 359 MB | “I want to look up keywords” highlights Search. | “I want to change who has access” points to Roles and permissions. |
 
 ![Meridian’s model picker with both models ready and their example commands](../docs/images/meridian-models.png)
 
 Both use the same 14 MB runtime. Kev can take a while to start and needs more memory than its download size. Turn a model off to free its worker. **Clear model downloads** turns both off and deletes their shared cache for this site. TinyASR speech downloads are separate.
+
+If a voice command misses, [open the inspector](https://tiny-assistant-meridian.k-324.workers.dev/?debug=1) and compare the transcript with the example. Even a small wording change can make Kev abstain. Tap the example to test matching independently of speech recognition.
 
 The idle bar slides away when you scroll, focus a field or interact with the page. Hover near the bottom center, tap the handle or press **Alt+Shift+S** to bring it back. The bar stays visible during voice input, typing in Tiny and matching. It respects reduced motion.
 
