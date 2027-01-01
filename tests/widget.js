@@ -1,4 +1,4 @@
-// Run against the built Orbit demo. The fake mic plays the bundled sample.
+// Run against the built widget demo. The fake mic plays the bundled sample.
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';

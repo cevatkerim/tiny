@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 
-const file = resolve('portable/Orbit-offline.html');
+const file = resolve('portable/Tiny-Assistant-offline.html');
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
   args: ['--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + resolve('public/sample.wav')],
@@ -15,7 +15,7 @@ try {
   const errors = [];
   context.on('weberror', e => errors.push(e.error().message));
   context.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
-  const fallback = 'http://127.0.0.1/Orbit-offline.html';
+  const fallback = 'http://127.0.0.1/Tiny-Assistant-offline.html';
   let allowFallback = false;
   await context.route(/^https?:/, route => {
     if (allowFallback && route.request().url() === fallback && route.request().isNavigationRequest()) {
@@ -59,7 +59,7 @@ try {
   await page.waitForURL(url => url.hash === '#page=billing');
   const download = page.waitForEvent('download');
   await send('Download my latest invoice.');
-  assert.match((await download).suggestedFilename(), /^ORB-.*\.html$/);
+  assert.match((await download).suggestedFilename(), /^INV-.*\.html$/);
   await page.goBack();
   assert.equal(await page.locator('.period select').inputValue(), '7');
 

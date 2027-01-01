@@ -1,5 +1,5 @@
 // Run node tests/screenshots.js after build:extension and build:widget.
-// The public demo URLs resolve to local copies. No external requests or model keys.
+// The example URLs resolve to local copies. No external requests or model keys.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -8,7 +8,7 @@ import { assistantUI } from './assistant-ui.js';
 import { fixture } from './extension-fixture.js';
 
 const news = 'https://tiny-guide-reading-room.k-324.workers.dev';
-const orbit = 'https://tinyasr-orbit-guide.k-324.workers.dev';
+const widgetOrigin = 'https://widget.test';
 await mkdir('docs/images', { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
 
@@ -87,10 +87,10 @@ async function widget() {
   const ui = selector => page.locator('#tiny-guide').locator(selector);
   await page.route('**/*', route => {
     const { origin, pathname } = new URL(route.request().url());
-    if (origin !== orbit || !['/', '/site.css', '/site.js', '/guide.js', '/tiny-guide.js'].includes(pathname)) return route.abort();
+    if (origin !== widgetOrigin || !['/', '/site.css', '/site.js', '/guide.js', '/tiny-guide.js'].includes(pathname)) return route.abort();
     return route.fulfill({ path: 'dist/widget' + (pathname === '/' ? '/index.html' : pathname) });
   });
-  await page.goto(orbit);
+  await page.goto(widgetOrigin);
   await ui('.talk').waitFor();
   await capture(page, 'widget');
   await page.close();

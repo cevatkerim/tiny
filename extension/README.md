@@ -122,7 +122,7 @@ The [browser fixture](../tests/extension-fixture.js) simulates Chrome grants and
 Use a fresh profile or a test profile without sensitive data. This run exercises the parts the automated fixture simulates.
 
 1. Load a single edition. On [Meridian](https://tiny-guide-reading-room.k-324.workers.dev/), enable Tiny and decline the optional host request. The bar should work in the current tab. A new tab on Meridian should have no bar.
-2. In the first tab, check **Remember this site**, allow access and choose **Always**. Enable search and seven-day storage. Open [the spacewalk story](https://tiny-guide-reading-room.k-324.workers.dev/orbit) and check the index. Leave prefetch off.
+2. In the first tab, check **Remember this site**, allow access and choose **Always**. Enable search and seven-day storage. Open **Two spacewalks to keep a station cool** from the homepage and check the index. Leave prefetch off.
 3. Restart Chrome. Open [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help) without clicking the toolbar. The bar should already be visible. Ask “Find the story about torn gloves.” Check the result and confirm that **Prefetch linked pages** is off.
 4. Choose **Talk to Tiny**. Allow the extension to use the microphone, return to Meridian and try “Highlight Search” on the news page. Check that the microphone stops after the turn. Start a second turn and switch tabs to check cancellation.
 5. Turn off **Enable on this site** and reload. The bar should be gone. Repeat the test using Chrome’s site access controls to revoke the grant. Confirm automatic access ends in both cases.

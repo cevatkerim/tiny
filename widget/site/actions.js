@@ -1,4 +1,4 @@
-// Optional Orbit demo adapter. A suggested element is never enough to act.
+// Optional demo dashboard adapter. A suggested element is never enough to act.
 // Validate the current page, the exact control and the complete local command.
 export function performDemoAction(element, command) {
   const root = document.querySelector('main');

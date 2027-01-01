@@ -1,30 +1,40 @@
-# A voice command bar for an existing website
+# Tiny Assistant for websites
 
-[Try the Orbit demo on Cloudflare](https://tinyasr-orbit-guide.k-324.workers.dev/). It imports the same [widget module](https://tinyasr-orbit-guide.k-324.workers.dev/tiny-guide.js) you can embed on a separate site. All dashboard data is fictional.
+[Embed the voice bar](#embed-without-a-page-map) on an existing site or try it locally on the included sample dashboard. The dashboard uses fictional data and the same JavaScript module you can host on your own site.
 
-## Try it
+## Try it locally
 
-Tap **Talk to Orbit** once, allow microphone access and speak English. The first use downloads about 36 MB. The bar measures bytes received, then verifies and starts the speech model. A wave reacts to the mic level, and the words above it update as you speak. Pause for about a second to finish or tap the checkmark. The X cancels the command.
+From the repository root, run these commands with Node.js 24 and npm.
+
+```sh
+npm ci
+npm run build:widget
+npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+Open [the local dashboard](http://127.0.0.1:4173/widget/), choose **Talk to Tiny**, allow microphone access and speak English. The first use downloads about 36 MB of speech assets. Pause for about a second to finish or tap the checkmark. The X cancels the command.
+
+![Tiny Assistant voice bar on the sample dashboard](../docs/images/widget.png)
 
 | Try saying | Expected behavior |
 | --- | --- |
 | “Where is the reporting period?” | On Overview, the guide outlines the date selector. |
-| “Show the last seven days of workflow activity.” | Orbit changes the reporting period and the widget highlights the heading. |
+| “Show the last seven days of workflow activity.” | The reporting period changes and the widget highlights the heading. |
 | “Where can I download my invoice?” | The widget follows Billing and highlights the latest invoice control. |
-| “Download my latest invoice.” | Orbit starts a local download of a sample invoice. |
-| “Invite a teammate.” | Orbit opens the invitation form. You choose whether to submit it. No emails go out. |
-| “Export usage for the last 14 days.” | Orbit changes the reporting period and starts a sample CSV download. |
+| “Download my latest invoice.” | The dashboard downloads a sample invoice. |
+| “Invite a teammate.” | The invitation form opens. No emails go out. |
+| “Export usage for the last 14 days.” | The dashboard changes the reporting period and downloads a sample CSV. |
 
 Tap the keyboard icon to type instead, see suggestions and check the last command's timing. **First draft** starts at microphone capture and includes any initial silence. The trash icon clears the session. A new command requires a new tap.
 
 ## Inspect timing and costs
 
-[Open the command inspector](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) or choose **Debug** on the right. Try a local voice command. Then use the inspector's gear to connect OpenRouter and choose **Jev → Mistral 5 Nano**. Try “I need a copy for my accountant.” Each command has its own cost, latency and outcome. The latest command opens automatically when you're at the top of the log.
+[Open the local command inspector](http://127.0.0.1:4173/widget/?debug=1) or choose **Debug** on the right. Try a local voice command. To compare it with a paid request, use the inspector's gear to connect OpenRouter and choose **Jev → Mistral 5 Nano**. Try “I need a copy for my accountant.” Each command has its own cost, latency and outcome.
 
 ### Tune the silence delay
 
 1. Leave **Silence delay** at **920 ms** for the first recording. Say “Show the last seven days of workflow activity” and let the mic stop automatically.
-2. Move the slider to **400 ms** and repeat. Try again with a natural pause after “seven days.” Compare the full transcript and the action, especially if Orbit stops before the last word.
+2. Move the slider to **400 ms** and repeat. Try again with a natural pause after “seven days.” Check whether the transcript and action still reflect the full command.
 3. Use the arrow keys to fine-tune by 40 ms from 120 to 2,000 ms. If words get cut off, increase the delay. **Reset** returns to 920 ms.
 
 The value applies when you start the next recording. Each voice entry keeps the setting it used, even after you move the slider. The setting survives reloads in the same tab when session storage is available. Clearing the log leaves the setting alone.
@@ -50,9 +60,9 @@ Use `debug: true` on a test embed to enable the toggle, or `debug: { open: true 
 
 ## Run entirely offline
 
-After `npm ci`, run `npm run offline:widget`. Open the resulting `portable/Orbit-offline.html` in a recent browser and allow the mic. This single file includes the dashboard, TinyASR, its weights, local label matching, navigation, demo actions and the inspector. It has no provider settings or external requests. Commands that need semantic interpretation by Jev or Mistral may need more literal phrasing. Try “Show the last seven days of workflow activity.”
+After `npm ci`, run `npm run offline:widget`. Open `portable/Tiny-Assistant-offline.html` in a recent browser and allow the mic. This single file includes the dashboard, TinyASR, its weights, local label matching, navigation, demo actions and the inspector. It has no provider settings or external requests. Try “Show the last seven days of workflow activity.”
 
-If browser policy restricts local files, run `python3 -m http.server 3000 --bind 127.0.0.1 --directory portable` and open [Orbit on localhost](http://127.0.0.1:3000/Orbit-offline.html). Run `npm run test:offline` to exercise the generated HTML under Chromium with network access disabled after loading.
+If browser policy restricts local files, run `python3 -m http.server 3000 --bind 127.0.0.1 --directory portable` and open [the offline widget on localhost](http://127.0.0.1:3000/Tiny-Assistant-offline.html). Run `npm run test:offline` to exercise the generated HTML under Chromium with network access disabled after loading.
 
 ## How the shared engine works
 
@@ -70,14 +80,14 @@ The [Chrome extension](../extension/README.md) lets visitors opt in from the bro
 
 ## Embed without a page map
 
-Place this on each participating page after the UI has rendered. Ordinary HTML navigation, headings, buttons and accessible labels are enough. No Orbit script, route list or custom attributes are needed.
+Run `npm ci` and `npm run build:widget`. Serve `dist/widget/tiny-guide.js` and `dist/widget/licenses.txt` from the root of your HTTPS site. Add this snippet after the page UI renders. Ordinary HTML navigation, headings, buttons and accessible labels are enough.
 
 ```html
 <script type="module">
-  import { mountGuide } from 'https://tinyasr-orbit-guide.k-324.workers.dev/tiny-guide.js';
+  import { mountGuide } from '/tiny-guide.js';
 
   const guide = mountGuide({
-    name: 'Guide',
+    name: 'Tiny',
     scope: 'my-site',
     personalKey: true
   });
@@ -86,14 +96,14 @@ Place this on each participating page after the UI has rendered. Ordinary HTML n
 
 With `personalKey: true`, the gear opens the optional OpenRouter settings. For a test with a spending-limited personal key, choose **Jev → Mistral 5 Nano**. Try “I need a copy for my accountant.” On a site you operate, keep your provider key on a server and pass a `resolve` callback instead. Never include a shared key in the snippet. Without either option, text and speech use local matching.
 
-For production, review and self-host a pinned copy of `tiny-guide.js` and the license notices. The demo URL can change. A script runs with the privileges of its host page. A shadow root isolates styles, not credentials. The host must allow HTTPS, blob workers, AudioWorklet, WebAssembly and the widget's styles under its policies. See `worker.js` for the demo policy.
+The widget runs with the privileges of its host page. Keep credentials on your server. The host must allow HTTPS, blob workers, AudioWorklet, WebAssembly and the widget's styles under its policies. See [the sample policy](worker.js).
 
 ## How navigation works
 
 1. On a command, the widget finds up to 200 visible semantic controls and headings plus up to 120 distinct article headlines in the current document. It reads their accessible names, filters private and hidden regions, and ranks candidates. It scans again for each request so newly rendered controls can be found. A topic request such as “Find a story about cars” can highlight a matching headline locally without a provider call. The widget never follows an article link automatically.
 2. With AI enabled, the browser sends the command and up to 32 short, distinct labels to OpenRouter. The provider receives numbered choices, with no underlying DOM IDs, raw HTML, form values or destination URLs. [Jev](https://openrouter.ai/docs/api/reference/decisions) selects a label. In the combined mode, Mistral 5 Nano gets one attempt if Jev is uncertain, abstains or is temporarily unavailable. Direct Jev, Mistral and GPT-4.1 Mini modes are available too. Usage fees may apply.
 3. The widget validates a returned choice against the live elements. Local word matching provides a fallback. It can follow one eligible same-origin link inside a navigation landmark and search the destination. An in-page transition can trigger a second round of matching, up to four provider requests per command in the combined mode. A full reload clears credentials and uses local matching to finish the lookup.
-4. The widget scrolls to the result and outlines it. A model cannot supply executable code, a URL or a selector. Generic installations never invoke arbitrary buttons. The optional Orbit demo adapter in `site/actions.js` additionally checks the local command, page and actual control before changing a filter, opening a dialog or starting a sample download. Refreshing never replays those actions.
+4. The widget scrolls to the result and outlines it. A model cannot supply executable code, a URL or a selector. Generic installations never invoke arbitrary buttons. The [sample action adapter](site/actions.js) checks the local command, page and actual control before changing a filter, opening a dialog or starting a sample download. Refreshing never replays those actions.
 
 The widget cannot infer arbitrary unseen pages or reliably interpret every app. It searches the current document, without traversing iframes or shadow roots. Accessible labels matter. A generic app may expose navigation links that cause state changes. Exclude these from discovery. For high-sensitivity deployments, use the explicit `destinations` configuration to limit routes and targets rather than scanning the page.
 
@@ -115,6 +125,6 @@ For authenticated, cross-device continuity, a Cloudflare Worker could keep short
 
 ## Build and verification
 
-From the repository root, run `npm ci`, `npm run build` and `npm run preview -- --host 127.0.0.1 --port 4173 --strictPort`. Visit [the local demo](http://127.0.0.1:4173/widget/). Run `npm test` and `npm run test:widget` in another terminal. Use `WIDGET_URL` to target the hosted demo. Tests cover a separate site without route configuration, a simulated microphone, speech recognition, action validation, restored highlights and mocked provider responses.
+Start the [local dashboard](#try-it-locally), then run `npm test` and `npm run test:widget` in another terminal. Set `WIDGET_URL` to test your own deployment of the example. Tests cover a separate site without route configuration, a simulated microphone, speech recognition, action validation, restored highlights and mocked provider responses.
 
 `npm run build:widget` builds the demo alone. The six public files go into `dist/widget/`. The standalone Cloudflare module in `dist/widget-worker.mjs` serves only those files. It contains no provider secrets or model bindings. The separate recorder and its local bridge stay out of the Worker.

@@ -1,4 +1,4 @@
-// A separate site with no Orbit routes, action adapter, selectors, data
+// A separate site with no predefined routes, action adapter, selectors, data
 // attributes, app scripts or provider account. Only the module import is shared.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';

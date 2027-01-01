@@ -1,5 +1,5 @@
 // Only send the current question and short semantic labels for visible elements.
-// Shared keys belong on the server. Orbit's opt-in browser demo uses a visitor's own key.
+// Shared keys belong on the server. The opt-in browser demo uses a visitor's own key.
 export const instructions = [
   'Which single visible element best helps the visitor with their request?',
   'Prefer a direct control such as a button or link for a task, or a heading for information.',

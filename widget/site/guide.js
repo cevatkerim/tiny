@@ -2,7 +2,7 @@ import { mountGuide } from './tiny-guide.js';
 import { performDemoAction } from './actions.js';
 
 const guide = mountGuide({
-  name: 'Orbit', scope: 'orbit-demo',
+  name: 'Tiny', scope: 'tiny-demo',
   perform: performDemoAction,
   personalKey: true,
   debug: { open: new URLSearchParams(location.search).get('debug') === '1' },

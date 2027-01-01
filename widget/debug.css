@@ -1,4 +1,4 @@
-:host { --debug-width: var(--orbit-debug-width, clamp(362px, 31vw, 430px)) }
+:host { --debug-width: var(--tiny-debug-width, clamp(362px, 31vw, 430px)) }
 .debug-panel, .debug-toggle {
   position: fixed;
   pointer-events: auto;

@@ -7,12 +7,12 @@ import { build } from 'vite';
 
 const read = file => readFileSync('dist/widget/' + file, 'utf8');
 const escapeScript = text => text.replace(/<\/script/gi, '<\\/script');
-const entry = 'virtual:offline-orbit';
+const entry = 'virtual:offline-widget';
 const bundle = await build({
   configFile: false, publicDir: false, logLevel: 'error',
-  define: { 'import.meta.env.ORBIT_OFFLINE': 'true' },
+  define: { 'import.meta.env.WIDGET_OFFLINE': 'true' },
   plugins: [{
-    name: 'offline-orbit', enforce: 'pre',
+    name: 'offline-widget', enforce: 'pre',
     resolveId(id, importer) {
       if (id.endsWith(entry)) return '\0' + entry;
       if (id === './settings.js' && importer?.endsWith('/widget/entry.js')) return '\0no-settings';
@@ -23,7 +23,7 @@ const bundle = await build({
         import { mountGuide } from '/widget/entry.js';
         import { performDemoAction } from '/widget/site/actions.js';
         const guide = mountGuide({
-          name: 'Orbit', scope: 'orbit-offline', perform: performDemoAction,
+          name: 'Tiny', scope: 'tiny-offline', perform: performDemoAction,
           personalKey: false, debug: { open: matchMedia('(min-width: 1110px)').matches },
         });
         document.addEventListener('click', event => {
@@ -32,11 +32,11 @@ const bundle = await build({
       `;
     },
   }],
-  build: { write: false, lib: { entry, name: 'OfflineOrbit', formats: ['iife'] } },
+  build: { write: false, lib: { entry, name: 'OfflineWidget', formats: ['iife'] } },
 });
 const [{ output }] = bundle;
 if (output.length !== 1 || /openrouter\.ai|dkaraush\.github\.io/.test(output[0].code)) {
-  throw new Error('Expected one local-only Orbit module.');
+  throw new Error('Expected one local-only widget module.');
 }
 
 function installSpeechFiles() {
@@ -76,5 +76,5 @@ ${files.join('\n')}
 <script type="module">${code}</script>
 </body>`);
 mkdirSync('portable', { recursive: true });
-writeFileSync('portable/Orbit-offline.html', html);
-console.log(`portable/Orbit-offline.html (${(Buffer.byteLength(html) / 2 ** 20).toFixed(1)} MiB)`);
+writeFileSync('portable/Tiny-Assistant-offline.html', html);
+console.log(`portable/Tiny-Assistant-offline.html (${(Buffer.byteLength(html) / 2 ** 20).toFixed(1)} MiB)`);

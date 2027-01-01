@@ -4,7 +4,7 @@ import { createVoice as createEngine } from '../engine/voice.js';
 
 // The standalone widget has no asset server. Pin the same TinyASR v10 files
 // as scripts/check-assets.js and restrict the worker to these four GETs.
-const fetchAssets = import.meta.env.ORBIT_OFFLINE
+const fetchAssets = import.meta.env.WIDGET_OFFLINE
   ? 'const files = ' + JSON.stringify(window.tinyAssets) + '; const fetch = path => self.fetch(files[path]);\n'
   : `
 const integrity = {

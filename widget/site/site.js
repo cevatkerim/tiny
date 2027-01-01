@@ -17,7 +17,7 @@ const paths = {
 };
 const icon = name => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
-const tabs = [...document.querySelectorAll('.orbit nav a')];
+const tabs = [...document.querySelectorAll('.dashboard nav a')];
 for (const tab of tabs) tab.insertAdjacentHTML('afterbegin', icon(tab.dataset.page));
 
 const team = [
@@ -143,7 +143,7 @@ function renderUsage() {
   period.onchange = update;
   root.querySelector('button').onclick = () => {
     const lines = rows().map(({ day, runs, minutes }) => [day.toLocaleDateString('en-CA'), runs, minutes].join(','));
-    save('orbit-usage.csv', ['Date,Workflow runs,Time saved (minutes)', ...lines].join('\r\n'), 'text/csv');
+    save('usage.csv', ['Date,Workflow runs,Time saved (minutes)', ...lines].join('\r\n'), 'text/csv');
   };
   update();
 }
@@ -158,16 +158,16 @@ function renderBilling() {
   for (let i = 0; i < 6; i++) {
     const when = new Date(today.getFullYear(), today.getMonth() - i, 1);
     const label = date(when, true);
-    const ref = `ORB-${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}`;
+    const ref = `INV-${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}`;
     const row = root.querySelector('tbody').insertRow();
     row.innerHTML = `<td>${icon('file')}${label}</td>
       <td><button class="download" aria-label="Download ${i ? '' : 'latest '}invoice for ${label}">${icon('download')} Download</button></td>
       <td><span class="badge">Paid</span></td><td>$96.00</td>`;
     row.querySelector('button').onclick = () => save(ref + '.html', `<!doctype html>
-      <html lang="en"><meta charset="utf-8"><title>Orbit sample invoice ${ref}</title>
+      <html lang="en"><meta charset="utf-8"><title>Sample invoice ${ref} · Atlas Studio</title>
       <style>body{max-width:660px;margin:10vh auto;padding:24px;color:#192342;font:16px/1.6 system-ui}
       h1{color:#5643ce}p{border-top:1px solid #ccc;padding-top:1em}strong{float:right}</style>
-      <h1>Orbit</h1><h2>Sample invoice ${ref}</h2>${label} · Atlas Studio
+      <h1>Sample invoice ${ref}</h1>Atlas Studio · ${label}
       <p>Team plan · 8 seats × $12.00 <strong>$96.00</strong></p><p>Paid · Balance due <strong>$0.00</strong></p>
       <small>This demo invoice has no monetary value.</small></html>`, 'text/html');
   }
@@ -211,7 +211,7 @@ function renderPage() {
   const active = tabs.find(a => a.dataset.page === selected) || tabs[0];
   for (const tab of tabs) tab.removeAttribute('aria-current');
   active.setAttribute('aria-current', 'page');
-  document.title = active.textContent + ' · Orbit';
+  document.title = active.textContent + ' · Atlas Studio';
   ({ overview: renderOverview, usage: renderUsage, team: renderTeam, billing: renderBilling })[active.dataset.page]();
 
   const period = root.querySelector('.period select');
@@ -229,7 +229,7 @@ renderPage();
 window.addEventListener('popstate', renderPage);
 
 // Keep normal link behavior for new tabs, downloads and other sites.
-document.querySelector('.orbit').addEventListener('click', event => {
+document.querySelector('.dashboard').addEventListener('click', event => {
   if (event.defaultPrevented || event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const link = event.target.closest('a[href]');
   if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin ||

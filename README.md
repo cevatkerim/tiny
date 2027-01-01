@@ -8,14 +8,14 @@
 </p>
 <p align="center">
   <a href="#install-the-chrome-extension"><strong>Download for Chrome</strong></a> ·
-  <a href="https://tinyasr-orbit-guide.k-324.workers.dev/">Try the live demo</a> ·
   <a href="#models-and-dependencies">Models and dependencies</a> ·
+  <a href="#search-by-meaning">Search by meaning</a> ·
   <a href="#embed-the-bar">Embed the widget</a>
 </p>
 
 ![Tiny Assistant suggesting stories above the voice bar on Meridian](docs/images/voice-bar.png)
 
-**Try it without installing anything.** Open [Orbit](https://tinyasr-orbit-guide.k-324.workers.dev/), choose **Talk to Orbit** and ask **“Where can I download my invoice?”** The widget opens Billing and highlights the latest invoice. The first voice command downloads about 36 MB. You can also type. No account or API key is required.
+**“Show me something about spacewalks.”** Say it or type it into Tiny Assistant. Tiny highlights the matching headline and lets you choose whether to open it. No account or API key is required.
 
 ## Install the Chrome extension
 
@@ -29,7 +29,7 @@ Use Tiny on sites you choose, even if they haven’t installed the widget. Pick 
 1. Extract the ZIP. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`.
 2. Visit [Meridian news](https://tiny-guide-reading-room.k-324.workers.dev/). Click the Tiny Assistant toolbar icon and turn on **Enable on this site**. Leave **Remember this site** checked to restore the bar on future visits, or uncheck it for one tab.
 3. Move the pointer to the bottom center or press **Alt+Shift+S** (**Option+Shift+S** on Mac). Choose **Talk to Tiny**. The first time, allow microphone access in the extension tab, return to Meridian and tap again.
-4. Say or type **“Show me something about spacewalks.”** Tiny highlights the story. Choose **Open article** to read it.
+4. Ask about spacewalks. Choose **Open article** to read **Two spacewalks to keep a station cool**.
 
 [Verify or update your installation](extension/README.md#install-one-edition) · [Site permissions](extension/README.md#remember-a-site) · [Build from source](#development)
 
@@ -64,7 +64,7 @@ Keep secrets out of typed commands. The host page can observe keystrokes.
 
 Turn on **Search by meaning** in the extension popup. Tiny indexes content as you browse. **Keep index for 7 days** saves titles, paths and embeddings in the extension’s IndexedDB so you can search again after a restart.
 
-- **Find a detail inside a story.** Open [Two spacewalks to keep a station cool](https://tiny-guide-reading-room.k-324.workers.dev/orbit). Wait for it to appear in **Debug → Index**, return to [Meridian](https://tiny-guide-reading-room.k-324.workers.dev/) and ask “Find the story about torn gloves.”
+- **Find a detail inside a story.** On [Meridian](https://tiny-guide-reading-room.k-324.workers.dev/), open **Two spacewalks to keep a station cool**. Wait for it to appear in **Debug → Index**, return to the homepage and ask “Find the story about torn gloves.”
 - **Search pages you haven’t visited.** On [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help), enable **Prefetch linked pages** and wait for indexing. Ask “How do I recover a deleted file?” Tiny highlights **Version history**.
 
 ![Tiny highlights Version history on Studio Help after a question about recovering a deleted file](docs/images/search-result.png)
@@ -93,20 +93,11 @@ Run `npm ci` and `npm run build:widget`. Serve `dist/widget/tiny-guide.js` and `
 <script type="module">
   import { mountGuide } from '/tiny-guide.js'
 
-  mountGuide({ name: 'Help', scope: 'my-app' })
+  mountGuide({ name: 'Tiny', scope: 'my-app' })
 </script>
 ```
 
 The widget discovers headings, links and controls by their accessible names. Use `data-guide-ignore` to exclude sensitive sections. [Connect specific app actions](widget/README.md#site-owner-controls) or [run entirely offline](widget/README.md#run-entirely-offline).
-
-<details>
-<summary>See the widget on Orbit</summary>
-
-![The Orbit dashboard with its voice command bar](docs/images/widget.png)
-
-[Open the timing inspector](https://tinyasr-orbit-guide.k-324.workers.dev/?debug=1) and say “Show the last seven days of workflow activity.” Orbit’s [action adapter](widget/site/actions.js) changes the reporting period. [Read the timing breakdown](widget/README.md#read-the-timing-breakdown).
-
-</details>
 
 ## Development
 
