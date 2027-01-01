@@ -32,7 +32,7 @@
     "package:safari": "node scripts/build-extension.js --safari --zip",
     "package:safari-kev": "node scripts/build-extension.js --safari --kev --zip",
     "test:safari-kev": "node tests/extension-kev.js webkit && node tests/extension-actions.js webkit",
-    "test:actions": "node tests/extension-actions.js",
+    "test:actions": "node tests/extension-actions.js && node tests/extension-commands.js",
     "test:native-actions": "node tests/extension-native-actions.js",
     "test:portable-extension": "node tests/portable-extension.js",
     "store:assets": "node scripts/store-assets.js",

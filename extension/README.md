@@ -124,9 +124,9 @@ The first time you choose **Talk to Tiny** in a new language, Tiny shows the siz
 | Feature | Support |
 | --- | --- |
 | Say a label or words from a headline | Every language, including scripts without spaces such as Chinese, Japanese and Thai. Words must match the page. Small differences in word endings are accepted. |
-| Requests such as “Busca el artículo sobre…” or “Ayarlar'ı aç” | Common phrases in [about 40 languages](../engine/phrases.js). They highlight a match and never open or click it. In other languages, say the label or topic alone. |
+| Requests such as “Busca el artículo sobre…” or “Ayarlar'ı aç” | Common phrases in [about 40 languages](../engine/phrases.js). They highlight a match. In other languages, say the label or topic alone. |
 | [Filling in a form](#fill-in-a-form) | English and 41 more languages, listed below. |
-| Direct navigation, clicking, scrolling and other [browsing commands](#browsing-commands) | English only. |
+| Opening links, clicking, scrolling and other [browsing commands](#browsing-commands) | English, German, French, Spanish, Italian and Turkish. |
 | Search by meaning, Kev and intent matching | Work best in English. |
 | Auto-detect | English, Russian and Ukrainian only. |
 
@@ -196,7 +196,7 @@ The [vocabulary](../engine/form-words.js) has had no review by native speakers. 
 
 ### Browsing commands
 
-Say or type these English commands in the 0.9.4 extension test builds. A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
+Say or type these commands in the 0.9.4 extension test builds. They also work in German, French, Spanish, Italian and Turkish when that is the spoken language. [See the other languages](#browsing-commands-in-other-languages). A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
 
 | Command | What happens |
 | --- | --- |
@@ -215,6 +215,20 @@ These commands skip Kev and cloud matching. Speak one command at a time. If Tiny
 Chrome uses [per-tab zoom](https://developer.chrome.com/docs/extensions/reference/api/tabs#type-ZoomSettingsScope). Firefox and Safari apply their own zoom preferences, which may affect other tabs on the same site. If a browser or another extension controls zoom, use the browser’s zoom menu.
 
 **Check the highlight before clicking.** Try “Highlight Search” on Meridian, then “Click it” while the gold outline is visible. Each highlight allows one click or right click within 20 seconds. Tiny checks the original element, its label and any destination again. A changed, covered or hidden target needs a new highlight. For plain text, conflicting labels, fields, forms, unverified links or controls that could change data, the bar explains why Tiny stopped. Sites can ignore synthetic events or use them to change data. Use these commands only on sites you trust.
+
+#### Browsing commands in other languages
+
+Choose the language under **Spoken language** first. Everyday phrasings work, including polite questions and text typed without accents. English commands keep working too.
+
+| | Scroll | Find a control, then click it | Open a link |
+| --- | --- | --- | --- |
+| German | “Scrolle nach unten” | “Klicke auf Messaging”, then “Klick” | “Öffne Messaging” |
+| French | “Fais défiler vers le bas” | “Clique sur Messaging”, then “Clique” | “Ouvre Messaging” |
+| Spanish | “Desplázate hacia abajo” | “Haz clic en Messaging”, then “Haz clic” | “Abre Messaging” |
+| Italian | “Scorri verso il basso” | “Clicca su Messaging”, then “Clicca” | “Apri Messaging” |
+| Turkish | “Sayfayı aşağı kaydır” | “Messaging'e tıkla”, then “Tıkla” | “Messaging'i aç” |
+
+As in English, naming a control only highlights it. Say “Klick”, “Tıkla” and so on to click the highlight. TinyASR can misspell a name from another language, such as “Mesai” for **Messaging** in Turkish. If exactly one visible label is close, Tiny highlights it as a **Possible match**. Check it before you click. Recognition of single short words is less reliable, so try “Geh bitte zurück” if “Zurück” is missed. The words are in [browsing-languages.js](../engine/browsing-languages.js). No native speaker has reviewed them yet.
 
 **Screenshots can include private details**, even in areas excluded from search. Tiny uses its existing temporary tab access (`activeTab`). If the browser denies capture, click Tiny’s toolbar icon on that tab and retry. No extra permissions are requested.
 
@@ -286,7 +300,7 @@ The [browser fixture](../tests/extension-fixture.js) simulates Chrome grants and
 
 `npm run test:packs` downloads every language pack (about 1.3 GB) and short [FLEURS](https://huggingface.co/datasets/google/fleurs) recordings to `portable/language-packs/`, then transcribes them with the packaged recognizer. Name a pack to check only that one, such as `npm run test:packs en-es-it-pt`. That pack is enough for `npm run test:extension-languages`, which covers consent, a damaged download, a Spanish voice command, reuse and removal.
 
-Run `npm run test:actions` for the [browsing command checks](../tests/extension-actions.js). With `CHROME_BIN` pointing to a full Chromium build supporting `Extensions.triggerAction`, `npm run test:native-actions` loads the extension in a disposable profile. The test checks the actual toolbar grant, keyboard input, in-app history, reload, per-tab zoom, click and menu events, scrolling, screenshot pixels and PNG download on a synthetic page. Only the test browser enables extension debugging.
+Run `npm run test:actions` for the browsing command checks [in English](../tests/extension-actions.js) and [other languages](../tests/extension-commands.js). With `CHROME_BIN` pointing to a full Chromium build supporting `Extensions.triggerAction`, `npm run test:native-actions` loads the extension in a disposable profile. The test checks the actual toolbar grant, keyboard input, in-app history, reload, per-tab zoom, click and menu events, scrolling, screenshot pixels and PNG download on a synthetic page. Only the test browser enables extension debugging.
 
 Use `EXTENSION_DIR=dist/extension-kev npm run test:native-actions` for the Kev edition. This also runs “I want to look up keywords” on a local copy of Meridian and checks that Search opens only after “Click it”.
 

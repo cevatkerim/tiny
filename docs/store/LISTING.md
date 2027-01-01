@@ -37,7 +37,7 @@ You control what Tiny remembers.
 
 Tiny highlights matches for you to review. “Open Products” can go directly to a unique, eligible same-site navigation link. After checking a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests a custom site menu. Sites can ignore these commands or respond by changing data.
 
-Try “Go back”, “Go forward”, “Reload”, “Zoom in”, “Reset zoom” or “Scroll down” in English. “Take a screenshot” shows the visible part of the tab and can include private details. Review the image locally and choose Save PNG or Close. Tiny never uploads or automatically saves the image.
+Try “Go back”, “Go forward”, “Reload”, “Zoom in”, “Reset zoom” or “Scroll down” in English, or the same commands in German, French, Spanish, Italian or Turkish. “Take a screenshot” shows the visible part of the tab and can include private details. Review the image locally and choose Save PNG or Close. Tiny never uploads or automatically saves the image.
 
 Optional AI matching uses your own OpenRouter key. When connected, OpenRouter can receive your command text and up to 32 short visible labels per request. Provider charges may apply. Audio stays on your device.
 
