@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f8f9fc" />
+    <title>TinyASR · Live transcription</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="topbar">
+        <div class="logotype"><img src="/mark.svg" width="35" height="35" alt="" />TinyASR</div>
+        <div class="tools">
+          <button id="assistant" class="quiet" aria-pressed="false" aria-haspopup="dialog"><i data-icon="Sparkles"></i>Assistant</button>
+          <button id="history" class="quiet"><i data-icon="History"></i>History</button>
+          <span class="divider"></span>
+          <button id="theme" class="icon" aria-label="Switch to dark mode" title="Switch to dark mode"><i data-icon="Moon"></i></button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="heading">
+        <h1>Live transcription</h1>
+        <div id="status" role="status"><span class="beacon"></span><span id="status-text">Loading model</span></div>
+      </div>
+      <div id="notice" role="alert" hidden>
+        <i data-icon="CircleAlert"></i>
+        <span id="notice-text"></span>
+        <button id="retry" hidden>Retry</button>
+        <button id="dismiss" class="icon" aria-label="Dismiss error"><i data-icon="X"></i></button>
+      </div>
+      <section class="panel recorder" aria-label="Recorder">
+        <div class="sources">
+          <label class="picker" id="mic-picker">
+            <i data-icon="Mic"></i>
+            <span id="device-label">Default microphone</span>
+            <i data-icon="ChevronDown"></i>
+            <select id="device" aria-label="Select microphone"><option value="">Default microphone</option></select>
+          </label>
+          <time id="timer" aria-label="Recording duration">00:00:00</time>
+          <label class="picker" id="language-picker">
+            <i data-icon="Globe"></i>
+            <span id="language-label">English</span>
+            <i data-icon="ChevronDown"></i>
+            <select id="language" aria-label="Spoken language">
+              <option value="en">English</option>
+              <option value="ru">Russian</option>
+              <option value="uk">Ukrainian</option>
+            </select>
+          </label>
+        </div>
+        <div class="visual"><canvas id="wave" aria-hidden="true"></canvas></div>
+        <div class="controls">
+          <button id="record" class="action primary" disabled><i data-icon="Mic"></i>Start recording</button>
+          <button id="sample" class="action secondary" title="Transcribe a short English audio clip" disabled><i data-icon="Play"></i>Try sample</button>
+          <button id="stop" class="action primary" hidden><i data-icon="Square"></i>Stop</button>
+          <button id="pause" class="action secondary" hidden><i data-icon="Pause"></i>Pause</button>
+          <button id="cancel" class="action secondary" hidden><i data-icon="X"></i>Cancel</button>
+        </div>
+      </section>
+
+      <section class="panel transcript" aria-labelledby="transcript-title">
+        <div class="toolbar">
+          <h2 id="transcript-title">Transcript</h2>
+          <span id="count">0 words</span>
+          <div class="tools">
+            <button id="copy" class="quiet" title="Copy transcript" aria-label="Copy transcript" disabled><i data-icon="Copy"></i><span>Copy</span></button>
+            <div class="export-anchor">
+              <button id="export" class="quiet" title="Export transcript" aria-label="Export transcript" aria-expanded="false" aria-controls="formats" disabled><i data-icon="Download"></i><span>Export</span><i data-icon="ChevronDown"></i></button>
+              <div id="formats" class="menu" hidden>
+                <button data-format="txt"><i data-icon="FileText"></i>Plain text <small>.txt</small></button>
+                <button data-format="srt"><i data-icon="Captions"></i>Subtitles <small>.srt</small></button>
+                <button data-format="vtt"><i data-icon="Captions"></i>WebVTT <small>.vtt</small></button>
+              </div>
+            </div>
+            <span class="divider"></span>
+            <button id="clear" class="icon" aria-label="Clear transcript" title="Clear transcript" disabled><i data-icon="Trash2"></i></button>
+          </div>
+        </div>
+        <div class="sheet">
+          <div id="empty">
+            <svg viewBox="0 0 80 70" width="80" height="70" fill="none" aria-hidden="true">
+              <g transform="rotate(-10 39 34)">
+                <rect x="17" y="12" width="39" height="47" rx="6" fill="var(--page-shadow)" stroke="var(--page-edge)" stroke-width="1.5"/>
+              </g>
+              <g transform="rotate(6 40 33)">
+                <path d="M27 14a6 6 0 0 1 6-6h20l11 11v32a6 6 0 0 1-6 6H33a6 6 0 0 1-6-6z" fill="var(--surface)" stroke="var(--page-stroke)" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M53 8v7q0 4 4 4h7" fill="var(--page-shadow)" stroke="var(--page-stroke)" stroke-width="1.7" stroke-linejoin="round"/>
+                <path d="M36 28h18m-18 7h18m-18 7h11" stroke="var(--page-stroke)" stroke-width="2.3" stroke-linecap="round"/>
+              </g>
+            </svg>
+            <p id="empty-text">Your transcript will appear here</p>
+          </div>
+          <div id="result" role="log" aria-label="Live transcript" hidden><span id="committed"></span><span id="draft"></span></div>
+        </div>
+      </section>
+      <section id="replies" class="panel" aria-labelledby="replies-title" hidden>
+        <div class="toolbar">
+          <i data-icon="Sparkles"></i>
+          <h2 id="replies-title">Assistant</h2>
+          <span id="reply-status" role="status"></span>
+        </div>
+        <div id="reply-list" aria-live="polite"></div>
+      </section>
+      <footer><i data-icon="ShieldCheck"></i><span id="privacy">Audio stays on your device</span></footer>
+    </main>
+
+    <dialog id="ai-settings" aria-labelledby="ai-title">
+      <div class="dialog-title">
+        <h2 id="ai-title">Realtime assistant</h2>
+        <button class="icon" data-close aria-label="Close assistant settings"><i data-icon="X"></i></button>
+      </div>
+      <p>When enabled, the assistant sends finalized transcript text to OpenAI and streams replies below your transcript. Audio stays on this device.</p>
+      <div class="provider"><i data-icon="Sparkles"></i><strong>GPT Realtime 2.1 mini</strong><small id="openai-state"></small></div>
+      <div class="provider"><i data-icon="Wrench"></i><strong>Mistral 5 Nano</strong><small id="mistral-state"></small></div>
+      <p id="ai-info">Checking server configuration…</p>
+      <p id="tool-info" hidden>Time and unit conversion requests may also go to Mistral. Try asking “What time is it in Tokyo?”</p>
+      <div class="dialog-buttons">
+        <button class="action secondary" data-close>Close</button>
+        <button id="ai-toggle" class="action primary" hidden>Enable assistant</button>
+      </div>
+    </dialog>
+    <dialog id="sessions" aria-labelledby="sessions-title">
+      <div class="dialog-title">
+        <h2 id="sessions-title">History</h2>
+        <button class="icon" data-close aria-label="Close history"><i data-icon="X"></i></button>
+      </div>
+      <p>Transcripts stay in this tab until you close or reload it. Audio is never saved.</p>
+      <div id="session-list"></div>
+    </dialog>
+    <dialog id="confirmation" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Clear this transcript?</h2>
+      <p>This will also remove it from this tab’s history.</p>
+      <div class="dialog-buttons">
+        <button class="action secondary" data-close>Cancel</button>
+        <button id="confirm" class="action primary">Clear transcript</button>
+      </div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
