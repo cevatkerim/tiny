@@ -1,0 +1,43 @@
+name: Package Chrome release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Match the tag to the extension and the unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./extension/manifest.json').version")"
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+      - name: Install pinned dependencies
+        run: |
+          npm ci --ignore-scripts
+          npm ci --prefix extension/kev --ignore-scripts
+      - name: Test, build and verify both editions
+        run: |
+          npm test
+          npm run release:prepare
+          (cd portable && sha256sum --check SHA256SUMS.txt)
+      - name: Attach ZIPs and checksums for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+          gh release upload "$GITHUB_REF_NAME" portable/Tiny-Assistant-Chrome.zip portable/Tiny-Assistant-Kev.zip portable/SHA256SUMS.txt
