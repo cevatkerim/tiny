@@ -7,6 +7,7 @@ import { linkedReader, pageSnapshot } from './linked-content.js';
 import { mountOverlay } from './overlay.js';
 import { createControlIndex } from './control-index.js';
 import { controlBox } from './control-geometry.js';
+import { createForms } from './form-fields.js';
 import { activate, scrollPage } from './page-actions.js';
 
 function install() {
@@ -50,6 +51,7 @@ function install() {
     if (!overlay?.connected) {
       overlay?.destroy();
       overlay = mountOverlay(notify, msg.prefs);
+      overlay.focus(focusedField);
       watchMount();
     }
     const current = JSON.stringify(msg.prefs);
@@ -97,6 +99,7 @@ function install() {
     snapshot.stale = true;
     voiceKey = null;
     remove?.();
+    forms.clear();
     stopWatching();
     reader.cancel();
     controls.reset();
@@ -140,6 +143,11 @@ function install() {
     if (snapshot && snapshot.href !== location.href) routeChanged();
     else notify('controlsChanged');
   });
+  let focusedField = '';
+  const forms = createForms(label => {
+    focusedField = label;
+    overlay?.focus(label);
+  });
   const reader = linkedReader();
   const scan = () => discover(document, { includeLinks: true });
   const sameItem = (a, b) => a.id === b.id && a.element === b.element &&
@@ -168,6 +176,7 @@ function install() {
 
   function release() {
     voiceKey = null;
+    forms.destroy();
     unmask();
     clearTimeout(routeTimer);
     clearTimeout(repairTimer);
@@ -302,6 +311,7 @@ function install() {
       if (request.scanner && snapshot?.scanner === request.scanner && request.scanId <= snapshot.scanId) return null;
       if (snapshot && snapshot.href !== location.href && !snapshot.stale) routeChanged();
       watchRoute();
+      forms.watch();
       const items = scan();
       const index = controls.scan(items, request.names);
       if (outlined && (snapshot?.scanner !== request.scanner ||
@@ -329,6 +339,12 @@ function install() {
       return true;
     }
     if (request.op === 'interact' && ['click', 'context'].includes(request.action)) return interact(request);
+    if (request.op === 'fields') {
+      remove?.();
+      snapshot.highlighted = null;
+      return forms.list();
+    }
+    if (request.op === 'focusField' || request.op === 'fillField') return forms.act(request);
     if (request.op === 'scroll') {
       const element = outlined?.item.element;
       remove?.();
@@ -337,6 +353,7 @@ function install() {
     }
     if (request.op === 'mask' && request.key && !mask && overlay?.connected) {
       remove?.();
+      forms.clear();
       snapshot.highlighted = null;
       mask = request.key;
       overlay.mask(true);

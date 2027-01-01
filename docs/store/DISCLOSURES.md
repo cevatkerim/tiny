@@ -4,14 +4,14 @@ These are draft responses for the publisher. Review the current dashboard wordin
 
 ## Single purpose
 
-Help people browse websites they enable by voice or keyboard. They can find and activate eligible controls, go back or forward, reload, zoom, scroll, review a local screenshot of the current view and search eligible pages indexed from the site.
+Help people browse websites they enable by voice or keyboard. They can find and activate eligible controls, go back or forward, reload, zoom, scroll, review a local screenshot of the current view, fill in form fields they name and search eligible pages indexed from the site.
 
 ## Why each permission is needed
 
 | Manifest entry | Justification for the dashboard |
 | --- | --- |
 | `activeTab` | On a toolbar click, identify the active site and allow the user to enable Tiny in just this tab. Use the temporary grant to capture the visible tab for a local preview only on an explicit screenshot command. |
-| `scripting` | Inject the packaged bar and page reader in the active, enabled document. Read eligible labels, highlight a result, follow an eligible link or extract text for search when enabled. On explicit commands, scroll or send a click or context menu event to a revalidated highlight. |
+| `scripting` | Inject the packaged bar and page reader in the active, enabled document. Read eligible labels, highlight a result, follow an eligible link or extract text for search when enabled. On explicit commands, read form fields and fill in the ones the user names, scroll or send a click or context menu event to a revalidated highlight. |
 | `sidePanel` | Let the user inspect matches, commands, indexed pages and skipped links, manage the map and index, adjust the speech delay and choose optional AI matching while viewing the page. |
 | `storage` | Keep temporary access, maps, search indexes and settings in extension session storage. Store the exact origins and display choices users ask Tiny to remember in extension-local storage. The optional seven-day index uses local IndexedDB. |
 | `offscreen` | Keep the user-started microphone session and bundled speech and search workers running while the popup and Debug panel are closed. Tiny uses the USER_MEDIA and WORKERS reasons. It stops capture when the turn ends or the active tab changes. |
@@ -27,7 +27,7 @@ Disclose local handling as well as optional transfers. Use the dashboard definit
 
 | Category | Suggested response and scope |
 | --- | --- |
-| Website content | **Yes.** Visible labels, titles, links, eligible passages, local search vectors and user-requested screenshots. A screenshot can include private details excluded from search. Optional OpenRouter requests can include up to 32 short visible labels. |
+| Website content | **Yes.** Contents of form fields, read on the device for a form command. Visible labels, titles, links, eligible passages, local search vectors and user-requested screenshots. A screenshot can include private details excluded from search. Optional OpenRouter requests can include up to 32 short visible labels. |
 | Web history | **Yes.** Enabled site origins, selected URLs and paths, visited-page titles and timestamps for navigation and search. Tiny has no access to the browser’s full history database. |
 | User activity | **Yes.** Commands, interactions that reveal or control the bar, tab changes and local diagnostic events. Audio is processed on-device. There is no behavioral analytics service. |
 | Authentication information | **Yes.** Users can provide an OpenRouter key. Tiny sends it to OpenRouter for verification and matching, keeps it in memory while connected and excludes it from logs and persistent storage. |
@@ -35,7 +35,7 @@ Disclose local handling as well as optional transfers. Use the dashboard definit
 | Personally identifiable information | **Disclose conservatively.** Commands, voice or website labels may identify individuals. Tiny does not require user registration. Do not promise that filtering removes every personal detail. |
 | Location | **Review the IP address definition.** Tiny does not request geolocation or infer location. Visited sites, optional OpenRouter and Hugging Face for optional language packs receive the connecting IP through ordinary requests. If the dashboard includes this in location, disclose it. |
 | Health information | No dedicated health data feature. Assess whether incidental health content in commands, article titles or passages meets the dashboard definition before answering. |
-| Financial and payment information | No checkout, card collection or bank integration. Debug can display provider token usage and reported request costs. Check the current definition against those costs and incidental website text. |
+| Financial and payment information | No checkout, card collection or bank integration. A user can dictate a payment detail into a form field on a website. Tiny handles it on the device and does not store it. Debug can display provider token usage and reported request costs. Check the current definition against those costs and incidental website text. |
 
 If the form separately lists audio, disclose voice commands in the user’s chosen language, optional local language identification and temporary on-device microphone processing. A score or vector derived from user data remains subject to the same use restrictions as its source.
 

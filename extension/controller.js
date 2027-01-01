@@ -4,6 +4,7 @@ import { createVoice } from '../engine/voice.js';
 import { normalizeSilenceMs } from '../engine/endpoint.js';
 import { createLedger } from '../engine/ledger.js';
 import { browsingAction, incompleteSpeech } from '../engine/browsing.js';
+import { continuesSpeaking, mayBeForm } from '../engine/form-fill.js';
 import { matchWithAI } from '../engine/match.js';
 import { controlNames, destinationRequest, matchControls, pickTarget, requestedLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
@@ -15,6 +16,7 @@ import { findPage, safeRoute } from '../engine/site-map.js';
 import { inspect, activeSite, send, session, broker, overlayKey } from './bridge.js';
 import { updateMap } from './memory.js';
 import { SiteIndex } from './search.js';
+import { planForm, runForm } from './form-control.js';
 import { matchLocally, unload } from './local.js';
 import { loadPack, missingPack } from './speech-pack.js';
 import { defaults, preferences } from './preferences.js';
@@ -163,6 +165,7 @@ async function listen(download) {
   }
   downloading = pack ? speechLanguages[language] : '';
   voice ??= createVoice({
+    isLong: continuesSpeaking,
     onState(next) {
       if (next === 'loading' && downloading) response('Downloading ' + downloading + '…');
       if (next === 'permission' && downloading) response('');
@@ -389,13 +392,16 @@ async function run(value, timing, shortcut) {
   const key = outlineKey;
   outlineKey = null;
   if (/sk-or-|\bbearer\s/i.test(text)) return response('Use the settings button to enter a key.');
-  if (/\b(?:do not|don['’]?t|never|cancel)\b/i.test(text)) return response('Cancelled.');
   const current = page;
   // Commands with side effects read only the visitor's own words. Everything
   // that merely finds a target can use the English form of the request.
   const language = timing?.language || prefs.language;
   const query = shortcut ? text : searchRequest(text, language);
   const action = !shortcut && value.trim().length <= 500 && browsingAction(text);
+  // A message someone dictates may contain “don't”. Check for a form first.
+  const maybeForm = !shortcut && !action && mayBeForm(text);
+  const declined = /\b(?:do not|don['’]?t|never|cancel)\b/i.test(text);
+  if (declined && !maybeForm) return response('Cancelled.');
   const turn = results && !shortcut &&
     text.match(/^(?:show me (?:the )?)?(next|previous|another)(?: (?:one|article|story|result|match))?[.!?]*$/i);
   const previous = turn && results;
@@ -407,11 +413,30 @@ async function run(value, timing, shortcut) {
   }
   ++revision;
   landing = null;
-  const command = ledger.beginCommand({
-    text, timing, submittedAt, source: timing ? 'voice' : shortcut ? 'shortcut' : 'typed',
-  });
   const control = operation = new AbortController();
   const { signal } = control;
+  let form, unclear = false;
+  if (maybeForm) {
+    state('looking');
+    response(text);
+    try {
+      const active = await activeSite();
+      if (active?.tabId === current.tabId && active.href === current.href) {
+        form = await planForm(value.trim().slice(0, 4000), current, texts => library.meanings(texts), !!timing);
+        if (form?.unclear !== undefined) ({ unclear } = form), form = null;
+      }
+    } catch { /* The page changed. The steps below report it. */ }
+    if (signal.aborted) return;
+    if (!form && declined) {
+      operation = null;
+      state('idle');
+      return response('Cancelled.');
+    }
+  }
+  const command = ledger.beginCommand({
+    // Names, numbers and messages for a form don't belong in the Debug log.
+    text: form ? form.log : text, timing, submittedAt, source: timing ? 'voice' : shortcut ? 'shortcut' : 'typed',
+  });
   signal.addEventListener('abort', () => command.end('Cancelled', 'cancelled'), { once: true });
   const finish = (message, type = 'result', action, callback) => {
     if (operation !== control) return;
@@ -426,6 +451,11 @@ async function run(value, timing, shortcut) {
     const active = await activeSite();
     signal.throwIfAborted();
     if (active?.tabId !== current.tabId || active.href !== current.href) throw new Error();
+    if (form) {
+      selected = '';
+      const { message, acted } = await runForm(form, current, { signal, voice: !!timing });
+      return finish(message, acted ? 'action' : 'result');
+    }
     if (action) {
       selected = '';
       return await browse(current, action, key, signal, finish);
@@ -474,7 +504,7 @@ async function run(value, timing, shortcut) {
       matches = await library.search(topic, ranked.matches || [], command, signal);
       item = matches[0];
     } else if (!item) {
-      ({ item, failed, matches } = await pickTarget(query, live.items, { resolve: provider ? resolver : kev ? matchLocally : null, signal, command, ranked,
+      ({ item, failed, matches } = await pickTarget(query, live.items, { resolve: provider && !unclear ? resolver : kev ? matchLocally : null, signal, command, ranked,
         onModel: name => {
           call = name + '…'; publish();
           if (name === 'Loading Kev') response('Starting Kev on this device. The first command can take several seconds.');

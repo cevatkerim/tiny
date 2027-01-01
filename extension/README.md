@@ -164,6 +164,24 @@ The service worker follows the active tab in the focused window. Switching tabs 
 
 Tiny rechecks the page and target before acting. If the feed updates while you review a link, Tiny can still open the original, unchanged link. If the site replaces the target, ask again. Chrome internal pages, restricted viewers, frames, shadow roots and some scripted controls may be unavailable.
 
+### Fill in a form
+
+Say or type these in English. Tiny names the focused field above the bar and adds a faint yellow glow to each field it fills.
+
+| What you say | What happens |
+| --- | --- |
+| “Text input should be Jack” or “Enter Jack as first name” | Tiny fills the field with that label. “Surname” also finds **Last name**. For other wording, it compares meanings with the bundled MiniLM model. |
+| “Next field should be …”, “Next one is New York” | Tiny continues from the focused field. Clicking a field yourself moves the starting point. |
+| “From the first dropdown, select two” | “First”, “next”, “previous” and “last” work with field, dropdown, checkbox, date field and other types. |
+| “Pick January 31, 2027 from the next date field” | Tiny uses the date format the field asks for. |
+| “Let’s fill the form. First name is Kerim. Last name is Ryan. My phone number 456 55 00 and I’m a male” | Tiny fills every part it can place and tells you about the rest. |
+| “Focus on Message field. Dictate …” | Everything after **Dictate** is added to the field. |
+| “Check …”, “Uncheck …”, “Clear first name” | Change a checkbox or empty a text field. |
+
+After “let’s fill the form”, “focus on” or “dictate”, Tiny waits 2.4 seconds before it ends the turn. Select **Finish now** to end it sooner.
+
+Tiny never fills in or reads a password field, never chooses a file and never submits the form. It can read what other fields already contain to work out what they are for. That happens on your device. The command log shows field names only for recognized form commands. Custom dropdowns without a native field, closed shadow roots and cross-origin frames aren’t supported. Check the values before you submit.
+
 ### Browsing commands
 
 Say or type these English commands in the 0.9.4 extension test builds. A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
