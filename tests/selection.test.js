@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decideTarget } from '../engine/kev.js';
-import { requestedLink, pickTarget } from '../engine/selection.js';
+import { matchControls, requestedLink, pickTarget } from '../engine/selection.js';
 
 const link = { id: 'products', name: 'Products', label: 'Navigation · Products', kind: 'nav', canOpen: true };
 
@@ -13,8 +13,49 @@ test('only explicit, unique and eligible navigation names directly open', () => 
     assert.equal(requestedLink(command, [link]), null);
   }
   assert.equal(requestedLink('Open products', [link, link]), null);
+  assert.equal(requestedLink('Open products', [link, { ...link, canOpen: false }]), null);
+  assert.equal(requestedLink('Open products', [{ ...link, current: true }]), null);
   assert.equal(requestedLink('Open products', [{ ...link, canOpen: false }]), null);
   assert.equal(requestedLink('Open products', [{ ...link, kind: 'button' }]), null);
+});
+
+test('page controls match a whole spoken name without turning a topic into navigation', () => {
+  const nav = { ...link, name: 'Notifications' };
+  const button = { name: 'Notifications', kind: 'button' };
+  const entries = [{ kind: 'article', name: 'How to manage notifications' },
+    { name: 'Notifications', kind: 'heading' }, { name: 'Notification settings', kind: 'button' }, button, nav];
+  for (const phrase of ['Notifications.', 'Notifications…', 'NOTIFICATIONS!', 'Where are my notifications?',
+    'Please show me the Notifications tab.', 'Highlight notifications', 'Notifications, please.']) {
+    assert.deepEqual(matchControls(phrase, entries), { count: 3, matches: [nav] }, phrase);
+    assert.equal(requestedLink(phrase, entries), null);
+  }
+  assert.deepEqual(matchControls('Find the Notifications button.', entries).matches, [button]);
+  assert.deepEqual(matchControls('Notifications.', [nav, nav]).matches, [nav, nav]);
+  for (const phrase of ['articles about notifications', 'how do I silence notifications?', 'disable notifications',
+    'what about notifications', 'search for notifications', 'my notifications history']) {
+    assert.deepEqual(matchControls(phrase, entries).matches, [], phrase);
+  }
+  assert.equal(requestedLink('Open Notifications.', entries), nav);
+});
+
+test('location questions match visible tabs without treating billing actions as destinations', () => {
+  const invoices = { name: 'Invoices', kind: 'button' };
+  const entries = [invoices, { name: 'Pay invoice', kind: 'button' }, { name: 'Payments', kind: 'nav' }];
+  for (const phrase of ['Where can I find my invoices?', 'Please show me my invoices.',
+    'How do I view the invoices tab?', 'Where is my invoice?', 'Can you tell me where I can find my invoices?']) {
+    assert.deepEqual(matchControls(phrase, entries).matches, [invoices], phrase);
+    assert.equal(requestedLink(phrase, entries), null);
+  }
+  for (const phrase of ['How do I dispute an invoice?', 'Find a guide to invoices', 'What is on my invoice?']) {
+    assert.deepEqual(matchControls(phrase, entries).matches, [], phrase);
+  }
+});
+
+test('a bare news category may still describe a topic, explicit control requests select its tab', () => {
+  const category = { ...link, name: 'Cars' };
+  const cards = [category, { name: 'A new electric car', kind: 'article', section: 'cars' }];
+  assert.deepEqual(matchControls('Cars.', cards).matches, []);
+  assert.deepEqual(matchControls('Where is the Cars tab?', cards).matches, [category]);
 });
 
 test('both adapters use a bounded, label-only menu and reject foreign decisions', async () => {

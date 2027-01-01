@@ -4,6 +4,10 @@ import { isArticleRoute } from './article-route.js';
 // contents, control values, selected options, placeholders or editable text.
 const candidates = 'h1,h2,h3,h4,button,a[href],input,textarea,select,[role]';
 const nav = 'nav,[role="navigation"]';
+const menus = nav + ',[role="tablist"],[role="menubar"],[role="menu"],[role="toolbar"]';
+const bars = menus + ',header,[role="banner"]';
+const navControls = 'a[href],button,[role="button"],[role="link"],[role="tab"],[role="menuitem"]';
+const controlLimit = 200;
 // Card layouts often put the headline in a nested span next to a date
 // and a separate image link. Only consider these markers inside links.
 const linkedHeadline = 'a[href] :is([data-editable="headline" i],[data-testid="headline" i],[class$="__headline-text"])';
@@ -40,13 +44,18 @@ function visible(el) {
 
 // Walk only label text. For example, an implicit <label> can also contain
 // the whole <select>, whose option text must never be included in the name.
-function labelText(el) {
+function labelText(el, navigation = false) {
   const parts = [];
   function collect(node) {
     for (const child of node.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) parts.push(child.nodeValue);
-      else if (child.nodeType === Node.ELEMENT_NODE &&
-          !child.hasAttribute('role') && child.matches('span,b,strong,i,em,small,u,abbr,mark,sub,sup') &&
+      if (child.nodeType === Node.TEXT_NODE) {
+        // A number in an ordinary label ("Project 2") is meaningful.
+        if (navigation && node !== el && /^\d{1,3}\+?$/.test(child.nodeValue.trim()) &&
+            node.closest('sup,[class*="badge" i]')) continue;
+        parts.push(child.nodeValue);
+      } else if (child.nodeType === Node.ELEMENT_NODE &&
+          (!child.hasAttribute('role') || navigation && child.matches('[role="none"],[role="presentation"]')) &&
+          (child.matches('span,b,strong,i,em,small,u,abbr,mark,sub,sup') || navigation && child.matches('div,p')) &&
           visible(child)) collect(child);
     }
   }
@@ -54,27 +63,50 @@ function labelText(el) {
   return parts.join(' ');
 }
 
-function accessibleName(el, field) {
+function accessibleName(el, field, navigation = false) {
   const ids = el.getAttribute('aria-labelledby')?.trim();
   if (ids) {
     const refs = ids.split(/\s+/).map(id => el.ownerDocument.getElementById(id));
     if (refs.some(ref => !ref || ref.matches('input,textarea,select,option,output,[role=textbox],[role=combobox]') ||
         ref.closest('table,[role="row"],[role="grid"]') || !visible(ref))) return '';
-    return refs.map(labelText).join(' ');
+    return refs.map(ref => labelText(ref, navigation)).join(' ');
   }
   if (el.hasAttribute('aria-label')) return el.getAttribute('aria-label');
-  if (el.labels?.length) return [...el.labels].filter(visible).map(labelText).join(' ');
+  if (el.labels?.length) return [...el.labels].filter(visible).map(label => labelText(label)).join(' ');
   if (field || el.matches('input,textarea,select')) return '';
   return labelText(el);
 }
 
+// A badge can change between finding a control and highlighting it. Strip
+// count annotations, never arbitrary words such as "Clear all" or "Delete".
+function withoutBadge(text) {
+  const label = text.replace(/[.!?…]+$/, '')
+    .replace(/\s*(?:\(\d{1,3}\+?\)|\[\d{1,3}\+?\])$/, '')
+    .replace(/[\s,:·–—-]+\d{1,3}\+? (?:new|unread)(?: (?:notifications?|messages?|items?))?$/i, '')
+    .trim();
+  // Some screen-reader descriptions precede the same visible label.
+  const described = label.match(/^\d{1,3}\+? (?:new|unread) (.+)$/i);
+  return described ? described[1].replace(/^(.+) (\1)$/i, '$2') : label;
+}
+
+const navAction = /\b(?:clear|dismiss|archive|mark (?:all )?as|disable|enable|mute)\b/i;
+
+function inBar(el) {
+  return el.matches(navControls) && (el.matches('[role="tab"],[role="menuitem"]') || !!el.closest(menus) ||
+    !!el.closest('header,[role="banner"]') && !el.closest('main,[role="main"],article,[role="article"]'));
+}
+
 // Discovery and navigation have separate gates. The widget follows only
 // navigation landmarks. The panel checks routes again before offering a link.
-function safeHref(el, name, article = false) {
+function safeHref(el, name, article = false, appControl = false) {
   const raw = el.getAttribute('href')?.trim();
   const target = el.getAttribute('target') ?? document.querySelector('base[target]')?.target;
-  if (!raw || raw === '#' || el.onclick || target && target.toLowerCase() !== '_self' ||
-      el.matches('[download],[ping],[rel~="external" i],[onclick],[data-method],[data-turbo-method],[hx-post],[hx-delete]')) return;
+  // Framework tabs can have placeholder URLs or JS handlers. Keep the
+  // label for highlighting, with no URL for following or prefetching.
+  const scripted = !raw || raw === '#' || el.onclick || el.hasAttribute('onclick');
+  if ((scripted && !appControl) || target && target.toLowerCase() !== '_self' ||
+      el.matches('[download],[ping],[rel~="external" i],[data-method],[data-turbo-method],[hx-post],[hx-delete]')) return;
+  if (!raw || raw === '#') return null;
   try {
     const url = new URL(raw, el.baseURI);
     if (import.meta.env?.WIDGET_OFFLINE && location.protocol === 'file:' &&
@@ -93,7 +125,7 @@ function safeHref(el, name, article = false) {
       if (slug) return null;
       return;
     }
-    return url.href;
+    return scripted ? null : url.href;
   } catch { return; }
 }
 
@@ -142,13 +174,15 @@ function describe(el, includeLinks = false) {
   // text often identify customers or contain transaction data.
   if (el.closest(grid) &&
       !el.matches(':is(button,[role=button])[aria-label]')) return;
+  const bar = inBar(el);
   let kind, prefix;
-  if (role === 'button' || el.matches('button,input:is([type=button],[type=submit],[type=reset])')) {
+  if (role === 'button' || el.matches('button,input:is([type=button],[type=submit],[type=reset])') ||
+      bar && (role === 'tab' || role === 'menuitem')) {
     kind = 'button';
     prefix = 'Button';
   } else if (role === 'link' || el.matches('a[href]')) {
     if (el.matches('[rel~="author"]')) return;
-    if (!includeLinks && !el.closest(nav + ',main,[role="main"]')) return;
+    if (!includeLinks && !el.closest(nav + ',main,[role="main"]') && !(bar && !el.matches('a[href]'))) return;
     kind = 'link';
     prefix = 'Link';
   } else if (role === 'heading' || el.matches('h1,h2,h3,h4')) {
@@ -163,15 +197,34 @@ function describe(el, includeLinks = false) {
     prefix = el.matches('select,[role=combobox],[role=listbox]') ? 'Select' : 'Field';
   } else return;
   if (!visible(el) || el.matches('input:is([type=password],[type=hidden],[type=email],[type=tel],[type=url],[type=file])')) return;
-  const name = accessibleName(el, kind === 'field').replace(/\s+/g, ' ').trim();
+  const raw = accessibleName(el, kind === 'field', bar).replace(/\s+/g, ' ').trim();
   const primary = kind === 'heading' && el.matches('h1,[aria-level="1"]') &&
     (el.closest('main,article,[role="main"],[role="article"]') || isArticleRoute(location.href, location.origin));
-  if (!name || name.length > (primary ? 200 : 96) || opaque(name) || sensitive.test(words(name))) return;
+  if (raw.length > (primary ? 200 : 96) || opaque(raw) || sensitive.test(words(raw))) return;
+  let name = raw, follow = true;
+  if (bar) {
+    // Restrict richer markup to actual navigation controls. Invalid or
+    // private ARIA references must never fall back to visible text.
+    const declared = el.matches('[aria-label],[aria-labelledby]');
+    if (declared && !raw) return;
+    const text = labelText(el, true).replace(/\s+/g, ' ').trim();
+    if (text.length > 96 || opaque(text) || sensitive.test(words(text))) return;
+    const display = withoutBadge(text);
+    const aria = declared ? withoutBadge(raw) : '';
+    name = display || aria;
+    // A conflicting accessible label can describe a different operation.
+    // Keep the visible control highlightable but never navigate or prefetch.
+    if (aria && display && aria.toLowerCase() !== display.toLowerCase()) follow = false;
+    if (navAction.test(words(aria))) name = aria;
+    if (navAction.test(words(name))) follow = false;
+  }
+  if (!name) return;
 
   const item = { element: el, name, kind, label: prefix + ' · ' + (name.length > 96 ? name.slice(0, 95) + '…' : name) };
   if (el.matches('a[href]')) {
-    const href = safeHref(el, name);
-    if (!href) return;
+    const href = safeHref(el, bar ? raw + ' ' + name : name, false, bar && includeLinks);
+    if (href === undefined) return;
+    if (!follow || !href) return item;
     if (includeLinks && kind === 'link') item.href = href;
     if (kind === 'link' && el.closest(nav)) {
       item.kind = 'nav';
@@ -191,17 +244,32 @@ function identity(key) {
   return 'e-' + (hash >>> 0).toString(36);
 }
 
+function* controlTargets(root) {
+  const nodes = root.querySelectorAll(candidates);
+  // Some apps render a fixed navigation bar after hundreds of feed controls.
+  // Give those landmarks a place in the same budget, without duplicating them.
+  const seen = new Set();
+  if (nodes.length > controlLimit) {
+    for (const el of root.querySelectorAll(`:is(${bars}) :is(${navControls}),[role="tab"],[role="menuitem"]`)) {
+      if (!inBar(el)) continue;
+      seen.add(el);
+      yield el;
+    }
+  }
+  for (const el of nodes) if (!seen.has(el)) yield el;
+}
+
 export function discover(root = document, { includeLinks = false } = {}) {
   const results = [];
   const counts = new Map();
   // Keep a separate budget so a large menu cannot crowd out the entire feed.
   const { titles, handled } = articleTargets(root);
-  for (const el of root.querySelectorAll(candidates)) {
+  for (const el of controlTargets(root)) {
     if (handled.has(el)) continue;
     const item = describe(el, includeLinks);
     if (!item) continue;
     results.push(item);
-    if (results.length === 200) break;
+    if (results.length === controlLimit) break;
   }
   return results.concat(titles).map(item => {
     const key = identity(location.href + '\n' + item.label + '\n' + (item.href || '') +

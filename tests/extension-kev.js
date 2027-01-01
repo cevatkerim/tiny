@@ -5,7 +5,7 @@ import { assistantUI } from './assistant-ui.js';
 process.env.EXTENSION_DIR = 'dist/extension-kev';
 const { fixture } = await import('./extension-fixture.js');
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
-const { panel, site, close, requests } = await fixture(browser, { granted: true });
+const { panel, site, close, requests, modelWarnings } = await fixture(browser, { granted: true, omitModelLengths: true });
 try {
   const { ui, ask } = assistantUI(panel, site);
   await panel.setViewportSize({ width: 385, height: 900 });
@@ -37,6 +37,7 @@ try {
   await ui('.kev input').uncheck();
   await ui('.model').filter({hasText:'Local mode'}).waitFor();
   assert.ok(requests.every(url => new URL(url).hostname === '127.0.0.1'));
+  assert.deepEqual(modelWarnings, []);
   console.log('Kev ran in the packaged worker under the extension CSP, with no external requests.');
 } finally {
   await close();

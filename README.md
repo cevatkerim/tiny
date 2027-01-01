@@ -49,6 +49,8 @@ Use Tiny on sites you choose, even if they haven’t installed the widget. Pick 
 3. Move the pointer to the bottom center or press **Alt+Shift+S** (**Option+Shift+S** on Mac). Choose **Talk to Tiny**. The first time, allow microphone access in the extension tab, return to Meridian and tap again.
 4. Ask about spacewalks. Choose **Open article** to read **Two spacewalks to keep a station cool**.
 
+In a web app, say **“Notifications”** to highlight the matching control. Say **“Open Notifications”** to go straight to a unique, eligible same-site navigation link. **“Find an article about notifications”** searches content. [How label matching works](extension/README.md#web-app-navigation).
+
 [Verify or update your installation](extension/README.md#install-one-chrome-edition) · [Site permissions](extension/README.md#remember-a-site) · [Build from source](#development)
 
 ## Firefox and Safari

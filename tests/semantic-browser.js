@@ -7,7 +7,8 @@ import demo from '../examples/reading-room.mjs';
 // Exercise the same static HTML as the public demo, with local-only requests
 // and real MiniLM inference in the compiled extension worker.
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
-const { panel, site, close, activate, storage, requests, otherOrigin } = await fixture(browser);
+const { panel, site, close, activate, storage, requests, otherOrigin, modelWarnings } =
+  await fixture(browser, { omitModelLengths: true });
 try {
   const { ui, bar, result, ask } = assistantUI(panel, site);
   const errors = [];
@@ -132,6 +133,7 @@ try {
   assert.equal(await ui('#semantic').isChecked(), false);
   assert.equal(storage[key], undefined);
   assert.deepEqual(errors, []);
+  assert.deepEqual(modelWarnings, []);
   assert.ok(requests.every(url => new URL(url).hostname === '127.0.0.1' && !url.includes('kev-worker')));
   console.log('Semantic search, article text, reload, confirmation, origin isolation and clearing passed.');
 } finally {

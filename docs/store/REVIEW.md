@@ -1,4 +1,4 @@
-# Reviewer instructions · Tiny Assistant 0.8.0
+# Reviewer instructions · Tiny Assistant 0.8.1
 
 ## Short version for the dashboard
 

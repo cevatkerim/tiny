@@ -113,6 +113,11 @@ export function createLedger(onChange = () => {}, now = () => performance.now())
           labels: Object.freeze(labels), index: selected,
         });
       },
+      recordControls({ count, matches }) {
+        if (session !== totals || group.state !== 'pending') return;
+        if (nonnegativeInt(count) === null || nonnegativeInt(matches) === null || matches > count) return;
+        group.controls = Object.freeze({ count, matches });
+      },
       recordArticles({ count, matches = 0 }) {
         if (session !== totals || group.state !== 'pending') return;
         if (nonnegativeInt(count) === null || nonnegativeInt(matches) === null || matches > count) return;

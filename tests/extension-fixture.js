@@ -12,14 +12,14 @@ const mime = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2',
 };
 
-function extensionFiles(req, res, dist) {
+function extensionFiles(req, res, dist, omitModelLengths) {
   const file = resolve(dist, '.' + new URL(req.url, 'http://localhost').pathname);
   const info = file.startsWith(dist + sep) && statSync(file, { throwIfNoEntry: false });
   if (req.method !== 'GET' || !info?.isFile()) return res.writeHead(404).end();
-  res.writeHead(200, {
-    'Content-Type': mime[extname(file)] || 'application/octet-stream',
-    'Content-Length': info.size,
-  });
+  // Chrome's extension scheme can deliver packaged weights with no length.
+  const omit = omitModelLengths && /^\/(models|embeddings)\//.test(req.url);
+  if (!omit) res.setHeader('Content-Length', info.size);
+  res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream' });
   createReadStream(file).pipe(res);
 }
 
@@ -179,11 +179,16 @@ export async function fixture(browser, options = {}) {
         return res.writeHead(200, { 'Content-Type': 'text/html' })
           .end('<!doctype html><script src="/background.js"></script>');
       }
-      extensionFiles(req, res, dist);
+      extensionFiles(req, res, dist, options.omitModelLengths);
     });
     const siteOrigin = await serve(fixtureSite);
     const otherOrigin = await serve(fixtureSite);
-    const requests = [];
+    const requests = [], modelWarnings = [];
+    if (options.omitModelLengths) context.on('console', message => {
+      if (/unable to determine content-length|expand buffer when needed/i.test(message.text())) {
+        modelWarnings.push(message.text());
+      }
+    });
     context.on('request', request => {
       if (/^https?:/.test(request.url())) requests.push(request.url());
     });
@@ -469,7 +474,7 @@ export async function fixture(browser, options = {}) {
     if (options.granted) await activate(true);
     return {
       get panel() { return panel; }, get voice() { return voice; }, site, host, background, close, activate, grant,
-      openPopup, openPanel, storage, requests, siteOrigin, otherOrigin,
+      openPopup, openPanel, storage, requests, modelWarnings, siteOrigin, otherOrigin,
       local, permissions, prompts, revoke, denyNext() { deny = true; }, restart, openSite, selectSite,
     };
   } catch (error) {

@@ -4,7 +4,7 @@ import { createVoice } from '../engine/voice.js';
 import { normalizeSilenceMs } from '../engine/endpoint.js';
 import { createLedger } from '../engine/ledger.js';
 import { matchWithAI } from '../engine/match.js';
-import { pickTarget, requestedLink } from '../engine/selection.js';
+import { matchControls, pickTarget, requestedLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
 import { contentQuery } from '../engine/semantic.js';
 import { eligiblePath } from '../engine/page-links.js';
@@ -339,8 +339,14 @@ async function run(value, timing, shortcut) {
       await remember('scan');
       signal.throwIfAborted();
     }
+    // Resolve live control names before article ranking, saved pages or a
+    // model. A spoken label alone highlights, even if a link is safe to open.
     const explicit = !shortcut && requestedLink(text, live.items);
-    const ranked = !shortcut && !explicit && rank(text, live.items);
+    const controls = shortcut ? null : matchControls(text, live.items);
+    if (controls) command.recordControls({ count: controls.count, matches: controls.matches.length });
+    let matches = previous?.matches ?? controls?.matches;
+    let item = shortcut || explicit || matches?.[0], failed;
+    const ranked = !item && rank(text, live.items);
     // The bundled MiniLM is English-centric. Prefer the actual Cyrillic
     // label on this page to a weak embedding match on a different page.
     const topic = ranked && library.enabled && !(ranked.local && /\p{Script=Cyrillic}/u.test(text)) &&
@@ -350,7 +356,6 @@ async function run(value, timing, shortcut) {
       return finish('“' + found.target.name + '” was on ' + found.page.title + '.', 'result',
         'Open and highlight', () => visit(map.pages.find(p => p.path === found.page.path), found.target));
     }
-    let item = shortcut || explicit, matches = previous?.matches, failed;
     if (topic) {
       call = 'Searching…'; publish();
       matches = await library.search(topic, ranked.matches || [], command, signal);

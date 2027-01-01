@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.8.0
+# Tiny Assistant browser extension 0.8.1
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -47,6 +47,19 @@ Open a website and select the Tiny Assistant toolbar icon. Turn on **Enable on t
 **Open debug panel** opens a separate window. **Talk to Tiny** opens a voice window showing the target host. Choose **Start speaking**, allow the microphone, then pause or choose **Finish**. The command applies only to the same active document. Cancel or close the voice window to stop recording. Browser or system microphone restrictions can prevent voice capture. The keyboard button works without microphone access.
 
 The following walkthrough uses Chrome. Firefox and Safari run local search in a nonpersistent event page, so the browser can suspend it between commands. Reopen Debug to reconnect after suspension.
+
+## Web app navigation
+
+Tiny checks the current page again on each command. A matching control name takes priority over an old page in the site map or a headline containing the same word. Common unread counts in a toolbar can change without changing the name. Short label matches skip Kev, semantic search and OpenRouter, even with those options enabled.
+
+| What you say | What to expect |
+| --- | --- |
+| “Notifications” or “Show me the Notifications tab” | Tiny highlights the control. Choose **Open link** to follow an eligible destination. For repeated matches, use the arrows to check the other controls. |
+| “Open Notifications” | Tiny follows a unique, eligible same-site navigation link with that name. Buttons and tabs implemented with JavaScript alone require a click from you. |
+| “Where can I find my invoices?” | Tiny highlights the **Invoices** control on the current page, even with no pages in the search index. |
+| “Find an article about notifications” | Tiny searches headlines and, if enabled, indexed content. |
+
+For a quick check, enable Tiny on a web app and type the name of a visible tab. Expand the latest entry in **Debug → Commands** to see how many controls matched by name. Check **Debug → Page** to see which labels Tiny could read. Controls in embedded frames, closed shadow roots or private areas may be unavailable.
 
 ## Spoken language
 

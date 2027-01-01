@@ -1,4 +1,4 @@
-# Chrome Web Store privacy fields · Standard 0.8.0
+# Chrome Web Store privacy fields · Standard 0.8.1
 
 These are draft responses for the publisher. Review the current dashboard wording, the final ZIP, provider terms and actual operational practices before certifying. The store item is the Chrome extension. The separately hosted widget and recorder have different network behavior.
 

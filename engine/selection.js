@@ -1,4 +1,45 @@
 import { rank } from './ranking.js';
+import { foldLabel } from './articles.js';
+
+// Match only the whole spoken label. A longer question or "an article about
+// notifications" must still reach content search. This step may highlight a
+// control, but only requestedLink below can authorize direct navigation.
+const polite = /^(?:(?:can|could|would) you )?(?:please,? )?(?:tell me |show me )?/;
+const locationQuestion = /^(?:where (?:can i|do i|could i|would i|i can)|how (?:can i|do i|i can)) (?:find|locate|see|view|access|open|check|review|get to|go to|manage|download) /;
+const commandPrefix = /^(?:show|find|highlight|locate|where(?: is| are|'s)|open|go to|navigate to|take me to|visit|click(?: on)?) /;
+const controlWord = / (button|link|tab|menu|field|icon|page|section|option)$/;
+const nameKey = text => foldLabel(text).replace(/\s+/g, ' ').trim().replace(/[.!?…]+$/, '').trim();
+
+export function matchControls(text, entries) {
+  const controls = entries.filter(i => ['nav', 'button', 'field', 'link'].includes(i.kind));
+  const phrase = nameKey(text);
+  const prompt = phrase.replace(polite, '').replace(/,? please$/, '');
+  const target = prompt.replace(locationQuestion, '').replace(commandPrefix, '');
+  const label = target.replace(controlWord, '');
+  const qualifier = target.match(controlWord)?.[1];
+  const subject = label.replace(/^(?:the|my|our) /, '');
+  const keys = new Set([phrase, target, label, subject]);
+  // Singular/plural variants are useful for "where is my invoice?" on an
+  // Invoices tab. Never use these variants to open a destination directly.
+  if (target !== phrase && /^[a-z ]{4,}$/.test(subject) && !/ss$/.test(subject)) {
+    keys.add(subject.endsWith('s') ? subject.slice(0, -1) : subject + 's');
+  }
+  for (const key of keys) {
+    if (!key) continue;
+    const matches = controls.filter(i => nameKey(i.name) === key);
+    if (!matches.length) continue;
+    // A bare section name like "cars" on a magazine still browses stories.
+    // A targeted request like "show me the Cars tab" selects the control.
+    if (target === phrase && key === phrase && matches.every(i => i.kind === 'nav') &&
+        entries.some(i => i.kind === 'article' && i.section && nameKey(i.section) === key)) break;
+    // A shared toolbar can coexist with many identically named feed buttons.
+    // Preserve ties within the same group for the highlight pager.
+    const kind = qualifier === 'button' || qualifier === 'field' ? qualifier : 'nav';
+    const preferred = matches.filter(i => i.kind === kind);
+    return { count: controls.length, matches: preferred.length ? preferred : matches };
+  }
+  return { count: controls.length, matches: [] };
+}
 
 // The page adapter owns live elements. Resolvers see only a bounded set of
 // distinct labels, and can only return one of the proposed IDs.
@@ -32,6 +73,6 @@ export function requestedLink(text, entries) {
   const match = text.trim().match(/^(?:please,? )?(?:go to|navigate to|take me to|open|visit) (.+?)\s*[.!?]*$/i);
   if (!match) return null;
   const name = match[1].toLowerCase();
-  const links = entries.filter(i => i.kind === 'nav' && i.canOpen && i.name.toLowerCase() === name);
-  return links.length === 1 ? links[0] : null;
+  const links = entries.filter(i => i.kind === 'nav' && i.name.toLowerCase() === name);
+  return links.length === 1 && links[0].canOpen && !links[0].current ? links[0] : null;
 }

@@ -1,16 +1,14 @@
 import { build } from 'vite';
-import { models, runtime } from '../../engine/model-manifest.js';
+import { models, runtime, sizes } from '../../engine/model-manifest.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const deps = join(root, 'node_modules');
 const cache = resolve(root, '../../portable/kev-cache');
-const { mini: { model: miniLM, revision: miniLMRevision, files: miniLMFiles },
-  kev: { model: kevModel, revision: kevRevision, files: kevFiles } } = models;
 
 // The npm build of ONNX Runtime omits these files. Fetch them from its exact source commit.
 const ortSource = 'https://raw.githubusercontent.com/microsoft/onnxruntime/8d85527a010e294a26b274749f74294b2a32cec5';
@@ -57,23 +55,26 @@ async function buildWorker(outDir, entry, filename, define, minify = false) {
   });
 }
 
-async function copyModel(folder, model, revision, weights) {
-  mkdirSync(join(folder, model, 'onnx'), { recursive: true });
-  for (const [file, digest] of Object.entries(weights)) {
+async function copyModel(outDir, folder, kind) {
+  const { model, revision, files } = models[kind];
+  const dest = join(outDir, folder, model);
+  const verified = {};
+  mkdirSync(join(dest, 'onnx'), { recursive: true });
+  for (const [file, digest] of Object.entries(files)) {
     const url = `https://huggingface.co/${model}/resolve/${revision}/${file}`;
     const source = await verifiedFile(join(model, file), url, digest);
-    copyFileSync(source, join(folder, model, file));
+    copyFileSync(source, join(dest, file));
+    verified[file] = statSync(join(dest, file)).size;
+    if (verified[file] !== sizes[kind][file]) throw new Error('Unexpected packaged model size for ' + file);
   }
+  return { 'import.meta.env.PACKAGED_MODEL': JSON.stringify({ folder, model, sizes: verified }) };
 }
 
 export async function buildLocalModels(outDir, { kev }) {
   if (!existsSync(join(deps, '@huggingface/transformers'))) {
     throw new Error('Install local model dependencies with npm ci --prefix extension/kev --ignore-scripts');
   }
-  await buildWorker(outDir, 'embed-worker.js', 'embed-worker.js', {
-    'import.meta.env.EMBED_MODEL': JSON.stringify(miniLM),
-  });
-  await copyModel(join(outDir, 'embeddings'), miniLM, miniLMRevision, miniLMFiles);
+  await buildWorker(outDir, 'embed-worker.js', 'embed-worker.js', await copyModel(outDir, 'embeddings', 'mini'));
   for (const ext of ['mjs', 'wasm']) {
     const name = 'ort-wasm-simd-threaded.' + ext;
     copyFileSync(join(deps, 'onnxruntime-web/dist', name), join(outDir, name));
@@ -81,11 +82,7 @@ export async function buildLocalModels(outDir, { kev }) {
 
   await writeNotices(outDir, kev);
   if (!kev) return;
-  await buildWorker(outDir, 'worker.js', 'kev-worker.js', {
-    'import.meta.env.KEV_MODEL': JSON.stringify(kevModel),
-    'import.meta.env.KEV_DTYPE': JSON.stringify('q4f16'),
-  });
-  await copyModel(join(outDir, 'models'), kevModel, kevRevision, kevFiles);
+  await buildWorker(outDir, 'worker.js', 'kev-worker.js', await copyModel(outDir, 'models', 'kev'));
 }
 
 // The optional web package shares the exact model revisions, runtime and
@@ -115,7 +112,7 @@ async function writeNotices(outDir, kev) {
   writeFileSync(join(licenses, 'minilm.txt'), [
     'Sentence Transformers all-MiniLM-L6-v2, quantized ONNX conversion by Xenova.',
     'https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2',
-    `https://huggingface.co/${miniLM}/tree/${miniLMRevision}`,
+    `https://huggingface.co/${models.mini.model}/tree/${models.mini.revision}`,
     'The unmodified model files, Transformers.js and @huggingface/tokenizers use Apache-2.0.',
     license('@huggingface/transformers'),
     '@huggingface/jinja', license('@huggingface/jinja'),
@@ -124,7 +121,7 @@ async function writeNotices(outDir, kev) {
   if (!kev) return;
   writeFileSync(join(licenses, 'kev.txt'), [
     'Kev Browser Use by Arbaz Siddiqui, based on Kev by Jared Palmer and Qwen3-0.6B-Base by Qwen.',
-    `https://huggingface.co/${kevModel}/tree/${kevRevision}`,
+    `https://huggingface.co/${models.kev.model}/tree/${models.kev.revision}`,
     'The unmodified Kev model files use Apache-2.0.',
     license('@huggingface/transformers'),
     'open-jev', license('open-jev'),

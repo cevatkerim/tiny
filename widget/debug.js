@@ -149,6 +149,11 @@ function commandEntry(row) {
       notes.push((row.detected ? 'TinyLID detected ' + name : 'Language uncertain. Used ' + name + ' fallback') + duration + '.');
     } else notes.push('Spoken language · ' + name + '.');
   }
+  if (row.controls && (row.controls.matches || row.search?.matches === 0)) {
+    const { count, matches } = row.controls;
+    notes.push((matches ? 'Matched ' + number(matches) + ' of ' : 'No exact label among ') +
+      number(count) + (count === 1 ? ' page control' : ' page controls') + (matches ? ' by name.' : '.'));
+  }
   if (row.articles) {
     const { count, matches } = row.articles;
     notes.push((matches ? 'Matched ' + number(matches) + ' of ' : 'Checked ') +

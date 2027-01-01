@@ -1,15 +1,8 @@
 import { loadEncoder } from './encode.js';
 import { env } from '@huggingface/transformers';
+import { configurePackagedModel } from './packaged.js';
 
-env.allowRemoteModels = false;
-env.allowLocalModels = true;
-env.localModelPath = '/embeddings/';
-env.useBrowserCache = false;
-env.useWasmCache = false;
-env.backends.onnx.wasm.wasmPaths = new URL('./', self.location.href).href;
-env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(navigator.hardwareConcurrency || 1, 4) : 1;
-
-const model = import.meta.env.EMBED_MODEL;
+const model = configurePackagedModel(env, import.meta.env.PACKAGED_MODEL);
 let loading;
 
 self.onmessage = async ({ data }) => {

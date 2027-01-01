@@ -1,6 +1,6 @@
 # Tiny Assistant Standard · Chrome Web Store submission
 
-**Target release 0.8.0.** Upload only the built `Tiny-Assistant-Chrome.zip`. The submission kit, source tree, screenshots and Kev edition do not belong inside the extension upload.
+**Target release 0.8.1.** Upload only the built `Tiny-Assistant-Chrome.zip`. The submission kit, source tree, screenshots and Kev edition do not belong inside the extension upload.
 
 Download `Tiny-Assistant-Store-kit.zip` separately. Extract the kit to find `Chrome-description.txt` and `Chrome-test-instructions.txt` ready to paste. The five Chrome images are in `docs/store/assets/`. Use the [Firefox submission notes](FIREFOX.md) and [macOS Safari submission notes](SAFARI.md) for other stores. All three editions share a [privacy policy](PRIVACY.md).
 
