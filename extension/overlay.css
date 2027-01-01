@@ -104,6 +104,11 @@ progress::-webkit-progress-value { background:var(--gold) }
 .suggest svg { width:16px;height:16px; color:#837456 }
 .suggest:hover svg { color:var(--ink) }
 .suggest:enabled:hover { background:#ffe5a0 }
+.field { align-self:center; display:flex; align-items:center; gap:6px; max-width:calc(100% - 24px); padding:5px 12px 5px 9px;
+  border-radius:20px; background:var(--cream); color:var(--ink); border:1px solid #ffc23dcc; box-shadow:0 3px 12px #19171322; font-size:13px; font-weight:650 }
+.field svg { width:15px; height:15px; color:#a26d00 }
+.field small { font-size:12px; font-weight:550; color:#706d62 }
+.field span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
 .result { padding:16px 18px }
 .message { padding-right:26px; font-size:15px; overflow-wrap:anywhere; white-space:pre-line; line-height:1.45 }
 .close { position:absolute; right:8px; top:8px; color:#706d62 }
