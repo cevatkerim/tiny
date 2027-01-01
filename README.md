@@ -41,8 +41,8 @@ Use Tiny on sites you choose, even if they haven’t installed the widget. Pick 
 
 | Download | What’s included |
 | --- | --- |
-| [**Standard** · 54 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Chrome.zip) | Start here for voice commands, local word matching and semantic search. |
-| [**Kev** · 367 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Kev.zip) | Everything in Standard plus **Kev Browser Use 0.6B** for matching paraphrases to controls. Experimental. |
+| [**Standard** · 58 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Chrome.zip) | Start here for voice commands, local word matching and semantic search. |
+| [**Kev** · 370 MiB](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Kev.zip) | Everything in Standard plus **Kev Browser Use 0.6B** for matching paraphrases to controls. Experimental. |
 
 1. Extract the ZIP. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`.
 2. Visit [Meridian without the widget](https://tiny-guide-reading-room.k-324.workers.dev/) to test the extension. Click the Tiny Assistant toolbar icon and turn on **Enable on this site**. Leave **Remember this site** checked to restore the bar on future visits, or uncheck it for one tab.
@@ -69,11 +69,12 @@ The extensions and widget share a [local matcher](engine/ranking.js) that compar
 | On-device model | Where it runs and what it does |
 | --- | --- |
 | [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) | Transcribes speech in real time in the extension, widget and recorder. |
+| [TinyLID](https://github.com/dkaraush/tinyasr/blob/82df8aaa266baacd80f54f80459028dd24e55b31/INTEGRATION.md#4-choose-the-language-to-recognize) | In the extensions, **Auto-detect** identifies English, Russian or Ukrainian on your device. The detector loads only when you use this mode. |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Detects speech in microphone audio wherever TinyASR runs. |
 | [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) · `q8` | The widget searches the current page by meaning with 384-dimensional embeddings. The extensions also index across pages and flag likely action links before prefetch. |
 | [Kev Browser Use 0.6B](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX) · `q4f16` | The widget and Kev extension can score up to ten candidate controls and choose “none.” A prediction alone never clicks a button. |
 
-Voice commands use English. The [standalone recorder](docs/RECORDER.md) also transcribes Russian and Ukrainian and can export subtitles.
+**Spoken language** in the [extension settings](extension/README.md#spoken-language) offers English (default), Russian, Ukrainian and Auto-detect. Pick a fixed language for short commands. Tiny can highlight Cyrillic labels and headlines. Semantic search works best in English and Tiny does not translate. The web demo uses English. The [standalone recorder](docs/RECORDER.md) lets you select any of the three languages and export subtitles.
 
 <details>
 <summary>Runtime versions, model sources and build tools</summary>

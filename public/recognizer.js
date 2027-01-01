@@ -1,6 +1,7 @@
 // TinyASR v10, single-threaded WASM. The worker owns one model for its lifetime
 // and creates a fresh session (including all recognition state) on each start.
-let wasm, model, initialization;
+let wasm, model, initialization, vadBytes, detector, detectorReady, turn;
+let generation = 0;
 let session = 0;
 let decodeMs = 0;
 const decoder = new TextDecoder();
@@ -90,7 +91,103 @@ async function initialize() {
   if (wasm.tinyasr_version() !== 10) throw new Error('Expected TinyASR version 10.');
   model = withBuffer(asr, a => withBuffer(vad, v => checkedHandle((err, size) =>
     wasm.tinyasr_load(a, asr.length, v, vad.length, err, size))));
+  vadBytes = vad;
   postMessage({ type: 'progress', value: 1 });
+}
+
+// Only the extension's Auto option loads TinyLID. API 10 uses the same WASM
+// and Silero model for language identification and recognition.
+const languages = ['en', 'ru', 'uk'];
+const candidates = new TextEncoder().encode(languages.join(',') + '\0');
+const sampleRate = 16000, checkpoints = [1, 2, 5, 10, 20];
+function detectorError() {
+  return Object.assign(new Error('Language detection unavailable. Choose a language and try again.'), { detector: true });
+}
+async function loadDetector() {
+  try {
+    const bytes = await loadModel('models/tinylid.bin.gz');
+    detector = withBuffer(bytes, p => wasm.tinylid_load(p, bytes.length));
+    if (!detector || withBuffer(vadBytes, v => wasm.tinylid_set_vad(detector, v, vadBytes.length)) !== 0) {
+      throw detectorError();
+    }
+    vadBytes = null;
+  } catch {
+    if (detector) wasm.tinylid_free(detector);
+    detector = detectorReady = undefined;
+    throw detectorError();
+  }
+}
+
+function openSession(lang) {
+  const code = new TextEncoder().encode(lang + '\0');
+  // Default beam (4) for final words and cheap greedy partial refreshes.
+  session = withBuffer(code, p => checkedHandle((err, size) =>
+    wasm.tinyasr_session_new(model, p, wasm.tinyasr_clock(), 0, 1, err, size)));
+}
+
+function push(samples) {
+  withBuffer(samples, ptr => {
+    const start = performance.now();
+    const events = wasm.tinyasr_session_push(session, ptr, samples.length);
+    decodeMs += performance.now() - start;
+    emitEvents(events);
+  });
+}
+
+// Silero counts speech rather than microphone time. Reuse its scratch
+// buffer for TinyLID's 32-byte language code and the probability float.
+function detect(samples, minimum) {
+  return withBuffer(samples, input => {
+    const out = wasm.tinyasr_alloc(samples.byteLength);
+    try {
+      const speech = Number(wasm.tinylid_speech(detector, input, samples.length, out)) / sampleRate;
+      if (speech < 0) throw detectorError();
+      if (speech < minimum) return { speech };
+      const result = withBuffer(candidates, list =>
+        wasm.tinylid_detect(detector, input, samples.length, list, out, 32, out + 32));
+      if (result < 0) throw detectorError();
+      if (!result) return { speech };
+      return { speech, lang: readString(out), p: new DataView(wasm.memory.buffer).getFloat32(out + 32, true) };
+    } finally { wasm.tinyasr_dealloc(out, samples.byteLength); }
+  });
+}
+
+function checkLanguage(final = false) {
+  if (!turn.pcm || turn.length < (final ? sampleRate / 2 : turn.next)) return;
+  const samples = turn.pcm.subarray(0, turn.length);
+  const start = performance.now();
+  const { speech, lang, p } = detect(samples, final ? 0.5 : turn.target);
+  turn.lidMs += performance.now() - start;
+  turn.target = checkpoints.find(s => s > speech) ?? Infinity;
+  turn.next = turn.length + Math.max(0.5, turn.target - speech) * sampleRate;
+  // A weak final guess can resolve an uncertain turn but must not undo an
+  // earlier confident decision. TinyLID always names a candidate for speech.
+  const min = final && !turn.detected ? 0.4 : speech < 2 ? 0.85 : speech < 5 ? 0.75 : 0.6;
+  if (!languages.includes(lang) || !(p >= min)) return;
+  turn.detected = true;
+  if (lang === turn.lang) return;
+  // The ASR session has a fixed language. Replace all prior events from
+  // the fallback session, including already committed words.
+  releaseSession();
+  openSession(lang);
+  turn.lang = lang;
+  postMessage({ type: 'language', lang, reset: true });
+  push(samples);
+}
+
+function recognize(samples) {
+  if (!turn.pcm) return push(samples);
+  const prefix = samples.subarray(0, turn.pcm.length - turn.length);
+  turn.pcm.set(prefix, turn.length);
+  turn.length += prefix.length;
+  push(prefix);
+  const full = turn.length === turn.pcm.length;
+  checkLanguage(full);
+  if (full) {
+    // Lock the language after the first 20 s. Never replay a truncated turn.
+    turn.pcm = null;
+    if (samples.length > prefix.length) push(samples.subarray(prefix.length));
+  }
 }
 
 function emitEvents(ptr) {
@@ -105,53 +202,64 @@ function releaseSession() {
 }
 
 self.onmessage = async ({ data }) => {
+  // A stop while the model is loading must not start a late session.
+  if (data.type === 'stop') generation++;
+  const current = generation;
   try {
     switch (data.type) {
       case 'init':
-        initialization ??= initialize();
+        initialization ??= initialize().catch(error => { initialization = undefined; throw error; });
         await initialization;
+        if (data.lang === 'auto') await (detectorReady ??= loadDetector());
+        if (current !== generation) return;
         postMessage({ type: 'ready' });
         break;
       case 'start': {
-        if (!model) throw new Error('TinyASR is still loading.');
-        if (session) throw new Error('A session is already running.');
-        const code = new TextEncoder().encode(data.lang + '\0');
-        // Keep the default beam (4) for final words and use cheap greedy
-        // refreshes mid-sentence to help slower devices keep up.
-        const beam = 0;
-        const lowCpu = 1;
+        if (turn) throw new Error('A session is already running.');
+        const auto = data.lang === 'auto';
+        const lang = auto ? (languages.includes(data.fallback) ? data.fallback : 'en') : data.lang;
+        turn = { lang, auto, detected: false, lidMs: 0 };
         decodeMs = 0;
-        session = withBuffer(code, lang => checkedHandle((err, size) =>
-          wasm.tinyasr_session_new(model, lang, wasm.tinyasr_clock(), beam, lowCpu, err, size)));
+        if (!model) await initialization;
+        if (current !== generation) return;
+        if (!model) throw new Error('TinyASR is still loading.');
+        if (auto) {
+          await (detectorReady ??= loadDetector());
+          if (current !== generation) return;
+          Object.assign(turn, { pcm: new Float32Array(20 * sampleRate), length: 0, next: sampleRate, target: 1 });
+        }
+        openSession(lang);
+        if (auto) postMessage({ type: 'language', lang, reset: false });
         postMessage({ type: 'started' });
         break;
       }
       case 'audio': {
         const { samples } = data;
-        if (session && samples.length) {
-          withBuffer(samples, ptr => {
-            const start = performance.now();
-            const events = wasm.tinyasr_session_push(session, ptr, samples.length);
-            decodeMs += performance.now() - start;
-            emitEvents(events);
-          });
-        }
+        if (session && samples.length) recognize(samples);
         break;
       }
       case 'stop':
         if (session) {
+          // A confident live decision can finish immediately. Only do a
+          // final pass when the voice command is still using its fallback.
+          if (turn.auto && !turn.detected) checkLanguage(true);
           const start = performance.now();
           const events = wasm.tinyasr_session_finish(session);
           decodeMs += performance.now() - start;
           emitEvents(events);
         }
         releaseSession();
-        postMessage({ type: 'stopped', decodeMs });
+        postMessage({ type: 'stopped', decodeMs, ...(turn?.auto && {
+          lang: turn.lang, auto: true, detected: turn.detected, lidMs: turn.lidMs,
+        }) });
+        turn = undefined;
         break;
     }
   } catch (error) {
-    if (data.type === 'init') initialization = undefined;
+    if (current !== generation) return;
+    generation++;
     releaseSession();
-    postMessage({ type: 'error', message: error.message });
+    turn = undefined;
+    postMessage({ type: 'error', message: error.message, ...(error.detector && { detector: true }) });
   }
 };

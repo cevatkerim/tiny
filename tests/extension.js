@@ -162,6 +162,33 @@ try {
   await status(/Highlighted.*Early train/);
   await overlay.waitFor();
   await ui('.debug-command').first().locator('.command-delay').filter({ hasText: /^2,000 ms delay$/ }).waitFor();
+  const latestNote = ui('.debug-command').first().locator('.command-note');
+  assert.match(await latestNote.textContent(), /Spoken language · English/);
+  const detectorRequests = () => requests.filter(url => url.endsWith('/tinylid.bin.gz'));
+  assert.equal(detectorRequests().length, 0);
+
+  // Change to Auto on the warm worker. Both settings views must agree, and
+  // the English recording should override the Russian fallback on this turn.
+  const settings = await openPopup();
+  await settings.locator('#language').waitFor();
+  assert.equal(await settings.locator('#language').inputValue(), 'en');
+  await settings.locator('#language').selectOption('ru');
+  await reveal();
+  await bar('.gear').click();
+  await bar('#language').press('End');
+  await settings.locator('#fallback').waitFor();
+  assert.equal(await settings.locator('#fallback').inputValue(), 'ru');
+  await bar('.options .close').click();
+  await bar('.talk').click();
+  await bar('.bar[data-mode=listening]').waitFor({ timeout: 60000 });
+  await settings.locator('#language:disabled').waitFor();
+  await bar('.call').filter({ hasText: /Finish · EN/ }).waitFor({ timeout: 30000 });
+  await bar('.talk').click();
+  await latestNote.filter({ hasText: /TinyLID detected English/ }).waitFor({ state: 'attached', timeout: 15000 });
+  await status(/Highlighted.*Early train/);
+  assert.equal(detectorRequests().length, 1);
+  await settings.locator('#language:enabled').waitFor();
+  await settings.close();
   assert.ok(requests.every(url => new URL(url).hostname === '127.0.0.1'));
 
   // Only an explicit opt-in permits a provider request. No real network calls.

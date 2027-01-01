@@ -1,4 +1,4 @@
-import { rankArticles } from './articles.js';
+import { foldLabel, rankArticles } from './articles.js';
 
 // Lexical fallback when the visitor hasn't connected a provider. No page
 // routes, selectors, action IDs or product-specific configuration live here.
@@ -17,19 +17,28 @@ const ignored = new Set(('please can could will would i my our the a an for to o
   'want need find go open show tell take get view see looking navigate point highlight locate click button link page section ' +
   'last past days day seven fourteen thirty week').split(' '));
 
+// Strip common Russian and Ukrainian search prompts for scoring only.
+// The original command still goes through the separate navigation checks.
+const searchPrompt = /^(?:(?:пожалуйста|будь ласка),?\s+)?(?:найди(?:те)?|знайди|знайдіть|покажи(?:те)?|покажіть|где|де)(?:\s+(?:мне|мені))?\s+/;
+const controlPrompt = /^(?:кнопк[ау]|поле|ссылк[ау]|посилання)\s+/;
+
 function words(value) {
-  const clean = value.toLowerCase().replace(/\bwork[ -]flow\b/g, 'workflow').replace(/\bteam[ -]mate\b/g, 'teammate');
-  return new Set((clean.match(/[a-z]+/g) || []).filter(w => !ignored.has(w)).map(w =>
+  const clean = foldLabel(value).replace(/\bwork[ -]flow\b/g, 'workflow').replace(/\bteam[ -]mate\b/g, 'teammate');
+  return new Set((clean.match(/\p{L}+/gu) || []).filter(w => !ignored.has(w)).map(w =>
     w.length > 4 && !w.endsWith('ss') ? w.replace(/s$/, '') : w));
 }
 
 export function rank(text, entries) {
-  const destination = text.toLowerCase().replace(/^(?:please,? )?(?:go to|navigate to|take me to|open|visit) (?:the )?/, '')
+  const phrase = foldLabel(text);
+  const query = phrase.replace(searchPrompt, '');
+  const control = query !== phrase && controlPrompt.test(query);
+  const subject = control ? query.replace(controlPrompt, '') : query;
+  const destination = subject.replace(/^(?:please,? )?(?:go to|navigate to|take me to|open|visit) (?:the )?/, '')
     .replace(/[.!?]+$/, '');
-  const articles = rankArticles(text, entries, destination);
+  const articles = !control && rankArticles(text, entries, destination);
   if (articles) return articles;
-  const tokens = words(text);
-  const preferControl = /\b(button|field|input|link|control|chart|heading)\b/i.test(text);
+  const tokens = words(subject);
+  const preferControl = control || /\b(button|field|input|link|control|chart|heading)\b/i.test(text);
   const preferNavigation = /\b(go to|take me to|navigate to|open)\b/i.test(text);
   const results = entries.filter(item => item.kind !== 'article').map(item => {
     const terms = words(item.name);
@@ -46,7 +55,7 @@ export function rank(text, entries) {
       if (item.kind === 'button' || item.kind === 'field') score += 2;
       if (tokens.has('export') && terms.has('export')) score += 8;
       if (tokens.has('invoice') && terms.has('latest')) score += 2;
-      if (item.name.toLowerCase() === destination) score += 7;
+      if (foldLabel(item.name) === destination) score += 7;
     }
     return { item, score };
   }).sort((a,b) => b.score - a.score);

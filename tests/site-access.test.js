@@ -1,10 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { hostPattern, sessionStorageFor, siteAccess } from '../extension/site-access.js';
+import { preferences } from '../extension/preferences.js';
 
 const a = 'https://docs.example.org';
 const b = a + ':8443';
 const tab = (url, id = 1) => ({ id, windowId: 1, url });
+
+test('existing and invalid site settings keep speech in manual English', () => {
+  for (const prior of [{}, { language: 'tr', autoDetect: 'false' }, { language: 'constructor' },
+    { language: ['ru'], autoDetect: 1 }, { language: 'auto' }]) {
+    assert.equal(preferences(prior).language, 'en');
+    assert.equal(preferences(prior).autoDetect, false);
+  }
+  assert.equal(preferences({ language: 'ru' }).language, 'ru');
+});
 
 function area() {
   const values = {};
@@ -44,10 +54,14 @@ test('same Chrome pattern, two origins and independent display choices', async (
   const access = siteAccess(chrome);
   chrome.grants.add(hostPattern(a));
   await access.configure(await access.resolve(tab(a)), true, true);
-  await access.display(await access.resolve(tab(a)), { reveal: 'manual', dim: false, key: 'secret', linkId: 1 });
+  await access.display(await access.resolve(tab(a)), { reveal: 'manual', dim: false, key: 'secret', linkId: 1,
+    language: 'uk', autoDetect: true });
   assert.equal((await access.resolve(tab(b))).enabled, false);
   await access.configure(await access.resolve(tab(b)), true, true);
-  assert.deepEqual(chrome.storage.local.values['tiny:site:' + a], { reveal: 'manual', dim: false, suggestions: true });
+  assert.deepEqual(chrome.storage.local.values['tiny:site:' + a],
+    { reveal: 'manual', dim: false, suggestions: true, language: 'uk', autoDetect: true });
+  assert.equal((await access.resolve(tab(b))).savedPrefs.language, 'en');
+  assert.equal((await access.resolve(tab(b))).savedPrefs.autoDetect, false);
   assert.equal((await access.resolve(tab(b))).savedPrefs.reveal, 'hover');
   await access.configure(await access.resolve(tab(b)), false, false);
   assert.equal((await access.resolve(tab(a))).remembered, true);

@@ -45,6 +45,11 @@ async function check(engine, target) {
     assert.equal(await site.locator('[data-tiny-assistant]').count(), 0);
     await popup.locator('#enable').check();
     await popup.locator('#reveal').selectOption('always');
+    await popup.locator('#language').selectOption('uk');
+    await popup.waitForFunction(() => document.querySelector('#tiny').shadowRoot.querySelector('#language').value === 'uk');
+    await popup.locator('#language').selectOption('auto');
+    await popup.locator('#fallback').waitFor();
+    assert.equal(await popup.locator('#fallback').inputValue(), 'uk');
     assert.equal(app.prompts.length, 1);
     await Promise.all([popup.waitForEvent('close'), popup.locator('#debug').click()]);
     const panel = app.panel;
@@ -61,13 +66,16 @@ async function check(engine, target) {
     await reveal();
     const [voice] = await Promise.all([site.context().waitForEvent('page'), bar('.talk').click()]);
     await voice.locator('#speak:enabled').waitFor();
+    assert.equal(await voice.locator('#language').textContent(), 'Auto-detect · Ukrainian');
     await voice.route('**/fixture.wav', route => route.fulfill({ path: 'public/sample.wav' }));
     await voice.evaluate(fixtureMic, engine === webkit);
     await voice.locator('#speak').click();
-    await voice.locator('p').filter({ hasText: /early train|to the coast/i }).waitFor({ timeout: 60000 })
+    await voice.locator('#language').filter({ hasText: /Auto-detect · English/ }).waitFor({ timeout: 60000 })
       .catch(async err => { console.error(await voice.locator('p').textContent()); throw err; });
     if (await voice.locator('#speak').isEnabled()) await voice.locator('#speak').click();
     await ui('.debug-command').first().filter({ hasText: /early train|to the coast/i }).waitFor();
+    assert.match(await ui('.debug-command').first().locator('.command-note').textContent(), /TinyLID detected English/);
+    assert.ok(app.requests.some(url => url.endsWith('/tinylid.bin.gz')));
     await bar('.bar[data-mode=idle]').waitFor();
     if (!voice.isClosed()) await voice.waitForEvent('close');
     assert.ok(app.requests.every(url => new URL(url).hostname === '127.0.0.1'));

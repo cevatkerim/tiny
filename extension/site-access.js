@@ -5,7 +5,7 @@ import { preferences } from './preferences.js';
 const prefix = 'tiny:site:';
 const savedKey = origin => prefix + origin;
 const tabKey = 'tiny:temporary';
-const displayKey = origin => 'tiny:display:' + origin;
+export const displayKey = origin => 'tiny:display:' + origin;
 
 // Keep even the in-memory maps, display settings and prefetch consent
 // separate when the user explicitly allows the extension in Incognito.

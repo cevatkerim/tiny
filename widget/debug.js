@@ -1,6 +1,7 @@
 import { Activity, Check, ChevronDown, Copy, KeyRound, Keyboard, Mic, MousePointer2, RotateCcw, Settings, SquareTerminal, Trash2, X, createElement } from 'lucide';
 import { createLedger, summarizeCommand } from '../engine/ledger.js';
 import { normalizeSilenceMs, silenceDelay } from '../engine/endpoint.js';
+import { speechLanguages } from '../engine/languages.js';
 import css from './debug.css?inline';
 
 const icon = value => createElement(value, { 'aria-hidden': 'true', 'stroke-width': 1.8 });
@@ -141,6 +142,13 @@ function commandEntry(row) {
   $('.command-total').textContent = row.duration === null ? '' : (row.pause === null ? '' : '≈') + milliseconds(row.duration);
   $('.command-cost').textContent = pending && cost === null ? '…' : money(cost) + (cost !== null && (pending || unpriced) ? '*' : '');
   const notes = [];
+  if (voice && Object.hasOwn(speechLanguages, row.language)) {
+    const name = speechLanguages[row.language];
+    if (row.autoDetect) {
+      const duration = Number.isFinite(row.lidMs) ? ' (' + milliseconds(row.lidMs) + ')' : '';
+      notes.push((row.detected ? 'TinyLID detected ' + name : 'Language uncertain. Used ' + name + ' fallback') + duration + '.');
+    } else notes.push('Spoken language · ' + name + '.');
+  }
   if (row.articles) {
     const { count, matches } = row.articles;
     notes.push((matches ? 'Matched ' + number(matches) + ' of ' : 'Checked ') +

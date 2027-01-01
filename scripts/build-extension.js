@@ -35,8 +35,8 @@ copy('extension', portable ? ['voice.html'] : ['controller.html', 'microphone.ht
 copy('extension', ['manifest.json', 'popup.html', 'panel.html',
   'icon16.png', 'icon32.png', 'icon48.png', 'icon128.png']);
 copy('public', ['capture.js', 'recognizer.js', 'tinyasr.wasm', 'tinyasr-relaxed.wasm']);
-copy('public/models', ['en-ru-uk.tzf.gz', 'silero_vad.onnx.gz'], 'models/');
-copy('public/licenses', ['tinyasr.txt', 'silero.txt', 'lucide.txt', 'build-tools.txt'], 'licenses/');
+copy('public/models', ['en-ru-uk.tzf.gz', 'silero_vad.onnx.gz', 'tinylid.bin.gz'], 'models/');
+copy('public/licenses', ['tinyasr.txt', 'whisper.txt', 'silero.txt', 'lucide.txt', 'build-tools.txt'], 'licenses/');
 for (const name of ['LICENSE', 'NOTICE']) copyFileSync(name, outDir + '/licenses/' + name + '.txt');
 copyFileSync('node_modules/@fontsource-variable/albert-sans/files/albert-sans-latin-wght-normal.woff2', outDir + '/albert.woff2');
 copyFileSync('node_modules/@fontsource-variable/albert-sans/LICENSE', outDir + '/licenses/albert-sans.txt');

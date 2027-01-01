@@ -1,4 +1,4 @@
-# Tiny Assistant for Firefox · 0.7.0
+# Tiny Assistant for Firefox · 0.8.0
 
 ## Listing fields
 
@@ -8,7 +8,7 @@
 | Language | English |
 | Suggested category | Search Tools |
 | Target | Firefox desktop 140 or later |
-| Summary | Find a control, story or help page by voice or keyboard. English speech recognition and search run locally on sites you enable. |
+| Summary | Find a control, story or help page by voice or keyboard. Speech recognition and search run locally on sites you enable. |
 | Privacy policy | https://tiny-assistant-meridian.k-324.workers.dev/privacy |
 | Support | https://github.com/cevatkerim/tiny/issues |
 | Source and license | https://github.com/cevatkerim/tiny · Apache 2.0 for the project, third-party notices in the package |
@@ -21,7 +21,7 @@ On a news page, try “Show me something about spacewalks.” Choose Open articl
 
 Turn on Search by meaning to find details inside pages as you browse. You can save the local index for seven days or clear it in Debug. Prefetch linked pages is a separate option for trusted sites. It requests eligible pages from the same site so you can search inside them before opening them. The site sees these requests, which omit cookies. Checks can miss action links.
 
-English speech recognition and search run in Firefox with bundled models. No account or API key is needed. The Firefox add-on has no cloud matching service. Keep secrets out of typed commands because websites may observe keystrokes.
+Choose English, Russian, Ukrainian or Auto-detect under Spoken language. Speech recognition and search run in Firefox with bundled models. For short commands, a fixed language works best. Say the words on the page. Semantic search works best in English. Tiny does not translate. No account or API key is needed. The Firefox add-on has no cloud matching service. Keep secrets out of typed commands because websites may observe keystrokes.
 
 Use the toolbar popup to enable Tiny on a website. Uncheck Remember this site first for one-tab use, or allow the requested site access to bring the bar back. Use Alt+Shift+S to reveal the bar. Voice and Debug open separate extension windows. Private browsing and browser-restricted pages are unavailable.
 

@@ -1,4 +1,4 @@
-# Reviewer instructions · Tiny Assistant 0.7.0
+# Reviewer instructions · Tiny Assistant 0.8.0
 
 ## Short version for the dashboard
 
@@ -6,7 +6,7 @@ Use desktop Chrome 116 or later. No sign-in, API key, paid service or microphone
 
 In the same tab, visit https://tiny-guide-reading-room.k-324.workers.dev/help. In the popup, enable Search by meaning, then Prefetch linked pages. Open the debug panel and wait for Prefetch to show 9 ready. Ask “How do I recover a deleted file?” Tiny highlights Version history. No guide opens until you choose Open page.
 
-Voice is optional. Select Talk to Tiny and allow microphone access when prompted. If an extension setup tab appears, allow access there, return to the sample site and select Talk to Tiny again. Say “Highlight Version history” and pause. Press Alt+Shift+S if the bar is hidden.
+Voice is optional. Leave Spoken language on English for this example. Select Talk to Tiny and allow microphone access when prompted. If an extension setup tab appears, allow access there, return to the sample site and select Talk to Tiny again. Say “Highlight Version history” and pause. Press Alt+Shift+S if the bar is hidden. To test Auto-detect, select it in the popup, choose English under If unsure, use, then speak another command. Expand the latest entry in Debug → Commands to see which language was used.
 
 ## Additional checks
 
@@ -19,4 +19,4 @@ These are ordinary sample pages without a built-in assistant. The separate proje
 
 ## Package notes
 
-The service worker handles grants and tab changes. The extension runs voice recognition and search in a bundled offscreen document with dedicated workers, even when Debug is closed. The ZIP includes the JavaScript, WebAssembly, TinyASR speech files, Silero voice detector, MiniLM weights and license notices. The optional OpenRouter integration returns data for choosing a visible label. The extension runs no code from that response. The separate website’s model picker belongs to the web demo.
+The service worker handles grants and tab changes. The extension runs voice recognition and search in a bundled offscreen document with dedicated workers, even when Debug is closed. The ZIP includes the JavaScript, WebAssembly, TinyASR speech files, TinyLID language detector, Silero voice detector, MiniLM weights and license notices. The optional OpenRouter integration returns data for choosing a visible label. The extension runs no code from that response. The separate website’s model picker belongs to the web demo.

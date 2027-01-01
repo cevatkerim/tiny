@@ -91,6 +91,8 @@ export function createLedger(onChange = () => {}, now = () => performance.now())
       stopReason: timing?.stopReason ?? null,
       asr: timing ? Math.max(0, timing.finalAt - timing.stoppedAt) : null,
       decodeMs: timing?.decodeMs ?? null,
+      language: timing?.language, autoDetect: timing?.autoDetect, detected: timing?.detected,
+      lidMs: timing?.lidMs,
     };
     add(group);
     onChange(snapshot());

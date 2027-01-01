@@ -2,6 +2,7 @@ import { Bug, ArrowUpRight, createElement } from 'lucide';
 import { connect } from './view.js';
 import { broker } from './bridge.js';
 import { hostPattern } from './site-access.js';
+import { languagePicker } from './language-picker.js';
 import css from './ui.css?inline';
 const root = document.querySelector('#tiny').attachShadow({ mode: 'open' });
 root.innerHTML = `<style>${css}</style><main class="popup">
@@ -13,6 +14,7 @@ root.innerHTML = `<style>${css}</style><main class="popup">
     <p id="notice" role="status"></p>
   </div>
   <div id="options" hidden>
+    <div id="speech" class="group"></div>
     <div class="group">
       <label class="line">Show bar<select id="reveal" aria-label="Show bar">
         <option value="hover">On hover</option><option value="always">Always</option><option value="manual">Manually</option></select></label>
@@ -24,9 +26,9 @@ root.innerHTML = `<style>${css}</style><main class="popup">
       <label class="line">Search by meaning<input type="checkbox" id="semantic" role="switch"></label>
       <div id="search" hidden>
         <label class="line">Prefetch linked pages<input type="checkbox" id="linked" role="switch"></label>
-        <p>Only on trusted sites. Reads up to 20 public links per page without cookies.</p>
+        <p>Trusted sites only. Reads up to 20 public links per page without cookies.</p>
         <label class="line">Keep index for 7 days<input type="checkbox" id="cache" role="switch"></label>
-        <p>Save titles, paths and embeddings on this device. Switching this off erases the saved copy.</p>
+        <p>Saves titles, paths and embeddings locally. Turn off to erase them.</p>
       </div>
     </div>
   </div>
@@ -38,6 +40,7 @@ const icon = glyph => createElement(glyph, { 'aria-hidden': 'true', 'stroke-widt
 $('#debug').prepend(icon(Bug));
 $('#debug').append(icon(ArrowUpRight));
 let view, busy = false;
+const showLanguage = languagePicker($('#speech'), value => view.send('preferences', value));
 function showAccess(site) {
   $('#access').hidden = !site;
   $('#enable').disabled = busy || !site;
@@ -47,7 +50,7 @@ function showAccess(site) {
   else if (site.enabled && !busy) $('#remember').checked = site.remembered;
   $('#scope').textContent = site.incognito ? 'Incognito access is temporary.' :
     !$('#remember').checked ? 'Only in this tab while you stay on this site.' :
-    site.remembered ? 'Opens in new tabs and after restarting the browser.' :
+    site.remembered ? 'Opens in new tabs and after browser restarts.' :
     'Allow site access to open Tiny automatically on future visits and in new tabs.';
 }
 function show(state, site) {
@@ -61,6 +64,7 @@ function show(state, site) {
   $('#note').hidden = !state.error && (!site?.enabled || !!ready);
   $('#note').textContent = state.error || 'Connecting to the page…';
   if (!ready) return;
+  showLanguage(state.prefs, state.mode !== 'idle');
   for (const id of ['dim','suggestions']) $('#' + id).checked = state.prefs[id];
   $('#reveal').value = state.prefs.reveal;
   $('#hint').textContent = state.prefs.reveal === 'hover' ? 'Move to the bottom center or press Alt + Shift + S.' :

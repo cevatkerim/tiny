@@ -3,6 +3,7 @@ import { ArrowUp, ArrowUpRight, AudioLines, Bug, ChevronDown, ChevronLeft, Chevr
 import font from '@fontsource-variable/albert-sans/files/albert-sans-latin-wght-normal.woff2?inline';
 import css from './overlay.css?inline';
 import { preferences as normalize } from './preferences.js';
+import { languagePicker } from './language-picker.js';
 
 const clamp = value => Math.max(0, Math.min(1, Number(value) || 0));
 const icon = glyph => createElement(glyph, { 'aria-hidden': 'true', 'stroke-width': 1.8 });
@@ -78,6 +79,10 @@ export function mountOverlay(send, preferences) {
   brand.append(icon(AudioLines), 'Tiny Assistant');
   const site = add(brand, 'span');
   button(brand, 'close', 'Close settings', X, () => toggle('options'));
+  const showLanguage = languagePicker(add(options, 'div', 'speech'), value => {
+    configure(value);
+    send('preferences', value);
+  }, { onPage: true });
   const show = add(options, 'div', 'label', 'Show voice bar');
   add(show, 'kbd', '', 'Alt + Shift + S');
   const modes = add(options, 'div', 'modes');
@@ -172,6 +177,7 @@ export function mountOverlay(send, preferences) {
     options.hidden = panel !== 'options';
     gear.setAttribute('aria-expanded', String(!options.hidden));
     site.textContent = state.host || '';
+    showLanguage(prefs, !idle);
     for (const [value, el] of choices) el.setAttribute('aria-pressed', String(prefs.reveal === value));
     if (!options.hidden) hint.textContent = {
       hover: 'Move to the bottom center or tap the gold handle.',

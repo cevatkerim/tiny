@@ -1,4 +1,4 @@
-# Chrome Web Store privacy fields · Standard 0.7.0
+# Chrome Web Store privacy fields · Standard 0.8.0
 
 These are draft responses for the publisher. Review the current dashboard wording, the final ZIP, provider terms and actual operational practices before certifying. The store item is the Chrome extension. The separately hosted widget and recorder have different network behavior.
 
@@ -37,7 +37,7 @@ Disclose local handling as well as optional transfers. Use the dashboard definit
 | Health information | No dedicated health data feature. Assess whether incidental health content in commands, article titles or passages meets the dashboard definition before answering. |
 | Financial and payment information | No checkout, card collection or bank integration. Debug can display provider token usage and reported request costs. Check the current definition against those costs and incidental website text. |
 
-If the form separately lists audio, disclose English voice commands and local, temporary microphone processing. A score or vector derived from user data remains subject to the same use restrictions as its source.
+If the form separately lists audio, disclose voice commands in English, Russian or Ukrainian, optional local language identification and temporary on-device microphone processing. A score or vector derived from user data remains subject to the same use restrictions as its source.
 
 ## Optional transfers
 

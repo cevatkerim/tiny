@@ -1,4 +1,5 @@
-import { siteAccess, sessionStorageFor } from './site-access.js';
+import { displayKey, siteAccess, sessionStorageFor } from './site-access.js';
+import { speechSettings } from '../engine/languages.js';
 import { bindBroker } from './bridge.js';
 
 // No blanket site access. A temporary grant or a saved site plus Chrome's
@@ -180,12 +181,18 @@ async function route(msg, sender) {
     const site = await active();
     if (!tool?.documentId || tool.until < Date.now() || tool.tabId !== site?.tabId ||
         tool.documentId !== await topFrame(tool.tabId, { identify: true })) return;
-    if (msg.op === 'voice') return { host: site.host, silenceMs: (await store.get('tiny:delay'))['tiny:delay'] };
+    if (msg.op === 'voice') {
+      await pending;
+      const key = displayKey(site.origin);
+      const saved = await store.get(['tiny:delay', key]);
+      return { host: site.host, silenceMs: saved['tiny:delay'], ...speechSettings(saved[key] ?? site.savedPrefs) };
+    }
     if (msg.op !== 'speech' || typeof msg.text !== 'string') return;
     const timing = { ...msg.timing };
     const offset = msg.timeOrigin - performance.timeOrigin;
-    timing.speechEndAt += offset;
+    if (timing.speechEndAt != null) timing.speechEndAt += offset;
     timing.stoppedAt += offset;
+    timing.finalAt += offset;
     return toController('overlay', { tabId: tool.tabId, documentId: tool.documentId,
       action: 'speech', value: { text: msg.text, timing } });
   }

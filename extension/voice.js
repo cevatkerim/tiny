@@ -2,15 +2,21 @@
 // permission UI and a local audio context, even when the event page sleeps.
 import { createVoice } from '../engine/voice.js';
 import { broker } from './bridge.js';
+import { speechLanguages } from '../engine/languages.js';
 
 const button = document.querySelector('#speak');
 const status = document.querySelector('p');
 let site, listening = false;
+function showLanguage(code) {
+  document.querySelector('#language').textContent =
+    (site.autoDetect ? 'Auto-detect · ' : 'Spoken language · ') + speechLanguages[code];
+}
 function changed() {
   button.disabled = true;
   status.textContent = 'The original page is no longer available. Return to it and try again.';
 }
 const voice = createVoice({
+  onLanguage: showLanguage,
   onState(mode) {
     listening = mode === 'listening';
     button.disabled = !listening;
@@ -36,11 +42,12 @@ const voice = createVoice({
 broker('voice').then(result => {
   if (!result) return changed();
   site = result;
+  showLanguage(site.language);
   document.querySelector('strong').textContent = site.host;
   status.textContent = 'Audio is processed on your device. Pause to send the command to the original page.';
   button.disabled = false;
   button.focus();
 }).catch(changed);
-button.onclick = () => listening ? voice.stop() : voice.start(site.silenceMs);
+button.onclick = () => listening ? voice.stop() : voice.start(site.silenceMs, site);
 document.querySelector('#cancel').onclick = () => { voice.destroy(); window.close(); };
 window.addEventListener('pagehide', () => voice.destroy());

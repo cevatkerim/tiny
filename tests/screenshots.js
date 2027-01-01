@@ -36,8 +36,15 @@ async function extension() {
     const menu = selector => popup.locator('#tiny').locator(selector);
     await popup.setViewportSize({ width: 328, height: 600 });
     await menu('#enable:enabled').check();
-    await menu('#scope').filter({ hasText: 'after restarting Chrome' }).waitFor();
+    await menu('#scope').filter({ hasText: 'after browser restarts' }).waitFor();
     await menu('#remember:checked').waitFor();
+    await menu('#language').selectOption('auto');
+    await menu('#fallback').waitFor();
+    await popup.mouse.move(0, 0);
+    await popup.setViewportSize({ width: 328, height: await menu('.popup').evaluate(el => el.offsetHeight) });
+    await capture(popup, 'spoken-language');
+    await menu('#language').selectOption('en');
+    await menu('#fallback').waitFor({ state: 'hidden' });
     await bar('.suggest').first().waitFor();
     await site.mouse.move(530, 770);
     await capture(site, 'voice-bar');
@@ -53,6 +60,7 @@ async function extension() {
     await popup.setViewportSize({ width: 328, height });
     await capture(popup, 'remember-site');
     await popup.close();
+    if (process.argv.includes('--settings')) return;
 
     await site.goto(news + '/checks');
     await bar('.talk:enabled').waitFor();
@@ -112,8 +120,10 @@ async function widget() {
 }
 
 try {
-  await magazine();
-  if (!process.argv.includes('--meridian')) {
+  if (process.argv.includes('--settings')) await extension();
+  else if (process.argv.includes('--meridian')) await magazine();
+  else {
+    await magazine();
     await widget();
     await extension();
   }

@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.7.0
+# Tiny Assistant browser extension 0.8.0
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -12,8 +12,8 @@ Download one extension ZIP from [GitHub Releases](https://github.com/cevatkerim/
 
 | Full build | Included on-device matching |
 | --- | --- |
-| [Tiny-Assistant-Chrome.zip](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Chrome.zip) | About 54 MiB. Word matching and MiniLM search. Start here for articles and navigation. |
-| [Tiny-Assistant-Kev.zip](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Kev.zip) | About 367 MiB. Adds Kev Browser Use 0.6B for matching paraphrases to controls. Its first command can take several seconds. |
+| [Tiny-Assistant-Chrome.zip](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Chrome.zip) | About 58 MiB. Word matching and MiniLM search. Start here for articles and navigation. |
+| [Tiny-Assistant-Kev.zip](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Kev.zip) | About 370 MiB. Adds Kev Browser Use 0.6B for matching paraphrases to controls. Its first command can take several seconds. |
 
 Both editions include TinyASR. The model weights stay on your device. No API key is required.
 
@@ -47,6 +47,18 @@ Open a website and select the Tiny Assistant toolbar icon. Turn on **Enable on t
 **Open debug panel** opens a separate window. **Talk to Tiny** opens a voice window showing the target host. Choose **Start speaking**, allow the microphone, then pause or choose **Finish**. The command applies only to the same active document. Cancel or close the voice window to stop recording. Browser or system microphone restrictions can prevent voice capture. The keyboard button works without microphone access.
 
 The following walkthrough uses Chrome. Firefox and Safari run local search in a nonpersistent event page, so the browser can suspend it between commands. Reopen Debug to reconnect after suspension.
+
+## Spoken language
+
+Enable the site, then open the toolbar popup or the gear on the bar. Under **Spoken language**, choose **English** (default), **Russian**, **Ukrainian** or **Auto-detect**. The choice applies to your next voice command. **Remember this site** keeps it for future visits to that origin.
+
+<img src="../docs/images/spoken-language.png" width="328" alt="Tiny Assistant with Auto-detect selected and English as the fallback language">
+
+For short commands like “Search”, pick a fixed language. For **Auto-detect**, set **If unsure, use** to the language you speak most often. Tiny starts with that language and checks the speech on your device. If the detector picks another language, Tiny transcribes the audio again and replaces the draft. It uses one language per command. Short or noisy speech can lead to a wrong guess.
+
+Open **Debug → Commands** and expand a voice command to check the language, whether the fallback was used and how long detection took. TinyLID adds about 3.7 MiB to the extension download. Only Auto-detect loads the detector and holds up to the first 20 seconds of audio in memory for a possible correction. Tiny saves no recording.
+
+Try “Найди кнопку Поиск” for a Russian **Поиск** button or “Знайди статтю про супутник” for a Ukrainian headline containing **супутник**. Tiny can match visible Cyrillic words. It does not translate, and semantic search and intent matching work best in English.
 
 ## Remember a site
 
@@ -126,6 +138,7 @@ npm ci
 npm ci --prefix extension/kev --ignore-scripts
 npm test
 npm run release:prepare
+npm run test:languages
 npm run test:extension
 npm run test:kev
 ```

@@ -1,12 +1,14 @@
 import { Capture } from '../src/audio.js';
 import { applyEvents, wordsToText } from '../src/transcript.js';
 import { Endpoint } from './endpoint.js';
+import { speechSettings } from './languages.js';
 
 // The calling app owns the worker and worklet URLs. Keep the initialized
 // worker between successful turns, but open a fresh microphone each time.
-export function createVoice({ onState, onDraft, onText, onError, onProgress, onLevel }, assets) {
+export function createVoice({ onState, onDraft, onText, onError, onProgress, onLevel, onLanguage }, assets) {
   let state = 'idle';
   let worker, turn, timer;
+  let detectorReady = false;
   let destroyed = false;
 
   function setState(next) {
@@ -20,6 +22,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
     turn = undefined;
     worker?.terminate();
     worker = undefined;
+    detectorReady = false;
   }
 
   function cancel(message, name) {
@@ -48,7 +51,8 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
       await current.capture.prepare(false, undefined, assets.workletUrl);
       if (turn !== current) return;
       watch(current);
-      worker.postMessage({ type: 'start', lang: 'en' });
+      worker.postMessage({ type: 'start', lang: current.autoDetect ? 'auto' : current.language,
+        fallback: current.language });
     } catch (error) {
       if (turn !== current) return;
       cancel(error.name === 'NotAllowedError'
@@ -66,6 +70,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
         break;
       case 'ready':
         clearTimeout(timer);
+        if (turn.autoDetect) detectorReady = true;
         requestMic(turn);
         break;
       case 'started':
@@ -74,6 +79,17 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
           watch(turn);
           setState('listening');
         } catch { cancel('Could not start recording.'); }
+        break;
+      case 'language':
+        // A corrected session replays the original audio. Discard both
+        // committed and partial words before consuming its new events.
+        if (data.reset) {
+          turn.words = [];
+          turn.draft = [];
+          turn.endpoint.update('');
+          onDraft('');
+        }
+        onLanguage?.(data.lang);
         break;
       case 'events': {
         applyEvents(turn, data.events);
@@ -84,7 +100,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
       }
       case 'stopped': {
         clearTimeout(timer);
-        const { stoppedAt, stopReason, endpoint } = turn;
+        const { stoppedAt, stopReason, endpoint, language, autoDetect } = turn;
         const speechEndAt = endpoint.speechEndAt(stoppedAt);
         const text = wordsToText(turn.words).trim();
         const finalAt = performance.now();
@@ -94,23 +110,26 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
         if (destroyed) return;
         if (text) onText(text, {
           speechEndAt, stoppedAt, finalAt, decodeMs: data.decodeMs, silenceMs: endpoint.silenceMs, stopReason,
+          language: data.lang || language, autoDetect, detected: data.detected === true, lidMs: data.lidMs,
         });
         else onError('No speech detected. Please try again.');
         break;
       }
       case 'error':
+        if (data.detector) return cancel('Language detection unavailable. Choose a spoken language in Tiny settings.');
         cancel(state === 'loading' ? 'Could not load the speech model. Check your connection and try again.'
           : 'Speech recognition stopped unexpectedly. Please try again.');
     }
   }
 
-  async function start(silenceMs) {
+  async function start(silenceMs, settings) {
     if (destroyed || turn) return;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       onError('Voice input requires HTTPS or localhost in a supported browser.');
       return;
     }
-    const current = turn = { words: [], draft: [], endpoint: new Endpoint(silenceMs) };
+    const current = turn = { ...speechSettings(settings), words: [], draft: [], endpoint: new Endpoint(silenceMs) };
+    onLanguage?.(current.language);
     try {
       current.capture = new Capture({
         onAudio(samples) {
@@ -126,7 +145,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
           if (turn === current) cancel(message);
         },
       });
-      if (worker) return requestMic(current);
+      if (worker && (!current.autoDetect || detectorReady)) return requestMic(current);
       watch(current, 60000);
       setState('loading');
       if (turn !== current) return;
@@ -134,12 +153,13 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
       // opening the microphone so download time never counts as recording.
       await current.capture.context.resume();
       if (turn !== current) return;
+      if (worker) return worker.postMessage({ type: 'init', lang: 'auto' });
       worker = new Worker(assets.workerUrl);
       worker.onmessage = receive;
       worker.onerror = event => {
         if (event.target === worker) cancel('Could not start the speech engine.');
       };
-      worker.postMessage({ type: 'init' });
+      worker.postMessage({ type: 'init', lang: current.autoDetect ? 'auto' : current.language });
     } catch {
       if (turn === current) cancel('Voice input is unavailable in this browser.');
     }

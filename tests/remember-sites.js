@@ -39,12 +39,17 @@ async function remembered(app) {
   assert.deepEqual(prompts, [[pattern]]);
   assert.ok(permissions.has(pattern) && local[key]);
   await first.locator('#reveal').selectOption('always');
+  await first.locator('#language').selectOption('uk');
+  await until(() => local[key].language === 'uk', 'Spoken language was not saved');
+  await first.locator('#language').selectOption('auto');
+  await first.locator('#fallback').waitFor();
+  assert.equal(await first.locator('#fallback').inputValue(), 'uk');
   await first.locator('#semantic').check();
   await until(() => storage[index]?.stories.some(r => r.path === '/orbit' && r.body), 'Article was not indexed');
   await first.locator('#cache:enabled').check();
   await first.locator('#linked:enabled').check();
   await until(() => storage[index]?.linkId, 'Prefetch was not enabled');
-  assert.deepEqual(local[key], { reveal: 'always', dim: true, suggestions: true });
+  assert.deepEqual(local[key], { reveal: 'always', dim: true, suggestions: true, language: 'uk', autoDetect: true });
   await first.close();
   // The article must be absent at restart, so an ordinary page rescan
   // cannot make the saved search appear to work.
@@ -65,6 +70,8 @@ async function remembered(app) {
   await ready(site);
   assert.ok(local[key] && permissions.has(pattern));
   assert.equal((await active(app)).savedPrefs.reveal, 'always');
+  assert.equal((await active(app)).savedPrefs.language, 'uk');
+  assert.equal((await active(app)).savedPrefs.autoDetect, true);
   assert.notEqual(storage[index].epoch, epoch);
   assert.ok(storage[index].stories.some(r => r.path === '/orbit' && r.body));
   assert.ok(!storage[index].linkId);

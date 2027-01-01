@@ -1,6 +1,7 @@
 // Article search is a retrieval task. A topic can have several good answers,
 // and a reply like "the story about X" shouldn't activate a site's About link.
 const topicRequest = /\b(?:articles?|story|stories|posts?|headlines?|news|read|(?:something|anything) (?:about|around|on))\b/i;
+const headlineRequest = /^(?:стат(?:ья|ью|ьи|тя|тю|ті)|новости|новость|новини|новину)(?:\s+(?:(?:про|об|о)\s+)?(.+))?$/;
 const filler = new Set(('please can could will would should i we you is are was were my our here there this that these those your ' +
   'the and or an of in at to from by on about around with for as it me any some show want like need find see look looking ' +
   'search get take go highlight point locate have read tell open give link page articles article stories story headlines headline ' +
@@ -8,10 +9,15 @@ const filler = new Set(('please can could will would should i we you is are was 
   'covering called titled than out up into just has am interested new right now going mentions mentioning talks talking ' +
   'wrote written concerning discusses discussing stuff things').split(' '));
 
+// Ukrainian apostrophes can arrive as punctuation or a modifier letter.
+export function foldLabel(value) {
+  return value.normalize().toLowerCase().replace(/[ʼ’]/g, "'");
+}
+
 function terms(value) {
-  const clean = value.toLowerCase().replace(/['’](?:s|re|ve|ll)\b/g, '').replace(/\bspace[ -]?walk(ing)?/g, 'spacewalk')
+  const clean = foldLabel(value).replace(/'(?:s|re|ve|ll)\b/g, '').replace(/\bspace[ -]?walk(ing)?/g, 'spacewalk')
     .replace(/\bextra[ -]?vehicular activit(?:y|ies)\b/g, 'spacewalk');
-  return new Set((clean.match(/[a-z0-9]{2,}/g) || []).filter(w => !filler.has(w)).map(w =>
+  return new Set((clean.match(/[\p{L}0-9]{2,}/gu) || []).filter(w => !filler.has(w)).map(w =>
     w.endsWith('ies') && w.length > 4 && w !== 'movies' ? w.slice(0, -3) + 'y'
       : w.length >= 4 && !/(ss|us|is|os)$/.test(w) ? w.replace(/s$/, '') : w));
 }
@@ -27,10 +33,12 @@ const families = [
 
 export function rankArticles(text, entries, destination) {
   const articles = entries.filter(item => item.kind === 'article');
-  const explicit = topicRequest.test(text);
+  const cyrillic = /\p{Script=Cyrillic}/u.test(text);
+  const request = destination.match(headlineRequest);
+  const explicit = !!request || topicRequest.test(text);
   if (/\b(?:menu|section|button|field|input|navigation|control)\b/i.test(text) && !/\b(?:about|around)\b/i.test(text)) return;
-  if (destination !== text.toLowerCase().replace(/[.!?]+$/, '') &&
-      entries.some(i => i.kind !== 'article' && i.name.toLowerCase() === destination)) return;
+  if ((cyrillic || destination !== text.toLowerCase().replace(/[.!?]+$/, '')) &&
+      entries.some(i => i.kind !== 'article' && foldLabel(i.name) === destination)) return;
   // Don't turn a missing story into a request to click a search icon.
   if (!articles.length) {
     if (explicit && !/^read\s+(?:more|later)/i.test(text)) return { local: null, ordered: [], matches: [] };
@@ -38,11 +46,12 @@ export function rankArticles(text, entries, destination) {
   }
 
   const topic = text.match(/\b(?:about|around|related to|regarding)\s+(.+)/i)?.[1];
-  const topics = terms(topic || text);
+  const subject = request ? request[1] || '' : cyrillic ? destination : text;
+  const topics = terms(topic || subject);
   const hits = articles.map(item => {
     const title = terms(item.name);
     const section = terms(item.section || '');
-    let score = 0, matched = 0;
+    let score = cyrillic && foldLabel(item.name) === destination ? 7 : 0, matched = 0;
     for (const word of topics) {
       if (title.has(word)) score += 12;
       else if (families.some(group => group.has(word) && [...group].some(term => title.has(term)))) score += 6;

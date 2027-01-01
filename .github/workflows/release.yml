@@ -33,6 +33,7 @@ jobs:
       - name: Test, build and verify all browser archives
         run: |
           npm test
+          npm run test:languages
           npm run release:prepare
           (cd portable && sha256sum --check SHA256SUMS.txt)
       - name: Attach ZIPs and checksums for review

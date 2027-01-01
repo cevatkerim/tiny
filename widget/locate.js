@@ -61,7 +61,7 @@ export function pageLocator(scope, includeLinks = () => false) {
     signal.throwIfAborted();
     // On-device model choices only highlight. Never navigate or call the
     // site action adapter with a prediction, even when a label also matches.
-    if (localModels) return { item, note, failed, direct: false };
+    if (localModels || (!choice && /\p{Script=Cyrillic}/u.test(text))) return { item, note, failed, direct: false };
     if (item?.kind === 'nav' && !item.current) {
       if (!canFollow(item)) return { failed: true };
       beforeNavigation();

@@ -1,4 +1,4 @@
-# Tiny Assistant for Safari · macOS · 0.7.0
+# Tiny Assistant for Safari · macOS · 0.8.0
 
 ## Product page fields
 
@@ -16,7 +16,7 @@
 
 ## App description
 
-Use your voice or keyboard to find a control, story or help page in Safari. Tiny Assistant puts a small bar on websites you choose and highlights matching items. Ask in English, review the result and choose whether to follow a link.
+Use your voice or keyboard to find a control, story or help page in Safari. Tiny Assistant puts a small bar on websites you choose and highlights matching items. Say the words on the page, review the result and choose whether to follow a link.
 
 Try “Show me something about spacewalks” on a news page. Choose Open article to read the story. On a site you enable, Tiny keeps a temporary map of eligible page paths and visible labels to help you return to a control.
 
@@ -24,7 +24,7 @@ Turn on Search by meaning to find details inside pages as you browse. Keep the i
 
 On trusted sites, you can separately enable Prefetch linked pages to search eligible pages before opening them. These requests go to the same site without cookies. Sites see the requests and checks can miss action links.
 
-Choose Talk to Tiny and then Start speaking in the voice window. English speech recognition and search run on your Mac without an account or API key. A keyboard option works without a microphone. Avoid typing secrets because websites may observe keystrokes.
+Choose Talk to Tiny and then Start speaking in the voice window. Choose English, Russian, Ukrainian or Auto-detect under Spoken language. For short commands, a fixed language works best. Semantic search works best in English. Tiny does not translate. Speech recognition and search run on your Mac without an account or API key. A keyboard option works without a microphone. Avoid typing secrets because websites may observe keystrokes.
 
 Optional AI matching uses your own OpenRouter key. When connected, OpenRouter may receive your command text and up to 32 short visible labels per request. Provider charges may apply. Audio stays on your device.
 
@@ -45,7 +45,7 @@ Use `Tiny-Assistant-Safari.zip` from the release. [Enroll in the Apple Developer
 Apple defines collection in terms of off-device transmission that allows access beyond servicing a real-time request. Assess the **final packaged app and its partners**, including any container code or SDKs. See [App privacy details](https://developer.apple.com/app-store/app-privacy-details/).
 
 - Speech audio is processed on-device. Search vectors, site preferences, the visit map and debug history stay local. The extension has no advertising identifier, tracking SDK, analytics endpoint or cross-app advertising feature. The manifest disables private browsing.
-- The toolbar requests access to the active tab. The packaged script discovers visible labels, highlights a result and reads eligible passages for local search when enabled. Optional site access supports returning to a chosen host. Storage supports site settings, search and navigation. Voice uses a visible window and the browser’s microphone permission. Suggested usage description if requested by the packager or native container is “Use the microphone to recognize an English command on this Mac after you select Start speaking.”
+- The toolbar requests access to the active tab. The packaged script discovers visible labels, highlights a result and reads eligible passages for local search when enabled. Optional site access supports returning to a chosen host. Storage supports site settings, search and navigation. Voice uses a visible window and the browser’s microphone permission. Suggested usage description if requested by the packager or native container is “Use the microphone to recognize a voice command on this Mac after you select Start speaking.”
 - Prefetch is off initially. Enabling it sends direct page requests to the active website. Sites receive requested paths and ordinary connection information. The extension omits cookies and credentials and blocks redirects.
 - **Review cloud matching before choosing Data Not Collected.** The app can send a personal API key, request text and short page labels to OpenRouter over HTTPS. A selected inference provider may process text. Determine applicable retention and access from the final integration, contracts and settings. Optional use does not automatically qualify for Apple’s optional disclosure exception.
 - If retained by the publisher or a partner, evaluate **Other User Content** for commands, **Browsing History** for visible page labels, **Search History** for queries and **Identifiers** or **Other Data** for account and request metadata under Apple’s definitions. Review any IP logs. The feature’s purpose is **App Functionality**. Assess linkage to a user, including the provider account associated with a key. Confirm tracking answers and any privacy manifest requirements from the final binary. Avoid certifying another party’s practices without evidence.

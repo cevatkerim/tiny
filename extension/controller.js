@@ -14,15 +14,15 @@ import { updateMap } from './memory.js';
 import { SiteIndex } from './search.js';
 import { matchLocally, unload } from './local.js';
 import { defaults, preferences } from './preferences.js';
+import { displayKey } from './site-access.js';
 
 let page, map, voice, operation, landing, syncTimer, results, library, onFollow;
 let mode = 'idle', revision = 0, selected = '', toggling = false;
-let message = '', follow = '', call = '', progress = 0, level = 0;
+let message = '', follow = '', call = '', progress = 0, level = 0, spoken;
 let prefs = defaults, silenceMs = normalizeSilenceMs(), kev = !!import.meta.env.KEV;
 let provider, frame, lastDraw;
 const ports = new Map();
 const ledger = createLedger(publish);
-const prefKey = origin => 'tiny:display:' + origin;
 const resolver = import.meta.env.FIREFOX ? null : (query, { signal, choices, onModel, command }) => matchWithAI({
   ...provider.connection, query, signal, choices, onModel, ledger: command,
 });
@@ -47,7 +47,8 @@ function suggestions() {
 
 function overlayState() {
   const pager = results?.matches.length > 1 ? (results.index + 1) + ' of ' + results.matches.length : '';
-  return { mode, progress, call, level, ready: !!page, host: page?.host,
+  return { mode, progress, call: mode === 'listening' && spoken ? 'Finish · ' + spoken.toUpperCase() : call,
+    level, ready: !!page, host: page?.host,
     message, follow, pager, suggestions: suggestions() };
 }
 function draw(reveal = false) {
@@ -137,6 +138,7 @@ async function listen() {
   if (mic && mic.state !== 'granted') return broker('microphone');
   voice ??= createVoice({
     onState: state,
+    onLanguage: code => { spoken = code; publish(); },
     onLevel: n => { level = n; draw(); },
     onProgress: n => { progress = n; draw(); },
     onDraft: draft => { if (mode === 'listening') response(draft); },
@@ -147,7 +149,7 @@ async function listen() {
     },
     onText: (text, timing) => run(text, timing),
   }, { workerUrl: chrome.runtime.getURL('recognizer.js'), workletUrl: chrome.runtime.getURL('capture.js') });
-  voice.start(silenceMs);
+  voice.start(silenceMs, prefs);
 }
 
 async function setIndex(enabled, linksOnly = false) {
@@ -202,7 +204,7 @@ async function sync(reveal = false) {
     if (version !== revision || mode !== 'idle') return;
     if (!library) {
       const local = new SiteIndex(current.origin, publish, current.incognito);
-      const key = prefKey(current.origin);
+      const key = displayKey(current.origin);
       const [saved] = await Promise.all([session().get([key, 'tiny:delay']), local.load()]);
       if (version !== revision || mode !== 'idle') return;
       prefs = preferences(saved[key] ?? active.savedPrefs);
@@ -339,7 +341,10 @@ async function run(value, timing, shortcut) {
     }
     const explicit = !shortcut && requestedLink(text, live.items);
     const ranked = !shortcut && !explicit && rank(text, live.items);
-    const topic = ranked && library.enabled && contentQuery(text, ranked, false);
+    // The bundled MiniLM is English-centric. Prefer the actual Cyrillic
+    // label on this page to a weak embedding match on a different page.
+    const topic = ranked && library.enabled && !(ranked.local && /\p{Script=Cyrillic}/u.test(text)) &&
+      contentQuery(text, ranked, false);
     const found = ranked && !topic && !ranked.matches && findPage(map.pages, text, map.path);
     if (found) {
       return finish('“' + found.target.name + '” was on ' + found.page.title + '.', 'result',

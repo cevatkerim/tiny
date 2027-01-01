@@ -1,6 +1,6 @@
 # Tiny Assistant · Chrome Web Store listing
 
-Use the Standard package for desktop Chrome 116 or later. This copy is for version 0.7.0.
+Use the Standard package for desktop Chrome 116 or later. This copy is for version 0.8.0.
 
 ## Listing fields
 
@@ -16,7 +16,7 @@ Use the Standard package for desktop Chrome 116 or later. This copy is for versi
 
 ## Detailed description
 
-Find a button, headline or help page by describing what you need. Tiny Assistant adds a voice and keyboard bar to websites you choose. English speech recognition and search run on your device. You can use both without an account or API key.
+Find a button, headline or help page by describing what you need. Tiny Assistant adds a voice and keyboard bar to websites you choose. Speech recognition and search run on your device. You can use both without an account or API key.
 
 On a news page, try “Show me something about spacewalks.” Tiny highlights a matching headline. If several stories match, use the arrows to browse them. Choose Open article to start reading.
 
@@ -28,6 +28,7 @@ You control what Tiny remembers.
 
 • Enable Tiny from the toolbar on a site you trust. Uncheck Remember this site first for a single tab, or approve site access to bring the bar back on future visits.
 
+• Choose English, Russian or Ukrainian under Spoken language. Optional Auto-detect checks each command locally and uses your chosen fallback if unsure. Pick a fixed language for short commands. For best results, say the words on the page. Semantic search works best in English. Tiny does not translate.
 • Choose Talk to Tiny to start a voice command. You can type instead. Keep sensitive information out of commands because websites may observe keystrokes.
 
 • Keep index for 7 days saves titles, paths and numeric search vectors in your browser. You can clear the index at any time.

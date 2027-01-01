@@ -50,9 +50,9 @@ for (const edition of ['Chrome', 'Kev', 'Firefox', 'Safari']) {
   assert.deepEqual(read('icon128.png'), readFileSync('docs/store/assets/icon-128.png'));
   for (const path of ['background.js', 'panel.js', portable ? 'voice.html' : 'controller.html', 'popup.js', 'page.js',
     'recognizer.js', 'capture.js', 'tinyasr.wasm', 'tinyasr-relaxed.wasm', 'models/en-ru-uk.tzf.gz',
-    'models/silero_vad.onnx.gz', 'embed-worker.js', 'ort-wasm-simd-threaded.wasm',
+    'models/silero_vad.onnx.gz', 'models/tinylid.bin.gz', 'embed-worker.js', 'ort-wasm-simd-threaded.wasm',
     'licenses/minilm.txt', 'licenses/onnxruntime.txt', 'licenses/onnxruntime-third-party.txt',
-    'licenses/tinyasr.txt', 'licenses/silero.txt', 'licenses/lucide.txt', 'licenses/albert-sans.txt',
+    'licenses/tinyasr.txt', 'licenses/whisper.txt', 'licenses/silero.txt', 'licenses/lucide.txt', 'licenses/albert-sans.txt',
     'licenses/build-tools.txt']) assert.ok(members.has(path), 'Missing ' + path);
   assert.ok(files.some(path => path.startsWith('embeddings/') && path.endsWith('.onnx')));
   assert.equal(members.has('kev-worker.js'), kev);

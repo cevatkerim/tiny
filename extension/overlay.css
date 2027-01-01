@@ -120,6 +120,12 @@ progress::-webkit-progress-value { background:var(--gold) }
 .brand { padding-right:24px; font-weight:750; font-size:16px; gap:8px }
 .brand svg { stroke-width:2.4 }
 .brand span { flex:1; font-weight:550; color:#706d62; font-size:12px }
+.speech { margin-top:12px; border-bottom:1px solid #0002; padding-bottom:9px }
+.speech .line { display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:37px;font-weight:600 }
+.speech select { color-scheme:light; font:inherit; font-size:13px; color:inherit; background:#fff;
+  border:1px solid #dedacc; border-radius:9px; padding:5px 8px; cursor:pointer }
+.speech select:focus-visible { outline:2px solid #b27400; outline-offset:2px }
+.speech .hint { margin:5px 0 }
 .label { justify-content:space-between; margin:16px 0 7px; font-weight:640 }
 kbd { font:550 12px TinyAlbert,system-ui,sans-serif; color:#706d62 }
 .modes { background:#ede9dc; padding:4px; border-radius:12px; gap:2px; margin-bottom:9px }
