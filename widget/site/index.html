@@ -38,30 +38,6 @@
     <main class="wrap" id="workspace">
       <noscript>Enable JavaScript to view this demo workspace.</noscript>
     </main>
-    <dialog id="matching" aria-labelledby="matching-title">
-      <form autocomplete="off">
-        <h2 id="matching-title">AI matching</h2>
-        <p>Orbit finds common tasks locally. For other questions, a model can suggest one of the three tasks.</p>
-        <label>OpenRouter model
-          <select name="model">
-            <option value="mistralai/mistral-5-nano">Mistral 5 Nano</option>
-            <option value="typesafe/jev-1.16">Jev 1.16</option>
-            <option value="openai/gpt-4.1-mini">GPT-4.1 Mini</option>
-          </select>
-        </label>
-        <label>Personal OpenRouter key
-          <input type="password" maxlength="512" placeholder="sk-or-v1-…" autocomplete="off" spellcheck="false">
-        </label>
-        <p>Your browser sends the key, unmatched question and task names directly to OpenRouter. Charges may apply. Audio stays local.</p>
-        <p>The key is forgotten when you leave or refresh this page.</p>
-        <p role="alert" hidden></p>
-        <div class="actions">
-          <button type="submit">Enable AI matching</button>
-          <button type="button" class="secondary disable" hidden>Disconnect</button>
-          <button type="button" class="secondary cancel">Cancel</button>
-        </div>
-      </form>
-    </dialog>
   </div>
   <script type="module" src="./site.js"></script>
   <script type="module" src="./guide.js"></script>

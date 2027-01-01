@@ -26,11 +26,13 @@ try {
     };
   });
 
-  // Serve the pinned upstream bytes with CORS. Chromium still validates
-  // fetch integrity and runs the actual decoder, worklet and worker.
+  // Serve the pinned upstream bytes with CORS. The worker still verifies
+  // model integrity and runs the actual decoder and worklet.
   const assets = ['web/tinyasr-relaxed.wasm', 'web/tinyasr.wasm', 'models/en-ru-uk.tzf.gz', 'models/silero_vad.onnx.gz'];
   const requests = [];
-  await page.route('https://dkaraush.github.io/tinyasr/**', route => {
+  // Hold the first download so cancellation doesn't race the local fixture.
+  const download = Promise.withResolvers();
+  await page.route('https://dkaraush.github.io/tinyasr/**', async route => {
     const req = route.request();
     const file = new URL(req.url()).pathname.slice('/tinyasr/'.length);
     if (!assets.includes(file) || req.method() !== 'GET' || req.headers().referer) {
@@ -38,6 +40,7 @@ try {
       return route.abort();
     }
     requests.push(file);
+    if (file === 'models/en-ru-uk.tzf.gz') await download.promise;
     return route.fulfill({
       path: resolve('public', file.replace(/^web\//, '')),
       contentType: file.endsWith('.wasm') ? 'application/wasm' : 'application/gzip',
@@ -45,113 +48,144 @@ try {
     });
   });
 
-  async function open() {
-    await ui('.dock:visible, .panel:visible').first().waitFor();
-    if (!await ui('.panel').isVisible()) await ui('.launch').click();
-    await ui('.panel').waitFor();
+  async function checkChoices() {
+    await ui('.choices button').nth(3).waitFor();
+    assert.ok(await ui('.choices button').count() >= 4);
   }
+  const targets = {
+    'workflow-activity': '.chart h2',
+    'invite-member': '#workspace > .actions > button',
+    'download-invoice': 'tbody tr:first-child .download',
+    'export-usage': '#workspace > .actions > button',
+  };
   async function checkSpot(id) {
+    await page.locator(targets[id]).waitFor();
     await ui('.spot').waitFor();
-    await page.waitForFunction(id => {
-      const target = document.querySelector('[data-guide="' + id + '"]').getBoundingClientRect();
+    await page.waitForFunction(selector => {
+      const target = document.querySelector(selector).getBoundingClientRect();
       const spot = document.querySelector('#tiny-guide').shadowRoot.querySelector('.spot').getBoundingClientRect();
       return target.width > 0 && target.height > 0 && spot.left <= target.left && spot.right >= target.right &&
         spot.top <= target.top && spot.bottom >= target.bottom && spot.width < target.width + 50;
-    }, id);
+    }, targets[id]);
   }
   async function send(question) {
-    await open();
-    await ui('input').fill(question);
-    await ui('.send').click();
+    await ui('.keyboard').click();
+    await ui('.bar[data-state="typing"]').waitFor();
+    await ui('.type input').fill(question);
+    await ui('.type input').press('Enter');
   }
-  async function go(destination, id) {
-    await Promise.all([
-      page.waitForURL(link => link.searchParams.get('page') === destination),
-      ui('.go').click(),
-    ]);
+  async function checkPage(destination, id) {
+    await page.waitForURL(link => link.searchParams.get('page') === destination);
     await checkSpot(id);
   }
 
   // Intercept the whole provider origin before loading the demo. No real
   // credentials or paid requests, even for an unexpected provider endpoint.
   const calls = [];
-  let payload;
+  const payloads = [];
   await page.route('https://openrouter.ai/**', route => {
     const req = route.request();
     const call = req.method() + ' ' + new URL(req.url()).pathname;
     calls.push(call);
     if (call === 'GET /api/v1/key') return route.fulfill({ json: { data: { label: 'Fixture' } } });
+    const payload = req.postDataJSON();
+    payloads.push(payload);
+    if (call === 'POST /api/v1/chat/completions') {
+      const { options } = JSON.parse(payload.messages[1].content);
+      const destination = Object.keys(options).find(token => options[token].includes('Download latest invoice'));
+      return route.fulfill({ json: { choices: [{
+        finish_reason: 'tool_calls', message: { tool_calls: [{ type: 'function', function: {
+          name: 'select_destination', arguments: JSON.stringify({destination}),
+        } }] },
+      }] } });
+    }
     if (call !== 'POST /api/v1/decisions') return route.abort();
-    payload = req.postDataJSON();
+    const options = payload.questions.destination.criteria;
+    const tokens = Object.keys(options);
+    const choice = tokens.find(token => options[token] === 'Navigation · Billing') || 'none';
+    const probabilities = Object.fromEntries(tokens.map(k => [k, k === choice ? 1 : 0]));
     return route.fulfill({ json: { answers: { destination: {
-      type: 'choice', choice: 'option_1', confidence: 0.99,
-      probabilities: { none: 0.01, option_1: 0.99, option_2: 0, option_3: 0 },
+      type: 'choice', choice, confidence: 1, probabilities,
     } } } });
   });
 
   await page.goto(url);
-  await open();
+  await ui('.bar[data-state="idle"]').waitFor();
   assert.equal(requests.length, 0);
-  await ui('.mic').click();
-  await ui('.mic').filter({ hasText: /Stop/i }).waitFor({ timeout: 60000 });
-  await ui('.tip').filter({ hasText: /early train|to the coast/i }).waitFor();
-  assert.equal(await ui('.message.user').count(), 0);
-  await ui('.mic').click();
-  await ui('.message.user').waitFor();
-  assert.match(await ui('.message.user').innerText(), /early train|to the coast/i);
-  assert.match(await ui('.tip').innerText(), /Listening to draft .*Stop to reply .* ms/);
+  await ui('.talk').click();
+  await ui('.bar[data-state="loading"]').waitFor();
+  await ui('[role=progressbar]').waitFor();
+  await ui('.cancel').click();
+  await ui('.bar[data-state="idle"]').waitFor();
+  download.resolve();
+  assert.equal(await page.evaluate(() => tracks.length), 0);
+
+  await ui('.talk').click();
+  await ui('.bar[data-state="listening"]').waitFor({ timeout: 60000 });
+  await ui('.draft').filter({ hasText: /early train|to the coast/i }).waitFor();
+  await ui('.finish').click();
+  await checkChoices();
   assert.deepEqual(await page.evaluate(() => tracks.map(t => t.readyState)), ['ended']);
   const loads = requests.length;
   assert.ok(loads >= 3);
 
-  await ui('.close').click();
-  await ui('.launch').waitFor();
+  // TinyASR sometimes separates compound words in spoken commands.
+  await send('Show the last seven days of work flow activity.');
+  await checkSpot('workflow-activity');
+  assert.equal(await page.locator('.period select').inputValue(), '7');
   await page.reload();
-  await open();
-  assert.equal(await ui('.message.user').count(), 1);
-  assert.equal(await page.evaluate(() => tracks.length), 0);
-  await ui('.reset').click();
-  assert.equal(await ui('.message.user').count(), 0);
-
+  await checkSpot('workflow-activity');
+  assert.equal(await page.locator('.period select').inputValue(), '7');
+  const downloads = [];
+  page.on('download', file => downloads.push(file.suggestedFilename()));
   await send('Where is my latest invoice?');
-  await go('billing', 'download-invoice');
-  const count = await ui('.message').count();
-  assert.ok(count >= 2);
+  await checkPage('billing', 'download-invoice');
+  assert.deepEqual(downloads, []);
+  await send('Do not download the invoice.');
+  assert.match(await ui('.status').textContent(), /Cancelled/);
+  const downloaded = page.waitForEvent('download');
+  await send('Download my latest invoice.');
+  await downloaded;
+  assert.equal(downloads.length, 1);
   await page.reload();
   await checkSpot('download-invoice');
-  assert.equal(await ui('.message').count(), count);
+  assert.equal(downloads.length, 1);
+  assert.equal(await page.evaluate(() => tracks.length), 0);
   await send('How do I invite a teammate?');
-  await go('team', 'invite-member');
+  await checkPage('team', 'invite-member');
+  assert.equal(await page.locator('#workspace dialog').isVisible(), false);
+  await send('Invite a team mate.');
+  await page.locator('#workspace dialog').waitFor();
+  await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => tracks.length), 0);
   assert.equal(requests.length, loads);
   assert.deepEqual(calls, []);
 
+  await send('Can I export my usage?');
+  await checkPage('usage', 'export-usage');
+  assert.equal(downloads.length, 1);
   const fakeKey = 'sk-or-v1-' + 'playwright-fixture';
   const question = 'I need a copy for my accountant';
-  await open();
   await ui('.settings').click();
-  await page.selectOption('#matching select', 'typesafe/jev-1.16');
+  await page.selectOption('#matching select', 'cascade');
   await page.fill('#matching input', fakeKey);
   await page.click('#matching [type=submit]');
   await page.locator('#matching').waitFor({ state: 'hidden' });
-  await send('Can I export my usage?');
-  await ui('.go').filter({ hasText: /Usage/ }).waitFor();
   assert.deepEqual(calls, ['GET /api/v1/key']);
   await send(question);
-  await ui('.go').filter({ hasText: /Billing/ }).waitFor();
-  assert.equal(payload.model, 'typesafe/jev-1.16');
-  assert.deepEqual(JSON.parse(payload.state), { query: question });
-  assert.doesNotMatch(JSON.stringify(payload), /sk-or-|How do I invite|Where is my latest|Can I export/);
+  await checkPage('billing', 'download-invoice');
+  assert.deepEqual(payloads.map(p => p.model), ['typesafe/jev-1.16', 'typesafe/jev-1.16', 'mistralai/mistral-5-nano']);
+  assert.deepEqual(JSON.parse(payloads[0].state), { query: question });
+  assert.doesNotMatch(JSON.stringify(payloads), /sk-or-|How do I invite|Where is my latest|Can I export|page=|Atlas Studio|Alex Morgan|\$96/);
+  assert.equal(downloads.length, 1);
   assert.ok(!await page.evaluate(key => JSON.stringify([localStorage, sessionStorage]).includes(key), fakeKey));
-  await go('billing', 'download-invoice');
   await page.reload();
   await checkSpot('download-invoice');
   await send(question);
-  await ui('.choices button').nth(2).waitFor();
-  assert.equal(await ui('.choices button').count(), 3);
-  assert.deepEqual(calls, ['GET /api/v1/key', 'POST /api/v1/decisions']);
+  await checkChoices();
+  assert.deepEqual(calls, ['GET /api/v1/key', 'POST /api/v1/decisions', 'POST /api/v1/decisions', 'POST /api/v1/chat/completions']);
   assert.deepEqual(errors, []);
-  console.log('Widget voice, reset, navigation, highlights, reload and simulated AI matching passed');
+  console.log('Voice bar cancellation, transcription, navigation, highlights, reload and simulated AI matching passed');
 } finally {
   await browser.close();
 }

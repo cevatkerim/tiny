@@ -18,7 +18,7 @@ await build({
   build: {
     lib: { entry: 'widget/site/guide.js', formats: ['es'], fileName: () => 'guide.js' },
     outDir, emptyOutDir: false, minify: true,
-    rolldownOptions: { external: ['./tiny-guide.js'] },
+    rolldownOptions: { external: ['./tiny-guide.js', './site.js'] },
   },
 });
 

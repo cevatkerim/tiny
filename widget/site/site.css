@@ -63,7 +63,7 @@ body { margin: 0; background: #f5f7fc; }
 .orbit .stack .avatar:nth-child(2), .orbit tr:nth-child(4n+2) .avatar { background: #fce2cf; color: #965024; }
 .orbit .stack .avatar:nth-child(3), .orbit tr:nth-child(4n+3) .avatar { background: #c1eee1; color: #006451; }
 .orbit .stack .avatar:nth-child(4), .orbit tr:nth-child(4n+4) .avatar { background: #f5ddee; color: #953d78; }
-.orbit main { padding-block: 42px 110px; }
+.orbit main { padding-block: 42px calc(124px + env(safe-area-inset-bottom)); }
 .orbit .heading, .orbit .row { justify-content: space-between; }
 .orbit .actions { margin-top: 18px; flex-wrap: wrap; gap: 12px; }
 .orbit .stats, .orbit .split { display: grid; gap: 20px; margin-top: 24px; }
@@ -115,7 +115,7 @@ body { margin: 0; background: #f5f7fc; }
 }
 .orbit .waves { position: absolute; z-index: -1; top: 5%; left: 0; width: 100%; height: 31%; }
 .orbit .guide h2 { font-size: 24px; letter-spacing: -.045em; }
-.orbit .guide p { color: #ecebff; line-height: 1.65; }
+.orbit .guide p { color: #f0efff; line-height: 1.5; font-size: 17px; text-wrap: balance; }
 .orbit .guide button { margin-top: 22px; background: white; color: #4331ba; }
 .orbit main > .card { margin-top: 26px; padding: 0; }
 .orbit main > .card h2 { padding: 22px 26px; }
@@ -200,16 +200,3 @@ body { margin: 0; background: #f5f7fc; }
   .orbit nav a { padding-inline: 6px; font-size: 12px; }
   .orbit .stat i, .orbit .download svg, .orbit .row a svg { display: none; }
 }
-
-#matching { font-size: 14px; padding: 24px; width: min(94vw, 406px); }
-#matching :is(select,input) {
-  display: block; width: 100%; padding: 10px 12px; margin-top: 6px;
-  border-radius: 10px; font-weight: 450; border: 1px solid #dce1ed;
-}
-#matching select { appearance: auto; }
-#matching label { margin-block: 16px; }
-#matching .actions { margin: 20px 0 0; gap: 7px; flex-wrap: wrap; }
-#matching button { font-size: 13px; padding: 8px 12px; }
-#matching [hidden] { display: none; }
-#matching p[role="alert"] { color: #ac3652; }
-#matching button:disabled { opacity: .6; cursor: wait; }

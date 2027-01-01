@@ -18,10 +18,6 @@ const paths = {
 const icon = name => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 const tabs = [...document.querySelectorAll('.orbit nav a')];
-const selected = new URLSearchParams(location.search).get('page');
-const active = tabs.find(a => a.dataset.page === selected) || tabs[0];
-active.setAttribute('aria-current', 'page');
-document.title = active.textContent + ' · Orbit';
 for (const tab of tabs) tab.insertAdjacentHTML('afterbegin', icon(tab.dataset.page));
 
 const team = [
@@ -98,9 +94,9 @@ function renderOverview() {
             `<path d="M-10 ${32 + i * 4} C85 ${-44 + i * 3} 135 ${167 - i * 5} 222 ${56 + i * 2} S317 ${2 + i * 4} 360 ${19 + i * 4}" fill="none" stroke="white" stroke-opacity="${.12 + i * .013}"/>`
           ).join('')}
         </svg>
-        <h2>Need a hand?</h2>
-        <p>Ask the voice guide to show you where to download an invoice, invite a teammate or export usage.</p>
-        <button id="open-guide">${icon('mic')} Try the voice guide</button>
+        <h2>Try a voice command</h2>
+        <p>“Show the last 7 days of workflow activity”</p>
+        <button id="open-guide" type="button">${icon('mic')} Start listening</button>
       </aside>
     </div>`;
   function update() {
@@ -133,7 +129,7 @@ function save(filename, content, type) {
 
 function renderUsage() {
   root.innerHTML = `<h1>Usage</h1>
-    <div class="actions"><button data-guide="export-usage">${icon('download')} Export CSV</button>${daysMenu}</div>
+    <div class="actions"><button>${icon('download')} Export CSV</button>${daysMenu}</div>
     <section class="card">
       <h2>Daily usage</h2>
       <table><thead><tr><th>Date</th><th>Workflow runs</th><th>Time saved</th></tr></thead><tbody></tbody></table>
@@ -165,7 +161,7 @@ function renderBilling() {
     const ref = `ORB-${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}`;
     const row = root.querySelector('tbody').insertRow();
     row.innerHTML = `<td>${icon('file')}${label}</td>
-      <td><button class="download" aria-label="Download invoice for ${label}" ${i ? '' : 'data-guide="download-invoice"'}>${icon('download')} Download</button></td>
+      <td><button class="download" aria-label="Download ${i ? '' : 'latest '}invoice for ${label}">${icon('download')} Download</button></td>
       <td><span class="badge">Paid</span></td><td>$96.00</td>`;
     row.querySelector('button').onclick = () => save(ref + '.html', `<!doctype html>
       <html lang="en"><meta charset="utf-8"><title>Orbit sample invoice ${ref}</title>
@@ -179,7 +175,7 @@ function renderBilling() {
 
 function renderTeam() {
   root.innerHTML = `<h1>Team</h1>
-    <div class="actions"><button data-guide="invite-member">${icon('plus')} Invite member</button></div>
+    <div class="actions"><button>${icon('plus')} Invite member</button></div>
     <section class="card">
       <h2>Workspace members</h2>
       <p role="status" hidden></p>
@@ -210,4 +206,38 @@ function renderTeam() {
   };
 }
 
-({ overview: renderOverview, usage: renderUsage, team: renderTeam, billing: renderBilling })[active.dataset.page]();
+function renderPage() {
+  const selected = new URLSearchParams(location.search).get('page');
+  const active = tabs.find(a => a.dataset.page === selected) || tabs[0];
+  for (const tab of tabs) tab.removeAttribute('aria-current');
+  active.setAttribute('aria-current', 'page');
+  document.title = active.textContent + ' · Orbit';
+  ({ overview: renderOverview, usage: renderUsage, team: renderTeam, billing: renderBilling })[active.dataset.page]();
+
+  const period = root.querySelector('.period select');
+  if (!period) return;
+  if (['7', '14', '30'].includes(history.state?.days)) {
+    period.value = history.state.days;
+    period.dispatchEvent(new Event('change'));
+  }
+  period.addEventListener('change', () => {
+    history.replaceState({ ...history.state, days: period.value }, '');
+  });
+}
+
+renderPage();
+window.addEventListener('popstate', renderPage);
+
+// Keep normal link behavior for new tabs, downloads and other sites.
+document.querySelector('.orbit').addEventListener('click', event => {
+  if (event.defaultPrevented || event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const link = event.target.closest('a[href]');
+  if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin ||
+      link.pathname !== location.pathname || !tabs.some(tab => tab.href === link.href)) return;
+  event.preventDefault();
+  if (location.href !== link.href) {
+    history.pushState(null, '', link.href);
+    renderPage();
+  }
+  window.scrollTo(0, 0);
+});

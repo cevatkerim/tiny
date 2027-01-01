@@ -4,7 +4,7 @@ A browser transcription prototype with an optional, text-only conversational ass
 
 ## Embedded voice guide
 
-[Try the Orbit dashboard](https://tinyasr-orbit-guide.k-324.workers.dev/) or read the [site owner integration guide](widget/README.md). This separate demo uses TinyASR for voice input, can match unfamiliar tasks through OpenRouter, and restores the conversation and highlighted control across page loads in one tab.
+[Try the Orbit dashboard](https://tinyasr-orbit-guide.k-324.workers.dev/) or read the [site owner integration guide](widget/README.md). The floating voice bar uses TinyASR, discovers controls from the visible page and can use Jev with Mistral 5 Nano for navigation. It remembers the last command and highlight across page loads in one tab.
 
 ## Try the recorder
 

@@ -1,0 +1,26 @@
+<dialog id="matching" aria-labelledby="matching-title">
+  <form autocomplete="off">
+    <h2 id="matching-title">AI matching</h2>
+    <p>Enable AI to find controls on the page. Your browser sends your command and up to 32 short labels from visible controls and headings to OpenRouter.</p>
+    <label>OpenRouter model
+      <select name="model">
+        <option value="cascade">Jev → Mistral 5 Nano</option>
+        <option value="mistralai/mistral-5-nano">Mistral 5 Nano</option>
+        <option value="typesafe/jev-1.16">Jev 1.16</option>
+        <option value="openai/gpt-4.1-mini">GPT-4.1 Mini</option>
+      </select>
+    </label>
+    <p class="cascade-note">Jev goes first. If it’s unsure, Mistral takes a second look.</p>
+    <label>Personal OpenRouter key
+      <input type="password" maxlength="512" placeholder="sk-or-v1-…" autocomplete="off" spellcheck="false">
+    </label>
+    <p>Changing pages may trigger another request. Charges may apply. Audio stays on this device.</p>
+    <p>Your key goes directly to OpenRouter. A full page reload clears it from memory.</p>
+    <p role="alert" hidden></p>
+    <div class="actions">
+      <button type="submit">Enable AI matching</button>
+      <button type="button" class="secondary disable" hidden>Disconnect</button>
+      <button type="button" class="secondary back">Cancel</button>
+    </div>
+  </form>
+</dialog>

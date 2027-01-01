@@ -1,40 +1,57 @@
-import { createElement, ArrowRight, ArrowUp, AudioLines, Mic, Minus, RotateCcw, Settings, Square, X } from 'lucide';
+import { createElement, ArrowUp, Check, CircleCheck, Info, Keyboard, Mic, Settings, Trash2, X } from 'lucide';
 import { createSession, matchDestination } from './session.js';
 import { createVoice } from './voice.js';
+import { setupMatching } from './settings.js';
+import { pageLocator } from './locate.js';
+import { ribbon } from './ribbon.js';
 import css from './guide.css?inline';
 
-const icon = value => createElement(value, { 'aria-hidden': 'true', 'stroke-width': 2 });
+const icon = value => createElement(value, { 'aria-hidden': 'true', 'stroke-width': 1.9 });
 const markup = `
-  <div class="spot" hidden><button aria-label="Dismiss highlight" title="Dismiss highlight"><span>Here it is</span></button></div>
-  <div class="dock">
-    <button class="teaser"></button>
-    <button class="launch" aria-label="Open voice guide" aria-expanded="false"></button>
+  <div class="spot" hidden><button aria-label="Dismiss highlight" title="Dismiss highlight"></button></div>
+  <div class="feedback" hidden>
+    <div class="result">
+      <span class="status" role="status"></span>
+      <button class="dismiss tool" aria-label="Dismiss"></button>
+    </div>
+    <div class="choices" hidden></div>
+    <div class="history" hidden>
+      <div><div class="previous"></div><div class="meta"></div></div>
+      <button class="reset tool" aria-label="Clear session" title="Clear session"></button>
+    </div>
   </div>
-  <section class="panel" hidden>
-    <header>
-      <span class="avatar"></span>
-      <div><strong></strong><small>Voice &amp; text</small></div>
-      <button class="action settings" aria-label="AI matching settings" title="AI matching settings"></button>
-      <button class="action reset" aria-label="Clear conversation" title="Clear conversation"></button>
-      <button class="action close" aria-label="Minimize guide" title="Minimize guide"></button>
-    </header>
-    <div class="log" role="log" aria-label="Conversation"></div>
-    <div class="tip" role="status" hidden></div>
-    <form>
-      <input placeholder="Ask a question…" aria-label="Ask the guide" maxlength="500" autocomplete="off">
-      <button class="mic" type="button"></button>
-      <button class="send" type="submit" aria-label="Send message" disabled></button>
+  <div class="bar" data-state="idle" role="region">
+    <button class="talk">
+      <span class="orb"></span><span class="name"></span><span class="signature"></span>
+    </button>
+    <span class="divider"></span>
+    <button class="keyboard tool" aria-label="Type a command" title="Type a command"></button>
+    <button class="settings tool" aria-label="AI matching settings" title="AI matching settings"></button>
+    <div class="stage" hidden>
+      <div class="stage-label"><span class="stage-title" role="status"></span><span class="percent"></span></div>
+      <div class="track" role="progressbar" aria-label="Preparing voice" aria-valuemin="0" aria-valuemax="100">
+        <div class="fill"></div>
+      </div>
+    </div>
+    <button class="cancel tool" aria-label="Cancel" title="Cancel" hidden></button>
+    <div class="live" hidden>
+      <div class="draft"></div><div class="spectrum"></div>
+    </div>
+    <button class="finish" aria-label="Finish now" title="Finish now or pause to send" hidden></button>
+    <form class="type" hidden>
+      <input placeholder="Type a command…" aria-label="Type a command" maxlength="500" autocomplete="off">
+      <button class="send" type="submit" aria-label="Run command" disabled></button>
     </form>
-    <footer></footer>
-  </section>`;
+  </div>`;
 
-export function mountGuide({ name = 'Site guide', scope, destinations, resolve, onSettings }) {
-  if (!scope || !destinations?.length || document.getElementById('tiny-guide')) {
-    throw new Error('Provide a scope and destinations for one guide per page.');
+export function mountGuide({ name = 'Guide', scope = 'site', destinations, resolve, onSettings, perform, personalKey = false } = {}) {
+  const page = destinations ? null : pageLocator(scope);
+  if (page) destinations = page.items;
+  if (!scope || document.getElementById('tiny-guide')) {
+    throw new Error('Provide a scope for one guide per page.');
   }
 
-  // Resolve only routes declared by the host. Session records and optional
-  // classifiers can supply an ID, never a selector, URL or runnable action.
+  // Session records and models can supply an ID, never a selector or URL.
   const routes = new Map();
   for (const item of destinations) {
     const url = new URL(item.href, location.href);
@@ -44,11 +61,10 @@ export function mountGuide({ name = 'Site guide', scope, destinations, resolve, 
     }
     routes.set(item.id, { ...item, url });
   }
+  page?.scan();
   const session = createSession(scope, destinations);
   let state = session.read();
-  let resumed = !!state.messages.length;
-  let voice, target, request;
-  let micState = 'idle';
+  let voice, target, request, timeout, modelName, latency = '';
   let listeningAt, firstDraft, stoppedAt;
   const events = new AbortController();
   const host = document.createElement('div');
@@ -59,291 +75,317 @@ export function mountGuide({ name = 'Site guide', scope, destinations, resolve, 
   style.textContent = css;
   root.prepend(style);
   const $ = sel => root.querySelector(sel);
-  const panel = $('.panel'), log = $('.log'), spot = $('.spot'), input = $('input');
-  $('strong').textContent = name;
-  panel.setAttribute('aria-label', name);
-  for (const [sel, glyph] of [['.spot button', X], ['.launch', AudioLines], ['.avatar', AudioLines],
-    ['.settings', Settings], ['.reset', RotateCcw], ['.close', Minus], ['.send', ArrowUp]]) $(sel).append(icon(glyph));
-  $('.settings').hidden = !onSettings;
-  $('.settings').onclick = onSettings ?? null;
+  const bar = $('.bar'), input = $('input'), spot = $('.spot'), feedback = $('.feedback');
+  const draft = $('.draft'), track = $('.track');
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  const wave = ribbon(canvas);
+  bar.setAttribute('aria-label', name + ' voice controls');
+  $('.name').textContent = 'Talk to ' + name;
+  for (const [sel, glyph] of [['.spot button', X], ['.orb', Mic], ['.keyboard', Keyboard], ['.settings', Settings],
+    ['.reset', Trash2], ['.dismiss', X], ['.send', ArrowUp], ['.cancel', X], ['.finish', Check]]) {
+    $(sel).append(icon(glyph));
+  }
   document.body.append(host);
 
-  let modelName = resolve ? 'AI matching' : '';
-  const notice = () => resolve ? 'Audio stays local · Unmatched requests use AI' :
-    'Audio stays on your device · Chat stays in this tab';
-  $('footer').textContent = notice();
-  function setResolver(fn, label = 'AI matching') {
-    resolve = fn;
-    modelName = fn ? label : '';
-    $('footer').textContent = notice();
-    if (micState === 'idle') $('small').textContent = modelName || 'Voice & text';
-    tip('');
+  function progress(fraction) {
+    const amount = Math.round(fraction * 100);
+    if (amount > 0) track.setAttribute('aria-valuenow', String(amount));
+    else track.removeAttribute('aria-valuenow');
+    $('.fill').style.width = amount ? amount + '%' : '';
+    $('.percent').textContent = amount ? amount + '%' : '';
+    $('.stage-title').textContent = amount >= 90 ? 'Starting voice…' : 'Loading voice';
   }
-  function save() {
-    $('footer').textContent = session.save(state) ? notice() : 'Storage unavailable · Chat ends on refresh';
-  }
-  function tip(text) {
-    $('.tip').textContent = text;
-    $('.tip').hidden = !text;
-  }
-  function busy() {
-    const locked = micState !== 'idle' || !!request;
-    input.disabled = locked;
-    $('.settings').disabled = locked;
-    $('.send').disabled = locked || !input.value.trim();
-    $('.mic').disabled = !!request || micState === 'finishing';
-    for (const button of root.querySelectorAll('.choices button')) button.disabled = locked;
-  }
-  function setMic(next) {
-    micState = next;
+  function mode(next) {
+    bar.dataset.state = next;
+    const idle = next === 'idle', typing = next === 'typing';
+    const live = next === 'listening' || next === 'finishing';
+    const waiting = !idle && !live && !typing;
+    for (const sel of ['.talk', '.divider', '.keyboard']) $(sel).hidden = !idle;
+    $('.settings').hidden = !idle || !onSettings;
+    $('.stage').hidden = !waiting;
+    $('.type').hidden = !typing;
+    $('.live').hidden = !live;
+    $('.cancel').hidden = idle;
+    $('.finish').hidden = !live;
+    $('.finish').disabled = next === 'finishing';
+    if (waiting) {
+      progress(0);
+      if (next === 'permission') $('.stage-title').textContent = 'Allow microphone access';
+      if (next === 'resolving') $('.stage-title').textContent = 'Finding a match…';
+      track.hidden = next === 'permission';
+    }
     if (next === 'listening') {
       listeningAt = performance.now();
       firstDraft = stoppedAt = undefined;
+      draft.textContent = 'Listening…';
     }
-    if (next === 'finishing') stoppedAt = performance.now();
-    const mic = $('.mic');
-    const live = next === 'listening';
-    const label = next === 'idle' ? 'Start microphone' : live ? 'Stop and send' : 'Cancel microphone';
-    mic.setAttribute('aria-label', label);
-    mic.title = label;
-    mic.classList.toggle('live', live);
-    mic.replaceChildren(icon(next === 'idle' ? Mic : live ? Square : X));
-    if (live) mic.append('Stop');
-    $('small').textContent = ({
-      idle: modelName || 'Voice & text', loading: 'Loading TinyASR…', permission: 'Waiting for microphone',
-      listening: 'Listening · English', finishing: 'Transcribing…',
-    })[next];
-    tip(({
-      loading: 'Loading the voice model (about 36 MB on first use)…',
-      permission: 'Allow microphone access in your browser.',
-      listening: 'Speak now. Tap Stop to send.',
-    })[next] || '');
-    busy();
+    if (next === 'finishing') {
+      stoppedAt = performance.now();
+      if (!firstDraft) draft.textContent = 'Transcribing…';
+    }
+    if (live || idle) $(live ? '.spectrum' : '.signature').append(canvas);
+    wave.setMode(idle ? 'idle' : live ? next === 'listening' ? 'live' : 'waiting' : 'off');
+    bar.style.setProperty('--energy', 0);
   }
-  function cancel() {
-    const interrupted = !!request;
-    request?.abort();
-    request = undefined;
-    voice?.destroy();
-    voice = undefined;
-    setMic('idle');
-    if (interrupted) render();
+  function hideFeedback() {
+    clearTimeout(timeout);
+    feedback.hidden = true;
   }
-  $('.mic').onclick = () => {
-    voice ??= createVoice({
-      onState: setMic,
-      onDraft(text) {
-        if (text && !firstDraft) firstDraft = performance.now();
-        tip(text);
-      },
-      onText(text) { ask(text, undefined, { listeningAt, firstDraft, stoppedAt }); },
-      onError: tip,
-    });
-    if (micState === 'idle') voice.start();
-    else voice.stop();
-  };
-
-  function showPanel(open) {
-    state.open = open;
-    $('.dock').hidden = open;
-    panel.hidden = !open;
-    $('.launch').setAttribute('aria-expanded', String(open));
-    $('.teaser').textContent = target ? routes.get(state.highlight).hint :
-      state.messages.length ? 'Continue our chat' : 'Ask the voice guide';
-    if (open) log.scrollTop = log.scrollHeight;
+  function show(text, expanded = false, success = false) {
+    hideFeedback();
+    feedback.hidden = false;
+    feedback.classList.toggle('expanded', expanded);
+    $('.result > svg')?.remove();
+    $('.result').prepend(icon(success ? CircleCheck : Info));
+    $('.status').textContent = text;
+    if (expanded) renderChoices();
+    $('.choices').hidden = !expanded;
+    const previous = state.messages.findLast(m => m.role === 'user');
+    $('.history').hidden = !expanded || !previous;
+    $('.previous').textContent = previous?.text || '';
+    $('.meta').textContent = latency || 'Last command in this tab';
+    if (!expanded) timeout = setTimeout(hideFeedback, success ? 5500 : 9000);
   }
-  function open() {
-    showPanel(true);
-    save();
-    if (matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
+  function setResolver(fn, label = 'AI matching') {
+    resolve = fn;
+    modelName = fn ? label : '';
+    $('.settings').classList.toggle('active', !!fn);
+    $('.settings').title = fn ? modelName + ' · AI matching settings' : 'AI matching settings';
   }
   function close() {
-    cancel();
-    showPanel(false);
-    save();
-    $('.launch').focus({ preventScroll: true });
+    request?.abort();
+    request = undefined;
+    if (['loading', 'permission', 'listening', 'finishing'].includes(bar.dataset.state)) {
+      voice?.destroy();
+      voice = undefined;
+    }
+    input.value = '';
+    $('.send').disabled = true;
+    hideFeedback();
+    mode('idle');
+  }
+  function open() {
+    if (!['idle', 'typing'].includes(bar.dataset.state)) return;
+    close();
+    voice ??= createVoice({
+      onState: mode,
+      onProgress: progress,
+      onLevel(value) {
+        wave.level(value);
+        bar.style.setProperty('--energy', value);
+      },
+      onDraft(text) {
+        if (!text || bar.dataset.state !== 'listening') return;
+        firstDraft ??= performance.now();
+        draft.textContent = text;
+        draft.scrollTop = draft.scrollHeight;
+      },
+      onText(text) { run(text, null, { listeningAt, firstDraft, stoppedAt }); },
+      onError(message) { show(message); },
+    });
+    voice.start();
   }
 
-  function line(className, text) {
-    const item = document.createElement('div');
-    item.className = className;
-    item.textContent = text;
-    log.append(item);
-  }
-  function render() {
-    log.replaceChildren();
-    if (resumed) line('handoff', 'Conversation restored in this tab');
-    if (!state.messages.length) {
-      line('message guide', 'Hi! What can I help you find? Ask by voice, type a question, or pick a task.');
-    }
-    for (const { role, text } of state.messages) line('message ' + role, text);
-    const choices = document.createElement('div');
-    choices.className = 'choices';
-    function choice(label, fn, primary = false) {
-      const button = document.createElement('button');
-      if (primary) button.className = 'go';
-      button.append(label, icon(ArrowRight));
-      button.onclick = fn;
-      choices.append(button);
-    }
-    const current = routes.get(state.current);
-    if (current && !target) {
-      choice(here(current) ? 'Show me' : 'Show me in ' + current.page, () => go(current), true);
-    } else if (target) {
-      choice('Find another task', () => {
-        removeSpot();
-        state.current = '';
-        save();
-        render();
-      });
-    } else if (!request) {
-      for (const d of destinations) {
-        if (d.id !== state.highlight) choice(d.label, () => ask(d.label, d));
-      }
-    }
-    log.append(choices);
-    busy();
-    showPanel(state.open);
-  }
-  function reply(text) {
-    state.messages.push({ role: 'guide', text });
-  }
-  async function ask(value, selection, timing) {
-    const text = value.trim().slice(0, 500);
-    if (!text || request || micState !== 'idle') return;
-    if (/sk-or-[a-zA-Z0-9_.-]{8,}/.test(text)) {
-      tip('Keep API keys out of the conversation. Use the settings button to connect.');
-      busy();
-      return;
-    }
-    removeSpot();
-    tip('');
-    state.messages.push({ role: 'user', text });
-    let matched = selection || matchDestination(text, destinations, state.current);
-    state.current = '';
-    let detail = '';
-    if (!matched && resolve) {
-      const pending = request = new AbortController();
-      render();
-      tip('Checking destinations with ' + modelName + '…');
-      const start = performance.now();
-      let failed = false;
-      try {
-        const id = await resolve(text, { signal: pending.signal });
-        matched = routes.get(id);
-      } catch { failed = true; }
-      if (request !== pending) return;
-      request = undefined;
-      detail = failed ? 'AI matching is unavailable. Check your key or pick a task.' :
-        modelName + (matched ? ' matched' : ' found no clear match') + ' in ' + Math.round(performance.now() - start) + ' ms';
-    }
-    if (matched) {
-      state.current = matched.id;
-      reply(matched.intro || 'I can show you where to do that on the ' + matched.page + ' page.');
-    } else reply('Which of these tasks did you mean? I can guide you through any of them.');
-    save();
-    render();
-    if (timing?.stoppedAt) {
-      const draft = timing.firstDraft ? 'Listening to draft ' + ((timing.firstDraft - timing.listeningAt) / 1000).toFixed(1) + ' s · ' : '';
-      const elapsed = Math.round(performance.now() - timing.stoppedAt);
-      detail = draft + 'Stop to reply ' + elapsed + ' ms' + (detail ? '\n' + detail : '');
-    }
-    tip(detail);
-  }
-
-  function here(item) {
-    return location.pathname === item.url.pathname && location.search === item.url.search;
-  }
-  function go(item) {
-    state.highlight = item.id;
-    state.arrived = false;
-    save();
-    if (here(item)) arrive();
-    else location.assign(item.url.href);
-  }
   function removeSpot() {
+    layout.disconnect();
+    removal.disconnect();
     target = undefined;
     spot.hidden = true;
     state.highlight = '';
     state.arrived = false;
   }
+  const layout = new ResizeObserver(position);
+  const removal = new MutationObserver(() => {
+    if (target && !target.isConnected) {
+      removeSpot();
+      if (bar.dataset.state === 'idle') hideFeedback();
+    }
+  });
   function position() {
     if (!target) return;
+    if (!target.isConnected) { removeSpot(); return; }
     const r = target.getBoundingClientRect();
     spot.hidden = !r.width || !r.height || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth;
     Object.assign(spot.style, {
       top: r.top - 6 + 'px', left: r.left - 6 + 'px',
       width: r.width + 12 + 'px', height: r.height + 12 + 'px',
     });
-    spot.classList.toggle('up', r.bottom > innerHeight - 55);
-    spot.classList.toggle('left', r.right < 140);
-    spot.classList.toggle('side', innerWidth >= 800 && r.right < innerWidth - 135);
-    spot.classList.toggle('compact', innerWidth < 800);
   }
-  function arrive() {
-    const item = routes.get(state.highlight);
-    if (item && here(item)) {
-      const matches = [...document.querySelectorAll('[data-guide="' + item.id + '"]')].filter(el =>
-        el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
-      if (matches.length === 1) {
-        target = matches[0];
-        if (!state.arrived) reply(item.hint);
-        state.arrived = true;
-        target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-        position();
-      } else {
-        removeSpot();
-        reply('I couldn’t locate that control here. It may be unavailable for this account.');
-      }
-    } else removeSpot();
-    render();
-    if (target && state.open) {
-      const p = panel.getBoundingClientRect(), r = target.getBoundingClientRect();
-      if (r.right > p.left - 16 && r.bottom > p.top - 55) showPanel(false);
+  function here(item) {
+    return location.pathname === item.url.pathname && location.search === item.url.search;
+  }
+  function highlight(item, result) {
+    const matches = item.element ? [item.element] : [...document.querySelectorAll('[data-guide="' + item.id + '"]')].filter(el =>
+      el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+    if (matches.length !== 1) {
+      removeSpot();
+      show('That control is unavailable here.');
+      return;
     }
-    if (item) save();
+    target = matches[0];
+    layout.observe(target);
+    removal.observe(document.body, { childList: true, subtree: true });
+    target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    position();
+    if (!state.arrived) {
+      state.arrived = true;
+      show(result || item.hint || 'Highlighted “' + item.name + '”', false, true);
+    }
   }
+  function restore() {
+    removeSpot();
+    page?.scan();
+    state = session.read();
+    let item = page ? page.items.find(i => i.id === state.highlight) : routes.get(state.highlight);
+    if (page?.consume()) {
+      const previous = state.messages.findLast(m => m.role === 'user');
+      if (previous) item = page.followUp(previous.text);
+      state.current = state.highlight = item?.id || '';
+      state.arrived = false;
+    }
+    if (item && (page || here(item))) {
+      const firstVisit = !state.arrived;
+      highlight(item);
+      if (firstVisit) session.save(state);
+    } else removeSpot();
+  }
+  async function run(value, choice, timing) {
+    const text = value.trim().slice(0, 500);
+    if (!text || request) return;
+    close();
+    if (/sk-or-[a-zA-Z0-9_.-]{8,}/.test(text)) return show('Enter API keys in settings only.');
+    if (/^(?:cancel|never ?mind|stop|forget it)\W*$/i.test(text)) return;
+    if (/\b(?:do not|don['’]?t|never|cancel)\b/i.test(text)) return show('Cancelled. Nothing changed.');
+    const current = state.current;
+    removeSpot();
+    state.messages.push({ role: 'user', text });
+    state.current = '';
+    const pending = request = new AbortController();
+    const start = performance.now();
+    const times = [];
+    const models = [];
+    let item, failed, direct;
+    try {
+      if (page) {
+        if (resolve && !choice) mode('resolving');
+        ({item, failed, direct} = await page.find({
+          text, choice, current, resolve, signal: pending.signal,
+          onModel(name) {
+            if (request !== pending) return;
+            if (!models.includes(name)) models.push(name);
+            $('.stage-title').textContent = 'Finding with ' + name + '…';
+          },
+          beforeNavigation() {
+            mode('resolving');
+            session.save(state);
+          },
+        }));
+      } else {
+        const match = choice || matchDestination(text, destinations, current);
+        item = routes.get(match?.id);
+        if (!item && resolve) {
+          mode('resolving');
+          const choices = destinations.map(({id, label}) => ({id, label}));
+          item = routes.get(await resolve(text, { signal: pending.signal, choices }));
+        }
+      }
+    } catch { failed = true; }
+    if (request !== pending) return;
+    if (resolve && !choice && bar.dataset.state === 'resolving') {
+      times.push((failed ? 'Local fallback' : models.join(' → ') || modelName) + ' · ' + Math.round(performance.now() - start) + ' ms');
+    }
+    request = undefined;
+    mode('idle');
+    if (timing?.stoppedAt) {
+      times.unshift('Stop to result ' + Math.round(performance.now() - timing.stoppedAt) + ' ms');
+      if (timing.firstDraft) times.unshift('First draft ' + ((timing.firstDraft - timing.listeningAt) / 1000).toFixed(1) + ' s');
+    }
+    latency = times.join(' · ');
+    state.current = state.highlight = item?.id || '';
+    if (!item) {
+      session.save(state);
+      show(failed ? 'AI unavailable. Choose a task.' : 'Which task did you mean?', true);
+      return;
+    }
+    if (!page && !here(item)) {
+      session.save(state);
+      location.assign(item.url.href);
+      return;
+    }
+    // Only the owner can implement an action. Never forward a model decision
+    // or a restored session as an instruction to act.
+    let result;
+    try {
+      if (page && direct) result = perform?.(item.element, text);
+      highlight(item, result);
+    } catch {
+      removeSpot();
+      show('Couldn’t open that task. Try again.');
+    }
+    session.save(state);
+  }
+
   function clear() {
-    cancel();
+    close();
     removeSpot();
     state = session.clear();
-    resumed = false;
-    state.open = true;
-    input.value = '';
-    render();
-    $('footer').textContent = notice();
+    latency = '';
+    show('Session cleared.', false, true);
   }
-  $('form').onsubmit = e => {
-    e.preventDefault();
-    const text = input.value;
-    input.value = '';
-    ask(text);
+  function renderChoices() {
+    const choices = $('.choices');
+    choices.replaceChildren();
+    for (const item of page ? page.suggestions() : destinations) {
+      const button = document.createElement('button');
+      button.textContent = item.short || item.name || item.label;
+      button.onclick = () => run(item.name || item.label, item);
+      choices.append(button);
+    }
+  }
+  $('.talk').onclick = open;
+  $('.keyboard').onclick = () => {
+    mode('typing');
+    show('Try a command', true);
+    input.focus({ preventScroll: true });
   };
-  input.oninput = busy;
-  $('.launch').onclick = $('.teaser').onclick = open;
+  $('.type').onsubmit = e => {
+    e.preventDefault();
+    run(input.value);
+  };
+  input.oninput = () => { $('.send').disabled = !input.value.trim(); };
+  if (personalKey) onSettings = setupMatching(root, setResolver, events.signal);
+  $('.settings').onclick = () => {
+    hideFeedback();
+    onSettings?.();
+  };
+  $('.finish').onclick = () => voice?.stop();
   $('.reset').onclick = clear;
-  $('.close').onclick = close;
+  $('.cancel').onclick = close;
+  $('.dismiss').onclick = close;
   $('.spot button').onclick = () => {
     removeSpot();
-    save();
-    render();
+    session.save(state);
+    hideFeedback();
   };
-  root.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && state.open) close();
-  });
+
   const { signal } = events;
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && (bar.dataset.state !== 'idle' || !feedback.hidden)) close();
+  }, { signal });
   window.addEventListener('resize', position, { signal });
   window.addEventListener('scroll', position, { capture: true, passive: true, signal });
-  window.addEventListener('pagehide', cancel, { signal });
-  window.addEventListener('pageshow', event => {
-    if (event.persisted) {
-      removeSpot();
-      state = session.read();
-      resumed = !!state.messages.length;
-      arrive();
-    }
-  }, { signal });
-  setMic('idle');
-  arrive();
-  return { open, close, clear, setResolver, destroy() { cancel(); events.abort(); host.remove(); } };
+  window.addEventListener('pagehide', () => { close(); voice?.destroy(); voice = undefined; }, { signal });
+  window.addEventListener('pageshow', event => { if (event.persisted) restore(); }, { signal });
+  window.addEventListener('popstate', () => { close(); restore(); }, { signal });
+  setResolver(resolve);
+  mode('idle');
+  restore();
+  return { open, close, clear, setResolver, destroy() {
+    close();
+    removeSpot();
+    voice?.destroy();
+    events.abort();
+    host.remove();
+  } };
 }
