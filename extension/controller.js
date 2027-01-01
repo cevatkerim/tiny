@@ -419,7 +419,10 @@ async function run(value, timing, shortcut) {
       signal.throwIfAborted();
       selected = item.id;
       const follow = item.canOpen ? async () => {
-        if (!await send(live, 'follow', { id: item.id }).catch(() => false)) response('Rescan the page and try again.');
+        // Use the current scan for authorization and the original highlight
+        // for identity. Never reselect a link by its label after a refresh.
+        if (!await send(page, 'follow', { id: item.id, highlightToken: live.token }).catch(() => false) &&
+            onFollow === follow) response('Rescan the page and try again.');
       } : null;
       finish((item.possible ? 'Possible match · ' : 'Highlighted ') + '“' + item.name + '”', 'action',
         item.kind === 'article' ? 'Open article' : item.indexed ? 'Open page' : 'Open link', follow);

@@ -131,6 +131,8 @@ function install() {
   });
   const reader = linkedReader();
   const scan = () => discover(document, { includeLinks: true });
+  const sameItem = (a, b) => a.id === b.id && a.element === b.element &&
+    a.label === b.label && a.name === b.name && a.href === b.href;
   const canOpen = item => !item.aliases?.length && !!item.href && !item.current && item.href !== location.href && !actionLink(item) &&
     (!!item.articleRoute || !!safeRoute(item.href, location.origin) ||
       validLink(item, new URL(item.href).pathname));
@@ -234,6 +236,7 @@ function install() {
     }
     if (request.op === 'clear') {
       remove?.();
+      if (snapshot) snapshot.highlighted = null;
       return true;
     }
     if (location.href !== request.href || document.hidden) return null;
@@ -243,8 +246,14 @@ function install() {
       watchRoute();
       const items = scan();
       const index = controls.scan(items, request.names);
+      // An infinite feed can refresh the scan before the visitor confirms
+      // a link. Carry the highlight only while the original node survives.
+      const previous = !snapshot?.stale && snapshot?.scanner === request.scanner && snapshot?.highlighted;
+      const highlighted = previous && index.items.some(item => sameItem(item, previous.item) && canOpen(item))
+        ? previous : null;
+      if (previous && !highlighted) remove?.();
       snapshot = { token: request.token, href: location.href, items, targets: index.targets, sequence: 0,
-        scanner: request.scanner, scanId: request.scanId };
+        scanner: request.scanner, scanId: request.scanId, highlighted };
       const projected = index.items.map(item => ({
         id: item.id, name: item.name, kind: item.kind, label: item.label,
         caption: !!item.caption, toolbar: !!item.toolbar,
@@ -274,6 +283,7 @@ function install() {
       return true;
     }
     const target = snapshot.targets.get(request.id);
+    if (request.op === 'highlight') snapshot.highlighted = null;
     if (target) {
       if (!controls.validate(target) || request.op === 'follow' && target.item.aliases.length) return null;
       if (target.item.caption) {
@@ -281,11 +291,16 @@ function install() {
       }
     }
     const old = snapshot.items.find(it => it.id === request.id);
-    const item = old && scan().find(it => it.id === old.id && it.element === old.element &&
-      it.label === old.label && it.name === old.name && it.href === old.href);
+    const item = old && scan().find(it => sameItem(it, old));
     if (!item || (!target && !['article','heading'].includes(item.kind))) return null;
-    if (request.op === 'highlight') return highlight(item.element, !!target);
+    if (request.op === 'highlight') {
+      const shown = highlight(item.element, !!target);
+      if (shown && canOpen(item)) snapshot.highlighted = { token: request.token, item };
+      return shown;
+    }
     if (request.op === 'follow' && canOpen(item)) {
+      if (request.highlightToken && (snapshot.highlighted?.token !== request.highlightToken ||
+          !sameItem(item, snapshot.highlighted.item))) return null;
       // Only a validated link URL. Never invoke arbitrary application handlers.
       location.assign(item.href);
       return true;
