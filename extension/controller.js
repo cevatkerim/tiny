@@ -406,8 +406,13 @@ async function run(value, timing, shortcut) {
   let query = shortcut ? text : searchRequest(text, language);
   const action = !shortcut && value.trim().length <= 500 && (browsingAction(text) || spokenAction(text, language));
   const target = !shortcut && !action && spokenTarget(text, language);
+  const named = target ? target.names.map(name => 'highlight ' + name + (['button', 'link', 'tab'].includes(target.kind) ? ' ' + target.kind : '')) : [];
+  // “Messaging e tıkla” means the control on the page, not a similar field.
+  const pressable = target ? current.items.filter(i => i.kind !== 'field') : [];
+  const pressed = named.some(name => matchControls(name, pressable).matches.length) ||
+    target?.verb === 'click' && nearControl(target.names, pressable);
   // A message someone dictates may contain “don't”. Check for a form first.
-  const maybeForm = !shortcut && !action && mayBeForm(text);
+  const maybeForm = !shortcut && !action && !pressed && mayBeForm(text);
   const declined = /\b(?:do not|don['’]?t|never|cancel)\b/i.test(text);
   if (declined && !maybeForm) return response('Cancelled.');
   const turn = results && !shortcut &&
@@ -468,7 +473,6 @@ async function run(value, timing, shortcut) {
       selected = '';
       return await browse(current, action, key, signal, finish);
     }
-    const named = target ? target.names.map(name => 'highlight ' + name + (['button', 'link', 'tab'].includes(target.kind) ? ' ' + target.kind : '')) : [];
     // Refresh on every spoken/typed command. For row clicks retain the old
     // snapshot so stale controls fail revalidation instead of being retargeted.
     const live = shortcut ? current : await inspect(active, [...new Set([query, ...named].flatMap(controlNames))]);

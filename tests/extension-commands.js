@@ -12,7 +12,7 @@ try {
   site.context().setDefaultTimeout(10000);
   await site.route(siteOrigin + '/**', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html>
     <title>Feed</title><nav><a href="/feed">Home</a><a href="/network">My Network</a><a href="/messaging">Messaging</a><a href="/settings">Settings</a></nav>
-    <main style="height:5000px"><button id="details">Details</button></main>
+    <main style="height:5000px"><button id="details">Details</button><form><label>Message <input name="message"></label><label>City <input name="city"></label></form></main>
     <script>window.clicked = 0; document.querySelector('#details').onclick = () => window.clicked++;</script>` }));
   await site.reload();
   await app.activate(true);
