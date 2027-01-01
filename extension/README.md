@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.4
+# Tiny Assistant browser extension 0.9.5
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -54,7 +54,7 @@ The following walkthrough uses Chrome. Firefox and Safari run local search in a 
 
 ### Try Kev in Safari
 
-Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.4 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
+Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.5 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
 
 1. Enable Tiny on [Meridian without the embedded bar](https://tiny-guide-reading-room.k-324.workers.dev/). Leave OpenRouter disconnected and **Search by meaning** off for this test.
 2. Open **Debug → Commands**. With **Use Kev** checked, type **“Search”**. The direct match should highlight Search without loading Kev.
@@ -125,6 +125,7 @@ The first time you choose **Talk to Tiny** in a new language, Tiny shows the siz
 | --- | --- |
 | Say a label or words from a headline | Every language, including scripts without spaces such as Chinese, Japanese and Thai. Words must match the page. Small differences in word endings are accepted. |
 | Requests such as “Busca el artículo sobre…” or “Ayarlar'ı aç” | Common phrases in [about 40 languages](../engine/phrases.js). They highlight a match. In other languages, say the label or topic alone. |
+| [Filling in a form](#fill-in-a-form) | English and 41 more languages, listed below. |
 | Opening links, clicking, scrolling and other [browsing commands](#browsing-commands) | English, German, French, Spanish, Italian and Turkish. |
 | Search by meaning, Kev and intent matching | Work best in English. |
 | Auto-detect | English, Russian and Ukrainian only. |
@@ -166,7 +167,7 @@ Tiny rechecks the page and target before acting. If the feed updates while you r
 
 ### Fill in a form
 
-Say or type these in English. Tiny names the focused field above the bar and adds a faint yellow glow to each field it fills.
+Say or type these in English, or in your [spoken language](#form-commands-in-other-languages). Tiny names the focused field above the bar and adds a faint yellow glow to each field it fills.
 
 | What you say | What happens |
 | --- | --- |
@@ -182,9 +183,20 @@ After “let’s fill the form”, “focus on” or “dictate”, Tiny waits 2
 
 Tiny never fills in or reads a password field, never chooses a file and never submits the form. It can read what other fields already contain to work out what they are for. That happens on your device. The command log shows field names only for recognized form commands. Custom dropdowns without a native field, closed shadow roots and cross-origin frames aren’t supported. Check the values before you submit.
 
+#### Form commands in other languages
+
+Choose the language under **Spoken language**, then say the same things in it: “Vorname ist Jörg”, “Sonraki alan İzmir olsun” or “次の日付フィールドで2027年1月31日を選択して”. English form commands keep working too. Tiny’s own messages stay in English.
+
+- **Supported:** Arabic, Azerbaijani, Bengali, Belarusian, Bosnian, Bulgarian, Cantonese, Chinese, Croatian, Czech, Danish, Dutch, Finnish, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Macedonian, Malay, Norwegian, Persian, Polish, Portuguese, Romanian, Russian, Serbian, Slovak, Slovenian, Spanish, Swedish, Thai, Turkish, Ukrainian, Urdu and Vietnamese.
+- **Not yet:** every other spoken language. For those, type the command in English or switch **Spoken language** to English.
+- **Labels:** Tiny matches the words on the page and about 20 common labels, such as first name or city, between your language and English. Matching other labels by meaning works best in English.
+- **Auto-detect** uses the language it detected.
+
+The [vocabulary](../engine/form-words.js) has had no review by native speakers. Corrections are welcome.
+
 ### Browsing commands
 
-Say or type these commands in the 0.9.4 extension test builds. They also work in German, French, Spanish, Italian and Turkish when that is the spoken language. [See the other languages](#browsing-commands-in-other-languages). A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
+Say or type these commands in the 0.9.5 extension test builds. They also work in German, French, Spanish, Italian and Turkish when that is the spoken language. [See the other languages](#browsing-commands-in-other-languages). A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
 
 | Command | What happens |
 | --- | --- |

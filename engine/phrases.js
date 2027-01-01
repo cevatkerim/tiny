@@ -142,3 +142,16 @@ export function searchRequest(text, language) {
   if (p.suffix) subject = subject.replace(/'\p{L}{1,4}$/u, '');
   return kind ? 'highlight ' + subject + ' ' + kind : 'find ' + subject;
 }
+
+// “Where is …” and “show …” ask for something on the page. They never fill it.
+const asking = { ru: 'где|найди|найти|покажи|открой|что такое|что|кто|как|когда|почему', uk: 'де|знайди|знайти|покажи|відкрий|що таке|що|хто|як|коли|чому' };
+// Polite or shared words in `ask` that a form command can also start with.
+const shared = new Set('bana|mənə|मुझे|कृपया|مجھے|براہ کرم|আমাকে|请|請|帮我|幫我|唔該|幫我|去|제발|ช่วย|ไปที่|đi đến|đi tới|ve a|ir a|vai para|vá para|ir para|vai a|vai al|vai alla|vai alle|va à|va sur|aller à|gehe zu|geh zu|ga naar|gå til|gå till|przejdź do|idź do|přejdi na|jdi na|prejdi na|choď na|mergi la|du-te la|siirry|πήγαινε|πήγαινε στο|πήγαινε στη|отиди на|отиди в|иди на|idi na|pojdi na|оди на|перайдзі на|pergi ke|اذهب إلى|انتقل إلى|برو به|לך אל|עבור אל|ich möchte|ik wil'.split('|').map(foldLabel));
+const finders = new Map();
+export function asksToFind(text, language) {
+  const base = String(language || '').split(/[-_]/)[0].toLowerCase(), p = profile(language);
+  if (!finders.has(base)) finders.set(base, (asking[base] ? list(asking[base]) : p?.ask || []).filter(w => !shared.has(w)));
+  const plain = foldLabel(text).trim().replace(punctuation, '').replace(/^[¿¡\s]+/, '');
+  return before(plain, finders.get(base), p?.joined) !== null ||
+    after(plain, [...p?.asked || [], ...p?.on || []], p?.joined) !== null;
+}

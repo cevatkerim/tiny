@@ -172,7 +172,7 @@ async function listen(download) {
   }
   downloading = pack ? speechLanguages[language] : '';
   voice ??= createVoice({
-    isLong: text => spokenTarget(text, spoken || prefs.language)?.verb !== 'click' && continuesSpeaking(text),
+    isLong: text => spokenTarget(text, spoken || prefs.language)?.verb !== 'click' && continuesSpeaking(text, spoken || prefs.language),
     onState(next) {
       if (next === 'loading' && downloading) response('Downloading ' + downloading + '…');
       if (next === 'permission' && downloading) response('');
@@ -412,7 +412,7 @@ async function run(value, timing, shortcut) {
   const pressed = named.some(name => matchControls(name, pressable).matches.length) ||
     target?.verb === 'click' && nearControl(target.names, pressable);
   // A message someone dictates may contain “don't”. Check for a form first.
-  const maybeForm = !shortcut && !action && !pressed && mayBeForm(text);
+  const maybeForm = !shortcut && !action && !pressed && mayBeForm(text, language);
   const declined = /\b(?:do not|don['’]?t|never|cancel)\b/i.test(text);
   if (declined && !maybeForm) return response('Cancelled.');
   const turn = results && !shortcut &&
@@ -435,7 +435,7 @@ async function run(value, timing, shortcut) {
     try {
       const active = await activeSite();
       if (active?.tabId === current.tabId && active.href === current.href) {
-        form = await planForm(value.trim().slice(0, 4000), current, texts => library.meanings(texts), !!timing);
+        form = await planForm(value.trim().slice(0, 4000), current, texts => library.meanings(texts), !!timing, language);
         if (form?.unclear !== undefined) ({ unclear } = form), form = null;
       }
     } catch { /* The page changed. The steps below report it. */ }

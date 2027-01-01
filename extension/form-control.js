@@ -1,7 +1,6 @@
 // Carry out spoken form commands through the page adapter. Values stay out of
 // the command log, and no step here can reach a model provider.
-import { nearest, parseForm, resolveSteps } from '../engine/form-fill.js';
-import { coerce } from '../engine/form-values.js';
+import { coerceSpoken, nearest, parseForm, resolveSteps } from '../engine/form-fill.js';
 import { send } from './bridge.js';
 
 const quote = text => '“' + text + '”';
@@ -16,27 +15,28 @@ const refused = {
   rejected: field => 'The site didn’t accept the value for ' + title(field) + '.',
 };
 
-export async function planForm(text, page, embed, voice) {
+export async function planForm(text, page, embed, voice, language) {
   const scan = await send(page, 'fields');
   if (!scan?.fields?.length) return null;
   const { fields, current } = scan;
-  const parsed = parseForm(text, fields, voice);
+  const parsed = parseForm(text, fields, voice, language, fields.some(f => f.id === current));
   if (!parsed) return null;
   const meaning = texts => embed(texts).catch(() => texts.map(() => [1, 0]).map((v, i) => i ? [0, 1] : v));
-  const steps = await resolveSteps(parsed.steps, fields, current, meaning);
+  const steps = await resolveSteps(parsed.steps, fields, current, meaning, language);
   // Without clear form wording, only a field that fits makes this a form command.
   // Something like “X is Y” may still hold a personal value, so say so and
   // let the caller keep the text away from an optional cloud model.
   if (!parsed.sure && steps.some(step => !step.field)) return { unclear: true };
   const labels = [...new Set(steps.filter(s => s.field).map(s => title(s.field)))];
   const log = (parsed.filling ? 'Fill the form' : 'Form command') + (labels.length ? ' · ' + labels.join(', ') : '') + ' (values hidden)';
-  return { ...parsed, steps, fields, meaning, log };
+  return { ...parsed, language, steps, fields, meaning, log };
 }
 
 function missing({ where, target, self }) {
   if (self !== undefined) return 'I couldn’t tell which field part of that belongs to.';
   if (!where) return target ? 'I couldn’t find a field for ' + quote(target.trim().slice(0, 60)) + '.' : 'I couldn’t find a matching choice. Name the field too.';
   if (/^(?:this|that|current|same|focused|it)$/.test(where.order)) return 'Choose a field first. Try “focus on” and its name.';
+  if (where.order === 'only') return 'There’s no ' + where.noun + ' here.';
   return 'There’s no ' + [where.order, where.noun || 'field'].join(' ') + ' here.';
 }
 
@@ -77,10 +77,10 @@ export async function runForm(plan, page, { signal, voice }) {
       }
       request.value = '';
     } else if (op === 'append' && field.kind === 'text') {
-      request = { ...request, value: raw.trim().replace(/^["“”'‘’]+\s*|\s*["“”'‘’]+([.!?]?)$/g, '$1'), append: true };
+      request = { ...request, value: raw.trim().replace(/^["“”„«»'‘’「」『』]+\s*|\s*["“”„«»'‘’「」『』]+([.!?。！？]?)$/g, '$1'), append: true };
       if (!request.value) { problems.push('I didn’t catch what to dictate.'); continue; }
     } else {
-      const value = coerce(field, raw, { voice });
+      const value = coerceSpoken(field, raw, { voice, language: plan.language });
       if (value.missing) {
         const index = await nearest(raw.trim(), field.options.map(o => o.label), plan.meaning);
         signal.throwIfAborted();

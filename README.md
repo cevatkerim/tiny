@@ -51,7 +51,7 @@ Use Tiny on sites you choose, even if they haven’t installed the widget. Pick 
 
 In a web app, ask **“Where can I see my messages?”** to highlight **Messaging**, **Messages** or **Inbox**. **“Open Notifications”** follows a unique, eligible same-site navigation link. If Tiny can only verify a visible toolbar caption, it highlights it for you to click. **“Find an article about notifications”** searches content. [How label matching works](extension/README.md#web-app-navigation).
 
-In the **0.9.4 extension test builds**, say or type **“Go back”**, **“Go forward”**, **“Reload the page”**, **“Scroll down”** or **“Zoom to 150%”** in English, German, French, Spanish, Italian or Turkish. **“Take a screenshot”** opens a local preview. Save it with **Save PNG**. After checking a highlight, say **“Click it”** to activate an eligible target or **“Right click”** to request the site’s own menu. [Commands and limits](extension/README.md#browsing-commands).
+In the **0.9.5 extension test builds**, say or type **“Go back”**, **“Go forward”**, **“Reload the page”**, **“Scroll down”** or **“Zoom to 150%”** in English, German, French, Spanish, Italian or Turkish. **“Take a screenshot”** opens a local preview. Save it with **Save PNG**. After checking a highlight, say **“Click it”** to activate an eligible target or **“Right click”** to request the site’s own menu. [Commands and limits](extension/README.md#browsing-commands).
 
 Open **Debug → Controls** to see which controls Tiny found or skipped and why. Search by name or reason, then select a found row to highlight it. [Try the toolbar checks](extension/README.md#test-a-web-app-toolbar).
 
