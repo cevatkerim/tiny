@@ -316,6 +316,12 @@ async function arrive(current) {
 }
 
 async function browse(current, action, key, signal, finish) {
+  if (['back', 'forward', 'reload'].includes(action) || action.startsWith('zoom ')) {
+    const { tabId, windowId, documentId, href, token } = current;
+    const result = await broker('tabAction', { tabId, windowId, documentId, href, token, action });
+    if (!result) throw new Error();
+    return finish(result.message, result.acted ? 'action' : 'result');
+  }
   if (action === 'click' || action === 'context') {
     if (!key) return finish('Highlight a link or button first.');
     const outcome = await send(current, 'interact', { action, key });

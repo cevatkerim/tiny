@@ -2,6 +2,7 @@ import { displayKey, siteAccess, sessionStorageFor } from './site-access.js';
 import { speechSettings } from '../engine/languages.js';
 import { bindBroker } from './bridge.js';
 import { captureTab, takePreview } from './capture-tab.js';
+import { tabAction } from './tab-actions.js';
 
 // No blanket site access. A temporary grant or a saved site plus Chrome's
 // matching optional host permission is required for the active document.
@@ -142,6 +143,11 @@ async function fromController(msg) {
     const site = await active();
     if (!site || site.tabId !== tabId || site.href !== (request?.href ?? msg.href)) return;
     if (msg.windowId !== undefined && msg.windowId !== site.windowId) return;
+    if (msg.op === 'tabAction') {
+      const { token, href, windowId, action } = msg;
+      return tabAction(chrome.tabs, tabId, action, () => fromController({ op: 'page', tabId, documentId, windowId,
+        request: { op: 'tabReady', token, href } }).catch(() => false), !import.meta.env.EVENT_PAGE);
+    }
     if (msg.op === 'capture') {
       const { token, href, key, windowId } = msg;
       return captureTab(site, () => fromController({ op: 'page', tabId, documentId, windowId,

@@ -19,7 +19,7 @@ Describe the button or page you need. Tiny Assistant highlights a match so you c
 
 On a news page, try “Show me something about spacewalks.” Choose Open article to read the match. On an enabled site, Tiny also remembers eligible page paths and visible labels for the session so you can find controls you saw earlier.
 
-Try “Scroll down” in English. After reviewing a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests the site’s own menu. Sites can ignore clicks or respond by changing data.
+Try “Go back”, “Go forward”, “Reload”, “Zoom in”, “Reset zoom” or “Scroll down” in English. After reviewing a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests the site’s own menu. Sites can ignore clicks or respond by changing data.
 
 “Take a screenshot” opens a local preview of the visible tab. Check for private details before choosing Save PNG or Close. Tiny never uploads or automatically saves the image.
 

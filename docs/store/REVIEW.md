@@ -4,7 +4,7 @@
 
 Use desktop Chrome 116 or later. No sign-in, API key, paid service or microphone is needed for the typing tests. Visit https://tiny-guide-reading-room.k-324.workers.dev/ and open Tiny Assistant from the toolbar. Uncheck Remember this site, then turn on Enable on this site. Use the keyboard icon in the bottom bar to enter “Show me something about spacewalks.” The first headline is highlighted. Choose Open article to read it.
 
-Return to the homepage. Type “Scroll down” and “Scroll to top.” Enter “Highlight Search” and verify that the menu stays closed. Within 20 seconds, enter “Click it” to open the topic menu. Enter “Take a screenshot” and choose Close in the local preview. No image should save automatically. If capture is denied, click Tiny’s toolbar icon in the same tab and retry.
+After visiting two pages in this tab, try “Go back”, “Go forward” and “Reload”. Try “Zoom in” and “Reset zoom”. Return to the homepage. Type “Scroll down” and “Scroll to top.” Enter “Highlight Search” and verify that the menu stays closed. Within 20 seconds, enter “Click it” to open the topic menu. Enter “Take a screenshot” and choose Close in the local preview. No image should save automatically. If capture is denied, click Tiny’s toolbar icon in the same tab and retry.
 
 In the same tab, visit https://tiny-guide-reading-room.k-324.workers.dev/help. In the popup, enable Search by meaning, then Prefetch linked pages. Open the debug panel and wait for Prefetch to show 9 ready. Ask “How do I recover a deleted file?” Tiny highlights Version history. No guide opens until you choose Open page.
 

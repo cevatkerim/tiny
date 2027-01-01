@@ -5,8 +5,9 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
+import demo from '../examples/reading-room.mjs';
 
-const extension = resolve('dist/extension');
+const extension = resolve(process.env.EXTENSION_DIR || 'dist/extension');
 const context = await chromium.launchPersistentContext('', {
   executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
   headless: true,
@@ -56,7 +57,8 @@ try {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const id = new URL(worker.url()).hostname;
   const url = 'https://app.test/';
-  await context.route(/^https?:/, route => route.request().url() === url ? route.fulfill({
+  const details = url + 'details';
+  await context.route(/^https?:/, route => [url, details].includes(route.request().url()) ? route.fulfill({
     contentType: 'text/html',
     body: `<!doctype html>
       <style>body { margin: 0; height: 300vh; background: linear-gradient(white 100vh, #1869b6 100vh) }</style>
@@ -88,6 +90,42 @@ try {
     await page.keyboard.type(command);
     await page.keyboard.press('Enter');
   }
+
+  // Traverse two SPA entries without replacing the document. Reload must
+  // create a fresh document at the same URL with the temporary grant intact.
+  await page.evaluate(href => {
+    window.originalDocument = true;
+    history.pushState({}, '', href);
+  }, details);
+  await type('Back');
+  await page.waitForURL(url);
+  assert.ok(await page.evaluate(() => window.originalDocument));
+  await type('Forward');
+  await page.waitForURL(details);
+  assert.ok(await page.evaluate(() => window.originalDocument));
+  await Promise.all([page.waitForEvent('load'), type('Reload')]);
+  assert.equal(page.url(), details);
+  assert.equal(await page.evaluate(() => window.originalDocument), undefined);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType('navigation')[0].type), 'reload');
+
+  // Read the browser's own zoom factor, independent of page styles or feedback.
+  const tabId = await worker.evaluate(async () =>
+    (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0].id);
+  const zoom = () => worker.evaluate(id => chrome.tabs.getZoom(id), tabId);
+  const initial = await zoom();
+  for (const [command, expected] of [
+    ['Zoom to 150%', factor => Math.round(factor * 100) === 150],
+    ['Zoom in', factor => factor > initial],
+    ['Zoom out', factor => factor < initial],
+  ]) {
+    await type(command);
+    await until(async () => expected(await zoom()), command + ' did not set the requested tab zoom');
+    const settings = await worker.evaluate(id => chrome.tabs.getZoomSettings(id), tabId);
+    assert.equal(settings.scope, 'per-tab', 'Zoom must not change the default for the whole site');
+    await type('Reset zoom');
+    await until(async () => await zoom() === initial, 'Reset zoom did not restore the browser default');
+  }
+  console.log('Native Chrome Back, Forward, Reload and zoom controls passed.');
 
   const ring = page.locator('[data-tiny-guide-highlight]');
   await type('View details');
@@ -129,4 +167,24 @@ try {
   await preview.locator('#status').filter({ hasText: 'unavailable' }).waitFor();
   assert.ok(await canvas.isHidden());
   console.log('Native Chrome popup, explicit click, context menu, scroll and local screenshot preview passed.');
+
+  if (await worker.evaluate(() => chrome.runtime.getManifest().name.endsWith(' · Kev'))) {
+    // Load the same local sample and paraphrase as the Safari acceptance test.
+    // The model must leave Search closed until a separate click command.
+    await preview.close();
+    await page.bringToFront();
+    const body = await demo.fetch(new Request(url)).text();
+    await page.route(url, route => route.fulfill({ contentType: 'text/html;charset=UTF-8', body }));
+    await page.goto(url);
+    await type('I want to look up keywords');
+    await ring.waitFor({ timeout: 95000 });
+    const target = await page.getByRole('button', { name: 'Search' }).boundingBox();
+    const highlight = await ring.boundingBox();
+    assert.ok(Math.abs(highlight.x - target.x + 5) < 1 && Math.abs(highlight.y - target.y + 5) < 1);
+    const topics = page.locator('#topics');
+    assert.ok(await topics.isHidden());
+    await type('Click it');
+    await topics.waitFor();
+    console.log('Native Chrome Kev highlighted Search and waited for an explicit click.');
+  }
 } finally { await context.close(); }

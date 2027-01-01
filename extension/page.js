@@ -314,6 +314,11 @@ function install() {
       return request.controlReport ? { items: projected, controls: index.report } : projected;
     }
     if (!snapshot || snapshot.stale || snapshot.token !== request.token || snapshot.href !== location.href) return null;
+    if (request.op === 'tabReady') {
+      remove?.();
+      snapshot.highlighted = null;
+      return true;
+    }
     if (request.op === 'interact' && ['click', 'context'].includes(request.action)) return interact(request);
     if (request.op === 'scroll') {
       const element = outlined?.item.element;

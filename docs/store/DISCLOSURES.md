@@ -4,7 +4,7 @@ These are draft responses for the publisher. Review the current dashboard wordin
 
 ## Single purpose
 
-Help people browse websites they enable by voice or keyboard. They can find and activate eligible controls, scroll, review a local screenshot of the current view and search eligible pages indexed from the site.
+Help people browse websites they enable by voice or keyboard. They can find and activate eligible controls, go back or forward, reload, zoom, scroll, review a local screenshot of the current view and search eligible pages indexed from the site.
 
 ## Why each permission is needed
 

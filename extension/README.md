@@ -151,7 +151,16 @@ Say or type these English commands in the 0.9.3 extension test builds. A page la
 | “Click” or “Click it” | Tiny follows an eligible same-site link or sends a synthetic click to an eligible button, tab or menu item. |
 | “Right click” | Tiny sends a `contextmenu` event to the highlighted control. This can open a custom site menu. It cannot open the browser’s native menu. |
 | “Scroll down”, “Scroll up”, “Scroll to top” or “Scroll to bottom” | Tiny scrolls the page or a scrollable panel. |
+| “Back”, “Go back”, “Forward” or “Go forward” | Request one step in the active tab’s history. At either end the browser can leave the page unchanged. |
+| “Reload” or “Refresh the page” | Reload the active tab. Save any edits first. |
+| “Zoom in” or “Zoom out” | Move one step on the browser’s zoom scale. |
+| “Zoom to 150%” or “Zoom to 150 percent” | Request a specific zoom from 30% to 500%. Tiny reports the browser’s actual zoom. |
+| “Reset zoom” or “Zoom back to normal” | Ask for the browser default. Use “Zoom to 100%” to request exactly 100%. |
 | “Take a screenshot” | A local extension preview shows the visible part of the active tab. Choose **Save PNG** or **Close**. Nothing saves automatically. |
+
+These commands skip Kev and cloud matching. Speak one command at a time. If Tiny misses a short word, try “Please go back” or “Please zoom in”. If the site has a button named **Back**, use “Highlight Back” to find that button. To try browser navigation, visit two pages on the same enabled site, then try “Go back” and “Go forward”. Leaving the site can end the temporary grant. Tiny does not read the tab’s history or enable itself on other sites.
+
+Chrome uses [per-tab zoom](https://developer.chrome.com/docs/extensions/reference/api/tabs#type-ZoomSettingsScope). Firefox and Safari apply their own zoom preferences, which may affect other tabs on the same site. If a browser or another extension controls zoom, use the browser’s zoom menu.
 
 **Check the highlight before clicking.** Try “Highlight Search” on Meridian, then “Click it” while the gold outline is visible. Each highlight allows one click or right click within 20 seconds. Tiny rechecks the original target and skips replaced, covered or hidden controls, caption-only matches, fields, forms and obvious actions such as deleting an item. Sites can ignore synthetic events or use them to change data. Use these commands only on sites you trust.
 
@@ -221,7 +230,9 @@ Run `release:prepare` in a Git checkout. It creates `dist/extension/`, `dist/ext
 
 The [browser fixture](../tests/extension-fixture.js) simulates Chrome grants and a microphone, runs local models and mocks OpenRouter. Also check the native toolbar, permission prompts, tab changes and site changes in desktop Chrome.
 
-Run `npm run test:actions` for the [browsing command checks](../tests/extension-actions.js). With `CHROME_BIN` pointing to a full Chromium build supporting `Extensions.triggerAction`, `npm run test:native-actions` loads the extension in a disposable profile. It tests the actual toolbar grant, keyboard input, click and menu events, scrolling, screenshot pixels and PNG download on a synthetic page. Only the test browser enables extension debugging.
+Run `npm run test:actions` for the [browsing command checks](../tests/extension-actions.js). With `CHROME_BIN` pointing to a full Chromium build supporting `Extensions.triggerAction`, `npm run test:native-actions` loads the extension in a disposable profile. The test checks the actual toolbar grant, keyboard input, in-app history, reload, per-tab zoom, click and menu events, scrolling, screenshot pixels and PNG download on a synthetic page. Only the test browser enables extension debugging.
+
+Use `EXTENSION_DIR=dist/extension-kev npm run test:native-actions` for the Kev edition. This also runs “I want to look up keywords” on a local copy of Meridian and checks that Search opens only after “Click it”.
 
 ### Test Firefox and Safari builds
 

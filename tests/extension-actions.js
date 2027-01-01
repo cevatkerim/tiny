@@ -48,6 +48,36 @@ try {
   const highlight = label => ask(label, /Highlighted/);
   const stale = /highlight expired or changed/i;
   const manual = /manual click/;
+  // The Debug and voice windows on portable builds have their own tab ID.
+  // Commands must target the authorized site and bypass model inference.
+  await background.evaluate(portable => {
+    const tabs = (window.browser ?? chrome).tabs;
+    window.operations = [];
+    let scale = 1;
+    for (const name of ['goBack', 'goForward', 'reload']) {
+      tabs[name] = async id => { window.operations.push([name, id]); };
+    }
+    tabs.getZoom = async () => scale;
+    tabs.getZoomSettings = async () => ({ mode: 'automatic', scope: 'per-tab' });
+    tabs.setZoom = async (id, value) => {
+      window.operations.push(['zoom', id, value]);
+      scale = value || 1;
+    };
+    if (portable) tabs.getZoomSettings = () => { throw new Error('Unsupported per-tab scope'); };
+  }, portable);
+  await highlight('Details');
+  await ask('Go back.', /Going back/);
+  assert.ok(await ring.isHidden());
+  await ask('Forward', /Going forward/);
+  await ask('Refresh this page', /Reloading/);
+  await ask('Zoom in', /Zoom 110%/);
+  await ask('Zoom out', /Zoom 100%/);
+  await ask('Zoom to 150 percent', /Zoom 150%/);
+  await ask('Reset zoom', /Zoom 100%/);
+  assert.deepEqual(await background.evaluate(() => window.operations), [
+    ['goBack', 1], ['goForward', 1], ['reload', 1],
+    ['zoom', 1, 1.1], ['zoom', 1, 1], ['zoom', 1, 1.5], ['zoom', 1, 0],
+  ]);
   await ask('click', /Highlight a link or button first/);
   await highlight('Details');
   assert.deepEqual(await clicks(), []);
