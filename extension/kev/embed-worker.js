@@ -1,4 +1,5 @@
-import { AutoModel, AutoTokenizer, env, mean_pooling } from '@huggingface/transformers';
+import { loadEncoder } from './encode.js';
+import { env } from '@huggingface/transformers';
 
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
@@ -16,14 +17,9 @@ self.onmessage = async ({ data }) => {
   try {
     if (!Array.isArray(texts) || !texts.length || texts.length > 8 ||
         texts.some(text => typeof text !== 'string')) throw new Error('Invalid batch');
-    loading ??= Promise.all([
-      AutoTokenizer.from_pretrained(model),
-      AutoModel.from_pretrained(model, { device: 'wasm', dtype: 'q8' }),
-    ]);
-    const [tokenize, encode] = await loading;
-    const inputs = tokenize(texts, { padding: true, truncation: true, max_length: 256 });
-    const output = await encode(inputs);
-    const vectors = mean_pooling(output.last_hidden_state, inputs.attention_mask).normalize(2, -1).tolist();
+    loading ??= loadEncoder(model);
+    const encode = await loading;
+    const vectors = await encode(texts);
     self.postMessage({ id, vectors });
   } catch {
     self.postMessage({ id, failed: true });

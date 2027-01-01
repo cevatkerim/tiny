@@ -1,10 +1,12 @@
-import { createElement, ArrowRight, ArrowUp, ArrowUpRight, Check, CircleCheck, Info, Keyboard, Mic, Settings, Trash2, X } from 'lucide';
+import { createElement, ArrowRight, ArrowUp, ArrowUpRight, Check, CircleCheck, Cpu, Info, Keyboard, Mic, Settings, Trash2, X } from 'lucide';
 import { createSession, matchDestination } from './session.js';
 import { createVoice } from './voice.js';
 import { setupMatching } from './settings.js';
 import { setupDebug } from './debug.js';
 import { pageLocator } from './locate.js';
 import { ribbon } from './ribbon.js';
+import { setupAutoHide } from './auto-hide.js';
+import { setupLocalModels } from './local-models.js';
 import css from './guide.css?inline';
 
 const icon = value => createElement(value, { 'aria-hidden': 'true', 'stroke-width': 1.9 });
@@ -15,8 +17,10 @@ const markup = `
       <span class="status" role="status"></span>
       <button class="dismiss tool" aria-label="Dismiss"></button>
     </div>
+    <span class="match-source" hidden></span>
     <a class="read-story" hidden>Open article</a>
     <div class="choices" hidden></div>
+    <button class="model-prompt" hidden>Try MiniLM and Kev</button>
     <div class="history" hidden>
       <div><div class="previous"></div><div class="meta"></div></div>
       <button class="reset tool" aria-label="Clear session" title="Clear session"></button>
@@ -47,8 +51,9 @@ const markup = `
   </div>`;
 
 export function mountGuide({ name = 'Guide', scope = 'site', destinations, resolve, onSettings, perform,
-  personalKey = false, debug = false, theme, prompts = [] } = {}) {
-  const page = destinations ? null : pageLocator(scope);
+  personalKey = false, debug = false, theme, prompts = [], autoHide = true, localModels = false } = {}) {
+  let models;
+  const page = destinations ? null : pageLocator(scope, () => models?.controls);
   if (page) destinations = page.items;
   if (!scope || document.getElementById('tiny-guide')) {
     throw new Error('Provide a scope for one guide per page.');
@@ -94,6 +99,14 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     $(sel).append(icon(glyph));
   }
   document.body.append(host);
+  const reveal = autoHide ? setupAutoHide(root, events.signal) : null;
+  if (localModels && page) {
+    models = setupLocalModels(root, { scope, signal: events.signal, options: localModels, run, reveal });
+    const prompt = $('.model-prompt');
+    prompt.prepend(icon(Cpu));
+    prompt.append(icon(ArrowRight));
+    prompt.onclick = models.show;
+  }
 
   function progress(fraction) {
     const amount = Math.round(fraction * 100);
@@ -110,6 +123,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     const waiting = !idle && !live && !typing;
     for (const sel of ['.talk', '.divider', '.keyboard']) $(sel).hidden = !idle;
     $('.settings').hidden = !idle || !onSettings;
+    if (models) models.trigger.hidden = !idle;
     $('.stage').hidden = !waiting;
     $('.type').hidden = !typing;
     $('.live').hidden = !live;
@@ -141,6 +155,8 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     article.removeAttribute('href');
     article.onclick = null;
     feedback.classList.remove('prompts');
+    $('.match-source').hidden = true;
+    $('.model-prompt').hidden = true;
   }
   function show(text, options = {}) {
     const { choices, success } = options;
@@ -180,6 +196,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   }
   function open() {
     if (!['idle', 'typing'].includes(bar.dataset.state)) return;
+    reveal?.();
     close();
     voice ??= createVoice({
       onState: mode,
@@ -240,6 +257,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     target = matches[0];
     layout.observe(target);
     removal.observe(document.body, { childList: true, subtree: true });
+    reveal?.();
     target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     position();
     if (!state.arrived) {
@@ -306,12 +324,12 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
       $('.meta').textContent = latency;
       command?.end(outcome, state, at);
     }
-    let item, failed, direct;
+    let item, failed, direct, note;
     try {
       if (page) {
-        if (resolve && !choice) mode('resolving');
-        ({item, failed, direct} = await page.find({
-          text, choice, current, command, resolve: lookup, signal: pending.signal,
+        if ((resolve || models?.active) && !choice) mode('resolving');
+        ({item, failed, direct, note} = await page.find({
+          text, choice, current, command, models, resolve: lookup, signal: pending.signal,
           onModel(name) {
             if (request !== pending) return;
             $('.stage-title').textContent = 'Finding with ' + name + '…';
@@ -337,7 +355,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     state.current = state.highlight = item?.id || '';
     if (!item) {
       session.save(state);
-      show(failed ? 'AI unavailable. Choose a task.' : 'Which task did you mean?', { choices: renderChoices });
+      show(note || (failed ? 'AI unavailable. Choose a task.' : 'Which task did you mean?'), { choices: renderChoices });
       complete(failed ? 'AI unavailable' : 'Needs clarification', 'result');
       return;
     }
@@ -353,6 +371,10 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
     try {
       if (page && direct) result = perform?.(item.element, text);
       highlight(item, result);
+      if (target && note) {
+        $('.match-source').hidden = false;
+        $('.match-source').textContent = note;
+      }
     } catch {
       removeSpot();
       show('Couldn’t open that task. Try again.');
@@ -381,6 +403,7 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   }
   function renderPrompts() {
     feedback.classList.add('prompts');
+    $('.model-prompt').hidden = !models || bar.dataset.state !== 'idle';
     const choices = $('.choices');
     choices.replaceChildren();
     for (const prompt of prompts.slice(0, 3)) {
@@ -441,11 +464,8 @@ export function mountGuide({ name = 'Guide', scope = 'site', destinations, resol
   restore();
   if (prompts.length && !state.messages.length && !target && !debug?.open) {
     show('Try saying or typing', { choices: renderPrompts });
-    window.addEventListener('scroll', () => {
-      if (bar.dataset.state === 'idle' && feedback.classList.contains('prompts')) hideFeedback();
-    }, { once: true, signal });
   }
-  return { open, close, clear, setResolver, destroy() {
+  return { open, close, clear, setResolver, showModels: models?.show, destroy() {
     close();
     removeSpot();
     voice?.destroy();

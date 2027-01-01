@@ -1,0 +1,58 @@
+.models { position: relative }
+.models:is(.loading,.enabled)::after {
+  content: ''; position: absolute; width: 7px; height: 7px; border-radius: 50%;
+  right: 3px; top: 6px; background: #64eabe; box-shadow: 0 0 0 2px #1c1a17;
+}
+.models.loading::after { background: #ffc23d }
+.model-prompt {
+  display: flex; width: 100%; padding: 10px 11px 4px; justify-content: flex-start;
+  border-top: 1px solid #87764033; margin-top: 4px;
+  font-size: 13px; font-weight: 630;
+}
+.model-prompt svg { width: 16px; height: 16px }
+.model-prompt svg:last-child { margin-left: auto }
+.model-prompt:hover { border-radius: 10px }
+.match-source { display: block; padding: 1px 9px 5px 28px; color: #736649; font-size: 12px }
+#local-models {
+  --accent: var(--gold,#ffd36a);
+  padding: 23px; width: min(412px,var(--bounds)); max-height: 92dvh;
+  background: #fffdf6; color: #201f1e; border: 1px solid #dcd6c8;
+  border-radius: 23px; font: 14px/1.45 system-ui,sans-serif;
+  pointer-events: auto; overscroll-behavior: contain; box-shadow: 0 20px 70px #211a1045;
+}
+#local-models::backdrop { background: #16150f50; backdrop-filter: blur(3px) }
+#local-models .model-heading, #local-models .model-line {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+#local-models h2 { font-size: 21px; letter-spacing: -.04em; margin: 0 }
+#local-models .done { color: #443f36; width: 32px; height: 32px; background: #f0ede3 }
+#local-models p { margin: 8px 0 16px; color: #615e55 }
+#local-models [data-model] {
+  margin-bottom: 10px; padding: 14px; border-radius: 15px; border: 1px solid #ddd7c9; background: white;
+}
+#local-models strong { display: block; font-size: 16px; letter-spacing: -.025em }
+#local-models .model-line span { font-size: 13px; color: #665f53 }
+#local-models .toggle {
+  flex: none; background: var(--accent); color: #271f0c; font-size: 13px; font-weight: 650;
+  border-radius: 20px; min-height: 37px; padding: 0 12px; gap: 5px;
+}
+#local-models button:hover { filter: brightness(.94) }
+#local-models button svg { width: 16px; height: 16px }
+#local-models :is([data-state=loading],[data-state=ready]) .toggle { background: #f2efe7 }
+#local-models progress { display: block; width: 100%; height: 9px; margin-top: 12px; accent-color: #dfa014 }
+#local-models .model-status:not(:empty) { margin-top: 8px; color: #726650; font-size: 12px }
+#local-models [data-state=ready] .model-status { color: #197052; font-weight: 600 }
+#local-models [data-state=failed] .model-status { color: #ab351a }
+#local-models .example {
+  background: #fff1c8; border-radius: 10px; width: 100%; margin-top: 10px; padding: 10px;
+  font-size: 13px; font-weight: 600; justify-content: space-between; text-align: left;
+}
+#local-models .notice, #local-models .storage-result { margin: 14px 0 10px; font-size: 12px; line-height: 1.55 }
+#local-models .clear-models { font-size: 12px; font-weight: 600; color: #534932; text-decoration: underline; text-underline-offset: 3px }
+#local-models .storage-result { display: block; margin: 0 }
+@media (max-width: 390px) {
+  #local-models { padding: 16px }
+  #local-models [data-model] { padding: 11px }
+  #local-models .toggle { padding: 0 9px }
+  .bar:has(.models) .signature { width: 18% }
+}

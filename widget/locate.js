@@ -4,11 +4,11 @@ import { pickTarget } from '../engine/selection.js';
 
 // A new document may have to finish a lookup. It can only restore a local
 // highlight. No command, provider request or navigation is replayed.
-export function pageLocator(scope) {
+export function pageLocator(scope, includeLinks = () => false) {
   const key = 'voice-target:' + scope;
   const items = [];
   function scan() {
-    items.splice(0, items.length, ...discover());
+    items.splice(0, items.length, ...discover(document, { includeLinks: !!includeLinks() }));
     return items;
   }
   function consume() {
@@ -27,8 +27,9 @@ export function pageLocator(scope) {
     return entries.sort((a,b) => priority[a.kind] - priority[b.kind]).slice(0, 6);
   }
 
-  async function find({ text, choice, current, command, resolve, signal, beforeNavigation, onModel }) {
-    let failed = false;
+  async function find({ text, choice, current, command, models, resolve, signal, beforeNavigation, onModel }) {
+    let failed = false, note;
+    const localModels = models?.active && !choice;
     async function pick(afterNavigation) {
       signal.throwIfAborted();
       const entries = scan().filter(item => !afterNavigation || item.kind !== 'nav');
@@ -36,7 +37,19 @@ export function pageLocator(scope) {
       if (!afterNavigation && current && /^(show me again|where is it|again)[.?!]?$/i.test(text)) {
         return entries.find(i => i.id === current);
       }
-      const match = await pickTarget(text, entries, { resolve: !choice && !failed ? resolve : null, signal, onModel, command });
+      let match;
+      if (localModels) {
+        const ranked = rank(text, entries);
+        try {
+          match = await models.match({ text, entries, ranked, command, signal, onModel });
+        } catch {
+          signal.throwIfAborted();
+          match = { item: ranked.local, note: 'Model unavailable · using word matching' };
+        }
+        note = match.note;
+      } else {
+        match = await pickTarget(text, entries, { resolve: !choice && !failed ? resolve : null, signal, onModel, command });
+      }
       if (match.failed) failed = true;
       const selected = match.item;
       if (!selected) return null;
@@ -46,6 +59,9 @@ export function pageLocator(scope) {
 
     let item = await pick(false);
     signal.throwIfAborted();
+    // On-device model choices only highlight. Never navigate or call the
+    // site action adapter with a prediction, even when a label also matches.
+    if (localModels) return { item, note, failed, direct: false };
     if (item?.kind === 'nav' && !item.current) {
       if (!canFollow(item)) return { failed: true };
       beforeNavigation();

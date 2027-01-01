@@ -6,9 +6,28 @@
 
 Say “Find an article about electric cars,” tap a suggestion, or use the keyboard button. Choose **Open article** to follow a highlighted headline. In the [help center](https://tiny-assistant-meridian.k-324.workers.dev/help), try “Find print proofs.” [Inspect timing](https://tiny-assistant-meridian.k-324.workers.dev/?debug=1) to see TinyASR and matching time or adjust the silence delay.
 
-Meridian runs locally in the browser with no provider key. It matches the current page’s labels and headlines. The [Chrome extension](../extension/README.md) adds semantic indexing across pages, prefetch and optional Kev matching.
+Meridian runs locally in the browser with no provider key. Select **Try MiniLM and Kev** above the bar, or the chip icon in the bar. Choose a download and tap its example once it’s ready. The same commands work by voice or keyboard.
 
-The [embed script](../examples/meridian-bar.js) sets `theme: 'gold'` and supplies up to three sample commands in `prompts`. Tapping a prompt runs the text through the matcher. To run the same site locally, use `npm ci` and `npm run demo:widget`, then open [Meridian on port 4175](http://127.0.0.1:4175/). Run `npm run test:meridian` in another terminal. The self-contained Cloudflare Worker is `dist/meridian-widget.mjs`.
+| On-device model | [Magazine](https://tiny-assistant-meridian.k-324.workers.dev/) | [Studio help](https://tiny-assistant-meridian.k-324.workers.dev/help) |
+| --- | --- | --- |
+| MiniLM · 24 MB | “Paying for teeth treatment” finds the dental insurance story. | “Working without internet” finds Offline editing. |
+| Kev 0.6B · 359 MB | “I want to look up a keyword” highlights Search. | “I want to change who has access” points to Roles and permissions. |
+
+![Meridian’s model picker with both models ready and their example commands](../docs/images/meridian-models.png)
+
+Both use the same 14 MB runtime. Kev can take a while to start and needs more memory than its download size. Turn a model off to free its worker. **Clear model downloads** turns both off and deletes their shared cache for this site. TinyASR speech downloads are separate.
+
+The idle bar slides away when you scroll, focus a field or interact with the page. Hover near the bottom center, tap the handle or press **Alt+Shift+S** to bring it back. The bar stays visible during voice input, typing in Tiny and matching. It respects reduced motion.
+
+To run Meridian locally, use Node.js 24 and run the following from the repository root.
+
+```sh
+npm ci
+npm ci --prefix extension/kev --ignore-scripts
+npm run demo:widget
+```
+
+Open [Meridian on port 4175](http://127.0.0.1:4175/) and run `npm run test:meridian` in another terminal. The [embed script](../examples/meridian-bar.js) supplies sample commands to the real matcher. It supplies no target selectors or answers.
 
 ## Try dashboard actions locally
 
@@ -55,6 +74,9 @@ The value applies when you start the next recording. Each voice entry keeps the 
 | --- | --- |
 | Silence wait | From the estimated end of speech until recording stops. TinyASR must also have a nonempty draft that has been stable for 200 ms. That check overlaps the silence countdown, so a late draft can extend the wait. Soft speech or background sounds can affect the estimate. Manual stops and timeouts are labeled separately. If speech end is unknown, the timer starts at mic stop. |
 | TinyASR finish | From the stop signal through the audio flush and receipt of the final transcription. The separate full-recording figure sums elapsed time inside TinyASR's decoding calls. That work overlaps speech, silence and finalization, so it is excluded from the sum of stages. |
+| Wait for index | MiniLM encodes eligible page items on the first semantic search. It reuses unchanged entries for later searches. |
+| MiniLM · on device | Embedding the query and comparing it with the page index. The command note reports the item count and top cosine similarity. |
+| Kev · on device | Scoring the shortlisted labels. Expand **Kev shortlist** to see the choices. The top score is relative to that list and can change as the page changes. |
 | Jev, Mistral or GPT | Time for each model's sequential requests through reading the response, including network and provider latency. A second lookup after navigating contributes to the same command. |
 | Page & widget | Remaining time, including local matching, navigation, UI updates, action dispatch and highlighting. |
 
@@ -77,7 +99,7 @@ If browser policy restricts local files, run `python3 -m http.server 3000 --bind
 The hosted widget, offline demo and [Chrome extension](../extension/README.md) share the same speech, selection and timing modules.
 
 1. [Voice capture](../engine/voice.js) sends 40 ms frames to two places. The [TinyASR worker](../public/recognizer.js) turns the audio into words. The [pause detector](../engine/endpoint.js) tracks quiet frames and draft changes. When the pause and stability checks both pass, the worker finishes the transcript.
-2. [The command handler](entry.js) sends the text to the [page locator](locate.js). It discovers candidate controls, ranks them locally and optionally asks the [online matcher](../engine/match.js) to select a candidate. The selected element is checked again on the current page before highlighting.
+2. [The command handler](entry.js) sends the text to the [page locator](locate.js). It discovers candidate controls and ranks them locally. Depending on your settings, [MiniLM or Kev](local-models.js) can refine this choice in a worker, or the [online matcher](../engine/match.js) can select a candidate. The selected element is checked again on the current page before highlighting.
 3. [The ledger](../engine/ledger.js) records the setting, timestamps and any provider calls. [The inspector](debug.js) shows which work happened after speech ended. The offline build runs these same steps with local matching only.
 
 To experiment with silence detection without a microphone, run `node --test tests/endpoint.test.js`. The tests feed known sequences of speech and quiet frames to the detector.
@@ -106,10 +128,30 @@ With `personalKey: true`, the gear opens the optional OpenRouter settings. For a
 
 The widget runs with the privileges of its host page. Keep credentials on your server. The host must allow HTTPS, blob workers, AudioWorklet, WebAssembly and the widget's styles under its policies. See [the sample policy](worker.js).
 
+## Offer on-device models
+
+Install both sets of dependencies as in the Meridian walkthrough and run `npm run build:meridian`. From `dist/widget/`, serve `tiny-guide.js`, `tiny-models.js`, `ort-wasm-simd-threaded.mjs`, `licenses.txt` and `model-licenses.txt` on your site. Serve the JS and MJS files as JavaScript. Keep the model worker and runtime module together on the page’s origin.
+
+```js
+import { mountGuide } from '/tiny-guide.js';
+
+const guide = mountGuide({
+  name: 'Tiny',
+  scope: 'my-site',
+  localModels: true,
+});
+```
+
+- The chip opens the model picker. To open it from your own button call `guide.showModels()`. To customize paths and prompts, replace `true` with `{ worker: '/assets/tiny-models.js', examples: { mini: 'Working without internet', kev: 'I want to change who has access' } }`.
+- Both models start off. The first download fetches the pinned WASM runtime from jsDelivr and weights from Hugging Face. The worker verifies SHA-256 digests before use and stores verified files in Cache Storage when available. Model selections last for the tab. Reloading tries the cache first and asks before downloading missing weights again. See [Meridian’s CSP](../examples/meridian-widget.mjs) for worker, WASM and download permissions.
+- MiniLM searches eligible visible titles, headings, links and nearby descriptions. It reuses unchanged embeddings in memory. It skips sensitive paths and pages with queries or fragments except the demo’s `?debug=1`. The [extension](../extension/README.md) adds a cross-page index and optional prefetch.
+- Kev scores up to ten labels and can abstain. Model results only highlight live elements. With a local model ready, matching bypasses the remote resolver. Use the configuration above without a resolver or personal key to keep commands local even when models are off, unavailable or loading. The picker works with automatic page discovery. Explicit `destinations` use their own matching rules.
+- Set `autoHide: false` to keep the bar on screen. This option also works without the model picker.
+
 ## How navigation works
 
 1. On a command, the widget finds up to 200 visible semantic controls and headings plus up to 120 distinct article headlines in the current document. It reads their accessible names, filters private and hidden regions, and ranks candidates. It scans again for each request so newly rendered controls can be found. A topic request such as “Find a story about cars” can highlight a matching headline locally without a provider call. The widget never follows an article link automatically.
-2. With AI enabled, the browser sends the command and up to 32 short, distinct labels to OpenRouter. The provider receives numbered choices, with no underlying DOM IDs, raw HTML, form values or destination URLs. [Jev](https://openrouter.ai/docs/api/reference/decisions) selects a label. In the combined mode, Mistral 5 Nano gets one attempt if Jev is uncertain, abstains or is temporarily unavailable. Direct Jev, Mistral and GPT-4.1 Mini modes are available too. Usage fees may apply.
+2. When you select OpenRouter and no local model is active, the browser can send the command and up to 32 short, distinct labels to OpenRouter. The provider receives numbered choices, with no underlying DOM IDs, raw HTML, form values or destination URLs. [Jev](https://openrouter.ai/docs/api/reference/decisions) selects a label. In the combined mode, Mistral 5 Nano gets one attempt if Jev is uncertain, abstains or is temporarily unavailable. Direct Jev, Mistral and GPT-4.1 Mini modes are available too. Usage fees may apply.
 3. The widget validates a returned choice against the live elements. Local word matching provides a fallback. It can follow one eligible same-origin link inside a navigation landmark and search the destination. An in-page transition can trigger a second round of matching, up to four provider requests per command in the combined mode. A full reload clears credentials and uses local matching to finish the lookup.
 4. The widget scrolls to the result and outlines it. A model cannot supply executable code, a URL or a selector. Generic installations never invoke arbitrary buttons. The [sample action adapter](site/actions.js) checks the local command, page and actual control before changing a filter, opening a dialog or starting a sample download. Refreshing never replays those actions.
 
@@ -135,4 +177,6 @@ For authenticated, cross-device continuity, a Cloudflare Worker could keep short
 
 Start the [local dashboard](#try-dashboard-actions-locally), then run `npm test` and `npm run test:widget` in another terminal. Set `WIDGET_URL` to test your own deployment of the example. Tests cover a separate site without route configuration, a simulated microphone, speech recognition, action validation, restored highlights and mocked provider responses.
 
-`npm run build:widget` builds two separate Cloudflare Workers. The dashboard Worker in `dist/widget-worker.mjs` serves the six files in `dist/widget/`. The Meridian Worker serves the magazine, widget and license notices. Both builds exclude provider secrets, the recorder and its local bridge.
+`npm run build:widget` builds the dashboard Worker at `dist/widget-worker.mjs`. `npm run build:meridian` adds the optional model files and builds the magazine at `dist/meridian-widget.mjs`. Neither Worker contains model weights, provider secrets or the recorder bridge.
+
+To exercise both models with the same pinned files as the extension, run `npm run package:kev`, `npm run build:meridian` and `npm run test:widget-models`. The test serves those files locally, checks the highlights and verifies cache reuse after a reload. Add `-- --screenshot` to the last command to refresh the model picker screenshot.

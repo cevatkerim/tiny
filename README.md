@@ -19,6 +19,15 @@
 
 You can also tap a suggestion or type with the keyboard button. Speech and matching run on your device. The first voice command downloads about 36 MB. No account or API key is required. [Inspect command timing](https://tiny-assistant-meridian.k-324.workers.dev/?debug=1).
 
+Select **Try MiniLM and Kev** above the bar or use its chip icon. Enable either model and tap the example that appears. The first model also downloads a shared 14 MB runtime.
+
+| Optional download | Try on the magazine homepage | What Tiny highlights |
+| --- | --- | --- |
+| MiniLM · 24 MB | “Paying for teeth treatment” | The story about dental insurance |
+| Kev 0.6B · 359 MB | “I want to look up a keyword” | The Search button |
+
+Scroll or interact with the page to tuck the bar away. Hover near the bottom center, tap the gold handle or press **Alt+Shift+S** to bring it back.
+
 ## Install the Chrome extension
 
 Use Tiny on sites you choose, even if they haven’t installed the widget. Pick one ZIP from the [latest release](https://github.com/cevatkerim/tiny/releases/latest) for desktop Chrome 116 or later.
@@ -43,8 +52,8 @@ The extension and widget share a [local matcher](engine/ranking.js) that compare
 | --- | --- |
 | [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) | Transcribes speech in real time in the extension, widget and recorder. |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Detects speech in microphone audio wherever TinyASR runs. |
-| [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) · `q8` | Both extension editions use 384-dimensional embeddings to search by meaning and flag likely action links before prefetch. |
-| [Kev Browser Use 0.6B](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX) · `q4f16` | The Kev edition scores up to ten candidate controls and can choose “none.” A prediction alone never clicks a button. |
+| [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) · `q8` | The widget searches the current page by meaning with 384-dimensional embeddings. Both extension editions also index across pages and flag likely action links before prefetch. |
+| [Kev Browser Use 0.6B](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX) · `q4f16` | The widget and Kev extension can score up to ten candidate controls and choose “none.” A prediction alone never clicks a button. |
 
 Voice commands use English. The [standalone recorder](docs/RECORDER.md) also transcribes Russian and Ukrainian and can export subtitles.
 
@@ -52,7 +61,7 @@ Voice commands use English. The [standalone recorder](docs/RECORDER.md) also tra
 <summary>Runtime versions, model sources and build tools</summary>
 
 - The [speech worker](public/recognizer.js) uses [TinyASR WebAssembly API 10](https://github.com/dkaraush/tinyasr), the `en-ru-uk` language pack and Silero VAD from [revision 82df8aa](https://github.com/dkaraush/tinyasr/tree/82df8aaa266baacd80f54f80459028dd24e55b31).
-- The extension runs MiniLM and Kev in Web Workers using [Transformers.js 4.3.0](https://github.com/huggingface/transformers.js) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) on WebAssembly. No GPU is required.
+- The extension and widget run MiniLM and Kev in Web Workers using [Transformers.js 4.3.0](https://github.com/huggingface/transformers.js) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) on WebAssembly. No GPU is required.
 - [open-jev 0.1.2](https://github.com/nico-martin/open-jev) runs Kev Browser Use, a browser-specific fine-tune of [Kev](https://huggingface.co/jaredpalmer/kev-0.6b) based on [Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base). See the [runtime versions](extension/kev/package.json), [model revisions and checksums](extension/kev/build.js) and [local benchmarks](engine/jev-options.md#what-we-measured).
 - The [main package](package.json) uses Vite for builds, Playwright Core for browser tests, Lucide for icons, Albert Sans and Inter for fonts, and `ws` for the recorder’s optional Realtime bridge.
 
@@ -99,7 +108,7 @@ Run `npm ci` and `npm run build:widget`. Serve `dist/widget/tiny-guide.js` and `
 </script>
 ```
 
-The widget discovers headings, links and controls by their accessible names. Use `data-guide-ignore` to exclude sensitive sections. [Connect specific app actions](widget/README.md#site-owner-controls) or [run entirely offline](widget/README.md#run-entirely-offline).
+The widget discovers headings, links and controls by their accessible names. Use `data-guide-ignore` to exclude sensitive sections. [Add MiniLM and Kev](widget/README.md#offer-on-device-models), [connect specific app actions](widget/README.md#site-owner-controls) or [run entirely offline](widget/README.md#run-entirely-offline).
 
 ## Development
 

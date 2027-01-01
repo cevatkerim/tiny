@@ -116,10 +116,11 @@ export function createLedger(onChange = () => {}, now = () => performance.now())
         if (nonnegativeInt(count) === null || nonnegativeInt(matches) === null || matches > count) return;
         group.articles = Object.freeze({ count, matches });
       },
-      recordSearch({ duration, waitMs, count, matches, similarity, failed }) {
+      recordSearch({ duration, waitMs, count, matches, similarity, failed, unit }) {
         if (session !== totals || group.state !== 'pending') return;
         if (!Number.isFinite(duration) || !Number.isFinite(waitMs)) return;
         group.search = Object.freeze({
+          ...(unit === 'item' && { unit }),
           duration, waitMs: Math.max(0, Math.min(waitMs, duration)), failed: !!failed,
           count: nonnegativeInt(count) ?? 0, matches: nonnegativeInt(matches) ?? 0,
           similarity: Number.isFinite(similarity) ? similarity : null,

@@ -54,7 +54,7 @@ async function verifiedFile(name, url, expected) {
   }
 }
 
-async function buildWorker(outDir, entry, filename, define) {
+async function buildWorker(outDir, entry, filename, define, minify = false) {
   await build({
     configFile: false, publicDir: false, define,
     resolve: { alias: {
@@ -63,8 +63,10 @@ async function buildWorker(outDir, entry, filename, define) {
       'onnxruntime-web/webgpu': join(deps, 'onnxruntime-web/dist/ort.wasm.min.mjs'),
     } },
     build: {
-      target: 'chrome116', outDir, emptyOutDir: false, minify: false,
-      lib: { entry: join(root, entry), formats: ['es'], fileName: () => filename },
+      target: 'chrome116', outDir, emptyOutDir: false, minify,
+      ...minify
+        ? { rolldownOptions: { input: join(root, entry), output: { entryFileNames: filename } } }
+        : { lib: { entry: join(root, entry), formats: ['es'], fileName: () => filename } },
     },
   });
 }
@@ -91,6 +93,37 @@ export async function buildLocalModels(outDir, { kev }) {
     copyFileSync(join(deps, 'onnxruntime-web/dist', name), join(outDir, name));
   }
 
+  await writeNotices(outDir, kev);
+  if (!kev) return;
+  await buildWorker(outDir, 'worker.js', 'kev-worker.js', {
+    'import.meta.env.KEV_MODEL': JSON.stringify(kevModel),
+    'import.meta.env.KEV_DTYPE': JSON.stringify('q4f16'),
+  });
+  await copyModel(join(outDir, 'models'), kevModel, kevRevision, kevFiles);
+}
+
+// The optional web package shares the exact model revisions, runtime and
+// notices. Model bytes are fetched in the browser only on explicit opt-in.
+export async function buildWebModels(outDir) {
+  const wasm = 'ort-wasm-simd-threaded.wasm';
+  const runtime = join(deps, 'onnxruntime-web/dist', wasm);
+  const version = JSON.parse(readFileSync(join(deps, 'onnxruntime-web/package.json'))).version;
+  const bytes = readFileSync(runtime);
+  await buildWorker(outDir, '../../widget/model-worker.js', 'tiny-models.js', {
+    'import.meta.env.MODEL_MANIFEST': JSON.stringify({
+      wasm: {
+        url: `https://cdn.jsdelivr.net/npm/onnxruntime-web@${version}/dist/${wasm}`,
+        size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex'),
+      },
+      mini: { model: miniLM, revision: miniLMRevision, files: miniLMFiles },
+      kev: { model: kevModel, revision: kevRevision, files: kevFiles },
+    }),
+  }, true);
+  copyFileSync(join(deps, 'onnxruntime-web/dist/ort-wasm-simd-threaded.mjs'), join(outDir, 'ort-wasm-simd-threaded.mjs'));
+  await writeNotices(outDir, true);
+}
+
+async function writeNotices(outDir, kev) {
   const licenses = join(outDir, 'licenses');
   mkdirSync(licenses, { recursive: true });
   for (const [file, digest] of Object.entries(notices)) {
@@ -108,11 +141,6 @@ export async function buildLocalModels(outDir, { kev }) {
   ].join('\n\n'));
 
   if (!kev) return;
-  await buildWorker(outDir, 'worker.js', 'kev-worker.js', {
-    'import.meta.env.KEV_MODEL': JSON.stringify(kevModel),
-    'import.meta.env.KEV_DTYPE': JSON.stringify('q4f16'),
-  });
-  await copyModel(join(outDir, 'models'), kevModel, kevRevision, kevFiles);
   writeFileSync(join(licenses, 'kev.txt'), [
     'Kev Browser Use by Arbaz Siddiqui, based on Kev by Jared Palmer and Qwen3-0.6B-Base by Qwen.',
     `https://huggingface.co/${kevModel}/tree/${kevRevision}`,

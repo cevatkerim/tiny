@@ -1,0 +1,52 @@
+/* A narrow visible grip with a larger hit area. Its center follows the bar
+   when a docked inspector narrows the available space. */
+.handle {
+  position: absolute;
+  bottom: min(0px, env(safe-area-inset-bottom) - 23px);
+  justify-self: center;
+  z-index: 4;
+  width: 84px;
+  height: 40px;
+  padding-bottom: 8px;
+  align-items: flex-end;
+  pointer-events: auto;
+  border-radius: 20px;
+  touch-action: manipulation;
+}
+.handle::before {
+  content: '';
+  width: 56px;
+  height: 10px;
+  background: linear-gradient(110deg, #6e8eff, #a279fa 60%, #e499fa);
+  border: 1px solid #24204480;
+  border-radius: 10px;
+  box-shadow: inset 0 1px #fff6, 0 2px 6px #15112840, 0 0 0 2px #ffffffd9;
+}
+:host([data-theme=gold]) .handle::before {
+  background: linear-gradient(#ffdc7f, var(--gold));
+  border-color: #432d1280;
+}
+:host([data-minimized]) :is(.bar, .feedback) {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(36px) scale(.96);
+}
+@media (max-width: 500px) {
+  .handle { bottom: min(0px, env(safe-area-inset-bottom) - 14px) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bar, .feedback {
+    transform-origin: center bottom;
+    transition: width .32s cubic-bezier(.16,1,.3,1), min-height .25s,
+      transform .22s cubic-bezier(.2,.8,.25,1), opacity .16s ease-out;
+  }
+  :host([data-minimized]) :is(.bar, .feedback) {
+    transition: transform .18s cubic-bezier(.4,0,.8,.5), opacity .15s ease-in, visibility 0s .18s;
+  }
+  .handle { animation: grip-in .19s .07s both ease-out }
+}
+@keyframes grip-in {
+  from { transform: translateY(12px); opacity: 0 }
+  to { transform: translateY(0); opacity: 1 }
+}

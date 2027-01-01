@@ -1,4 +1,4 @@
-// Run node tests/screenshots.js after build:extension and build:widget.
+// Run node tests/screenshots.js after build:extension and build:meridian.
 // The example URLs resolve to local copies. No external requests or model keys.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -113,8 +113,10 @@ async function widget() {
 
 try {
   await magazine();
-  await widget();
-  await extension();
+  if (!process.argv.includes('--meridian')) {
+    await widget();
+    await extension();
+  }
 } finally {
   await browser.close();
 }

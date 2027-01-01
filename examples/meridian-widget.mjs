@@ -3,6 +3,9 @@
 import meridian from './reading-room.mjs';
 import widget from '../dist/widget/tiny-guide.js?raw';
 import licenses from '../dist/widget/licenses.txt?raw';
+import modelWorker from '../dist/widget/tiny-models.js?raw';
+import ort from '../dist/widget/ort-wasm-simd-threaded.mjs?raw';
+import modelLicenses from '../dist/widget/model-licenses.txt?raw';
 import logo from '../extension/icon.svg?raw';
 import client from './meridian-bar.js?raw';
 import styles from './meridian-widget.css?raw';
@@ -11,12 +14,14 @@ const files = new Map([
   ['/tiny-guide.js', ['text/javascript', widget]],
   ['/meridian-bar.js', ['text/javascript', client]],
   ['/tiny.svg', ['image/svg+xml', logo]],
-  ['/licenses.txt', ['text/plain', licenses]],
+  ['/tiny-models.js', ['text/javascript', modelWorker]],
+  ['/ort-wasm-simd-threaded.mjs', ['text/javascript', ort]],
+  ['/licenses.txt', ['text/plain', licenses + '\n\n' + modelLicenses]],
 ]);
 const policy = [
   "default-src 'none'", "script-src 'self' blob: 'wasm-unsafe-eval'",
-  "worker-src blob:", "style-src 'unsafe-inline'", "img-src 'self'",
-  "connect-src https://dkaraush.github.io/tinyasr/",
+  "worker-src 'self' blob:", "style-src 'unsafe-inline'", "img-src 'self'",
+  "connect-src https://dkaraush.github.io/tinyasr/ https://cdn.jsdelivr.net/npm/ https://huggingface.co https://*.hf.co",
   "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ');
 const headers = {
@@ -41,6 +46,7 @@ function about(debug) {
     <button popovertarget="about-tiny" popovertargetaction="hide" aria-label="Close">×</button></div>
     <p>Find a headline or control on this page. Choose <strong>Talk to Tiny</strong> to speak in English or tap the keyboard to type.</p>
     <p>Speech and matching run on this device. The first voice command downloads about 36 MB. No account or API key needed.</p>
+    <button id="show-models">Try MiniLM and Kev</button>
     <div><a href="https://github.com/cevatkerim/tiny">GitHub</a>
     <a href="${debug ? '?' : '?debug=1'}">${debug ? 'Exit debug' : 'Inspect timing'}</a>
     <a href="/licenses.txt">Licenses</a></div>

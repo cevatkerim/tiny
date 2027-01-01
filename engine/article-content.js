@@ -40,7 +40,7 @@ function publicNode(element) {
   return true;
 }
 
-function publicText(element) {
+export function publicText(element) {
   if (!publicNode(element) || (element.matches(paragraph) &&
       element.querySelector('time,[rel~="author"],[itemprop="author"]'))) return '';
   const parts = [];
@@ -60,7 +60,7 @@ function publicText(element) {
 }
 
 // Keep each summary in its own card. Never inherit text from a sibling story.
-function description(item) {
+export function description(item) {
   const title = item.element;
   const scope = title.closest(card) || title.closest('a');
   if (!scope || scope.querySelectorAll('h1,h2,h3,h4,[role="heading"]').length > 1) return '';
