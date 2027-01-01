@@ -35,6 +35,10 @@ Hosted models accessed through [OpenRouter](https://openrouter.ai/terms), [OpenA
 
 **Before public redistribution**, retain evidence of the generation terms and verify they allow supplying the audio file for reuse. The source digest establishes provenance only. If those rights are unclear, replace it with a cleared recording and update the browser tests. The sample ships in the source tree, recorder and portable recorder HTML. The widget and extension builds omit it.
 
+## Showcase video
+
+[`docs/video/`](video/) holds the product video and its preview. The narration, spoken commands and music are synthetic, made with ElevenLabs models through Higgsfield. The project license does not cover that audio. Its use is subject to those services’ terms. The extension and widget builds omit the video.
+
 ## Release checks
 
 1. **Verify the inputs.** Run `node scripts/check-assets.js`. The [extension build](../extension/kev/build.js) also verifies [pinned models](../engine/model-manifest.js) and ONNX Runtime notices. Review licenses whenever revisions or either npm lockfile change. Refresh the static notices for icons, fonts and generated helpers as needed.
