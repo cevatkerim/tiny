@@ -1,5 +1,6 @@
 import { foldLabel, sameStem, splitWords } from './fold.js';
 import { skipWords } from './phrases.js';
+export { foldLabel };
 
 // Article search is a retrieval task. A topic can have several good answers,
 // and a reply like "the story about X" shouldn't activate a site's About link.
