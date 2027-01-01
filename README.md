@@ -57,12 +57,13 @@ Open **Debug → Controls** to see which controls Tiny found or skipped and why.
 
 ## Firefox and Safari
 
-These are **unsigned desktop test builds**. Both include TinyASR and MiniLM. Voice and Debug open in separate windows. Choose **Start speaking** in the voice window to grant microphone access.
+These **unsigned desktop test builds** include TinyASR and MiniLM. Voice and Debug open in separate windows. Choose **Start speaking** in the voice window to grant microphone access.
 
 | Download | Temporary installation |
 | --- | --- |
 | [Firefox 140+](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Firefox.zip) | Extract the ZIP. In `about:debugging#/runtime/this-firefox` choose **Load Temporary Add-on** and select `manifest.json`. Firefox uses local matching only. |
 | [Safari 18.4+ on macOS](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Safari.zip) | Enable web developer features in Safari. In **Settings → Developer → Add Temporary Extension**, select the ZIP. Native Safari testing is pending. |
+| [Safari with Kev · 370 MiB](extension/README.md#try-kev-in-safari) | Experimental Mac build with local paraphrase matching. Choose one Safari edition. The model loads on the first command that needs it. |
 
 [Testing instructions and limits](extension/README.md#firefox-and-safari) · [Store submission guides](docs/store/SUBMISSION.md)
 
@@ -144,7 +145,7 @@ npm test
 npm run build:extension
 ```
 
-Load `dist/extension/` using the [installation steps](#install-the-chrome-extension). Run `npm run demo` for the local search examples. From a Git checkout, `npm run release:prepare` packages the four extension builds, Firefox source, store materials and checksums (requires `zip` and `unzip`).
+Load `dist/extension/` using the [installation steps](#install-the-chrome-extension). Run `npm run demo` for the local search examples. From a Git checkout, `npm run release:prepare` packages the five extension builds, Firefox source, store materials and checksums (requires `zip` and `unzip`).
 
 [Extension builds and tests](extension/README.md#build-and-test) · [Widget integration](widget/README.md) · [Recorder setup](docs/RECORDER.md)
 

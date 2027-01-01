@@ -1,12 +1,40 @@
-// Exercises real local decisions through the packaged Kev edition. No provider.
+// Real local decisions in Chromium or WebKit, with simulated extension APIs.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
+import { readFileSync } from 'node:fs';
+import { chromium, webkit } from 'playwright-core';
 import { assistantUI } from './assistant-ui.js';
-process.env.EXTENSION_DIR = 'dist/extension-kev';
-const { fixture } = await import('./extension-fixture.js');
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
-const { panel, site, close, requests, modelWarnings } = await fixture(browser, { granted: true, omitModelLengths: true });
+import { fixture } from './extension-fixture.js';
+
+const engine = process.argv[2] ?? 'chromium';
+assert.ok(['chromium', 'webkit'].includes(engine), 'Use chromium or webkit');
+const safari = engine === 'webkit';
+const dist = safari ? 'dist/extension-safari-kev' : 'dist/extension-kev';
+if (safari) {
+  const manifest = JSON.parse(readFileSync(dist + '/manifest.json', 'utf8'));
+  assert.deepEqual(manifest.background, { scripts: ['background.js'], persistent: false, preferred_environment: ['document'] });
+  assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'scripting', 'storage']);
+  assert.equal(manifest.side_panel, undefined);
+  assert.equal(manifest.cross_origin_opener_policy, undefined);
+  assert.equal(manifest.cross_origin_embedder_policy, undefined);
+}
+const browser = safari
+  ? await webkit.launch({ executablePath: webkit.executablePath() })
+  : await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
+let app;
 try {
+  app = await fixture(browser, { dist, debug: !safari, granted: !safari, omitModelLengths: true });
+  async function debugWindow(enable = false) {
+    const popup = await app.openPopup();
+    if (enable) await popup.locator('#enable:enabled').check();
+    await Promise.all([popup.waitForEvent('close'), popup.locator('#debug').click()]);
+    return app.panel;
+  }
+  if (safari) await debugWindow(true);
+  const { panel, site, host, requests, modelWarnings } = app;
+  if (safari) {
+    assert.equal(host, app.background);
+    assert.equal(await host.evaluate(() => !!self.crossOriginIsolated), false);
+  }
   const { ui, ask } = assistantUI(panel, site);
   await panel.setViewportSize({ width: 385, height: 900 });
   panel.on('pageerror', e => console.error(e.message));
@@ -36,10 +64,35 @@ try {
   assert.equal(await ui('.command-stages [data-tone=warmup]').count(), 1);
   await ui('.kev input').uncheck();
   await ui('.model').filter({hasText:'Local mode'}).waitFor();
+  assert.ok(requests.some(url => url.endsWith('/kev-worker.js')));
+  const weightLoads = () => requests.filter(url => url.endsWith('/model_q4f16.onnx_data')).length;
+  assert.ok(weightLoads() > 0);
+  if (safari) {
+    // Safari can discard its nonpersistent event page between commands.
+    await panel.close();
+    await host.reload();
+    const reopened = await debugWindow();
+    const next = assistantUI(reopened, site);
+    await next.ui('.site.connected').waitFor();
+    const toggle = next.ui('.kev input');
+    assert.equal(await toggle.isChecked(), false);
+    await toggle.check();
+    await next.ui('.model').filter({ hasText: 'Kev' }).waitFor();
+    await reopened.close();
+    await host.reload();
+    const previous = weightLoads();
+    await next.type('where can I compare costs');
+    await next.status(/Highlighted.*Compare prices/, 95000);
+    assert.ok(weightLoads() > previous, 'The restarted event page must load the packaged weights again');
+    const target = await site.getByRole('button', { name: 'Compare prices' }).boundingBox();
+    const ring = await site.locator('[data-tiny-guide-highlight]').boundingBox();
+    assert.ok(ring && target && Math.abs(ring.x - target.x + 5) < 1 && Math.abs(ring.y - target.y + 5) < 1);
+    console.log('WebKit restored the Kev preference and ran cold inference with Debug closed.');
+  }
   assert.ok(requests.every(url => new URL(url).hostname === '127.0.0.1'));
   assert.deepEqual(modelWarnings, []);
-  console.log('Kev ran in the packaged worker under the extension CSP, with no external requests.');
+  console.log(engine, 'Kev matched and abstained in the packaged worker with no external requests.');
 } finally {
-  await close();
+  await app?.close();
   await browser.close();
 }

@@ -222,10 +222,13 @@ async function syncActive(reveal) {
     if (!library) {
       const local = new SiteIndex(current.origin, publish, current.incognito);
       const key = displayKey(current.origin);
-      const [saved] = await Promise.all([session().get([key, 'tiny:delay']), local.load()]);
+      const [saved] = await Promise.all([session().get([key, 'tiny:delay', 'tiny:kev']), local.load()]);
       if (version !== revision || mode !== 'idle') return;
       prefs = preferences(saved[key] ?? active.savedPrefs);
       silenceMs = normalizeSilenceMs(saved['tiny:delay']);
+      // Safari can discard an idle event page. Keep the user's choice for
+      // this browser session so a restart can't silently reload the model.
+      if (import.meta.env.KEV && import.meta.env.EVENT_PAGE) kev = saved['tiny:kev'] !== false;
       library = local;
     }
     if (changed || current.documentId !== previous?.documentId) response('');
@@ -484,8 +487,11 @@ function receive(msg, reply) {
     return true;
   }
   if (msg.op === 'overlay' && msg.tabId === page?.tabId && msg.documentId === page?.documentId) {
-    if (import.meta.env.EVENT_PAGE && msg.action === 'speech') {
-      run(msg.value.text, msg.value.timing).then(() => reply(true), () => reply(false));
+    if (import.meta.env.EVENT_PAGE && (msg.action === 'speech' || msg.action === 'type')) {
+      // Keep the extension message pending during cold inference, even if
+      // no Debug window is holding a connection to this event page.
+      const task = msg.action === 'speech' ? run(msg.value.text, msg.value.timing) : command('type', msg.value);
+      Promise.resolve(task).then(() => reply(true), () => reply(false));
       return true;
     }
     Promise.resolve(command(msg.action, msg.value)).catch(() => response('Try refreshing the page.'));
@@ -557,7 +563,9 @@ function control(port, { action, value, tabId, origin, token }) {
     case 'kev':
       kev = !!import.meta.env.KEV && !!value;
       if (!kev) unload();
-      return publish();
+      publish();
+      if (import.meta.env.KEV && import.meta.env.EVENT_PAGE) return session().set({ 'tiny:kev': kev });
+      return;
     case 'refresh': return sync();
     case 'more': return library?.queue?.more();
     case 'remember': return remember(value ? 'resume' : 'pause');

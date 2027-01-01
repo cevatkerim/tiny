@@ -1,6 +1,6 @@
 # Tiny Assistant · Chrome Web Store listing
 
-Use the Standard package for desktop Chrome 116 or later. This copy is for version 0.9.2.
+Use the Standard package for desktop Chrome 116 or later. This copy is for version 0.9.3.
 
 ## Listing fields
 

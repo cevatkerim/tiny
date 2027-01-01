@@ -7,9 +7,11 @@ import { execFileSync } from 'node:child_process';
 
 const kev = process.argv.includes('--kev');
 const firefox = process.argv.includes('--firefox'), safari = process.argv.includes('--safari');
-if ([kev, firefox, safari].filter(Boolean).length > 1) throw new Error('Choose a single extension target.');
+if (firefox && safari) throw new Error('Choose a single browser target.');
+if (firefox && kev) throw new Error('The Firefox package does not include Kev.');
 const portable = firefox || safari;
-const edition = firefox ? 'Firefox' : safari ? 'Safari' : kev ? 'Kev' : 'Chrome';
+const edition = firefox ? 'Firefox' : safari ? (kev ? 'Safari-Kev' : 'Safari') : kev ? 'Kev' : 'Chrome';
+const target = firefox ? 'firefox140' : safari ? 'safari18' : 'chrome116';
 const outDir = 'dist/extension' + (edition === 'Chrome' ? '' : '-' + edition.toLowerCase());
 for (const name of ['panel', 'page', portable ? 'voice' : 'controller', 'popup', 'background']) {
   const entry = name === 'background' && portable ? 'event-page' : name;
@@ -21,7 +23,7 @@ for (const name of ['panel', 'page', portable ? 'voice' : 'controller', 'popup',
       ...(portable && { chrome: 'browser' }),
     },
     build: {
-      target: firefox ? 'firefox140' : safari ? 'safari18' : 'chrome116', outDir, emptyOutDir: name === 'panel',
+      target, outDir, emptyOutDir: name === 'panel',
       lib: { entry: 'extension/' + entry + '.js', formats: ['iife'], name: 'TinyAssistant', fileName: () => name + '.js' },
       minify: false,
     },
@@ -46,11 +48,12 @@ if (manifest.host_permissions || manifest.content_scripts || manifest.web_access
     JSON.stringify(manifest.optional_host_permissions) !== JSON.stringify(['https://*/*', 'http://*/*'])) {
   throw new Error('Review any increase in extension access before packaging.');
 }
-if (kev) {
-  manifest.name = 'Tiny Assistant · Kev';
+if (kev) manifest.name = 'Tiny Assistant · Kev';
+// Chrome uses isolation for multithreaded inference. Safari's event page
+// runs the packaged worker without requiring shared WebAssembly memory.
+if (kev && !portable) {
   manifest.cross_origin_embedder_policy = { value: 'require-corp' };
   manifest.cross_origin_opener_policy = { value: 'same-origin' };
-  writeFileSync(outDir + '/manifest.json', JSON.stringify(manifest, null, 2));
 }
 if (portable) {
   delete manifest.minimum_chrome_version;
@@ -67,9 +70,9 @@ if (portable) {
         data_collection_permissions: { required: ['none'] } },
     };
   }
-  writeFileSync(outDir + '/manifest.json', JSON.stringify(manifest, null, 2));
 }
-await buildLocalModels(outDir, { kev });
+if (kev || portable) writeFileSync(outDir + '/manifest.json', JSON.stringify(manifest, null, 2));
+await buildLocalModels(outDir, { kev, target });
 if (process.argv.includes('--zip')) {
   mkdirSync('portable', { recursive: true });
   const files = readdirSync(outDir, { recursive: true, withFileTypes: true })

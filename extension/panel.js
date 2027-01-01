@@ -222,6 +222,7 @@ function render(s) {
   $('.model').textContent = s.model || 'Local mode';
   $('.kev').hidden = !s.active || !import.meta.env.KEV || s.online;
   $('.kev input').checked = !!s.kev;
+  $('.kev input').disabled = s.mode !== 'idle';
   $('#now span').textContent = s.items?.length ?? '';
   $('#map span').textContent = s.map?.pages.length ?? '';
   $('#index span').textContent = s.count ?? '';

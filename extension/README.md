@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.2
+# Tiny Assistant browser extension 0.9.3
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -37,13 +37,13 @@ Download and extract the full ZIP for the same edition. Close Debug and the popu
 
 ## Firefox and Safari
 
-These are unsigned desktop test builds. Both include TinyASR and MiniLM. The Kev edition is Chrome-only. Use an ordinary browsing window. Both builds disable private browsing.
+These unsigned desktop test builds include TinyASR and MiniLM. Safari also offers an experimental [Kev edition](#try-kev-in-safari). Use an ordinary browsing window. Private browsing is disabled.
 
 - **Firefox 140 or later** — Extract `Tiny-Assistant-Firefox.zip` or run `npm run build:firefox`. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, then select `manifest.json` in the extracted folder or `dist/extension-firefox/`. [Firefox removes temporary add-ons on restart](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). This build has local matching only, with no OpenRouter connection or API key setting.
 - **Safari 18.4 or later on macOS** — [Download the Safari ZIP](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Safari.zip). Temporary testing needs no Xcode or Apple Developer Program membership.
   1. In **Safari → Settings → Advanced**, enable **Show features for web developers**.
   2. In **Settings → Developer**, choose **Add Temporary Extension…** and authenticate if prompted.
-  3. Select `Tiny-Assistant-Safari.zip`. If Safari already unzipped it, select the folder containing `manifest.json`. For a local build, run `npm run build:safari` and select `dist/extension-safari/`.
+  3. Select `Tiny-Assistant-Safari.zip` or `Tiny-Assistant-Safari-Kev.zip`. If Safari already unzipped it, select the folder containing `manifest.json`. For a local build, select `dist/extension-safari/` or `dist/extension-safari-kev/`.
   4. Check **Settings → Extensions → Temporary** to enable or reload Tiny. [Safari removes the extension after 24 hours or when you quit Safari](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension#Temporarily-install-a-web-extension-folder-in-macOS-Safari), whichever comes first.
 
 Open a website and select the Tiny Assistant toolbar icon. Turn on **Enable on this site**. Uncheck **Remember this site** for one-tab access. Site permissions and saved indexes can expire when the browser removes a temporary extension.
@@ -51,6 +51,16 @@ Open a website and select the Tiny Assistant toolbar icon. Turn on **Enable on t
 **Open debug panel** opens a separate window. **Talk to Tiny** opens a voice window showing the target host. Choose **Start speaking**, allow the microphone, then pause or choose **Finish**. The command applies only to the same active document. Cancel or close the voice window to stop recording. Browser or system microphone restrictions can prevent voice capture. The keyboard button works without microphone access.
 
 The following walkthrough uses Chrome. Firefox and Safari run local search in a nonpersistent event page, so the browser can suspend it between commands. Reopen Debug to reconnect after suspension.
+
+### Try Kev in Safari
+
+Choose **Tiny Assistant · Kev** instead of running both editions on the same site. Use `Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) from the [release assets](https://github.com/cevatkerim/tiny/releases) or build it with `npm run package:safari-kev`. Follow the temporary installation steps above.
+
+1. Enable Tiny on [Meridian without the embedded bar](https://tiny-guide-reading-room.k-324.workers.dev/). Leave OpenRouter disconnected and **Search by meaning** off for this test.
+2. Open **Debug → Commands**. Confirm **Use Kev** is checked, then type or say **“I want to look up keywords.”** Look for a highlight on **Search**.
+3. Expand the command. **Kev evaluated** and the **Kev shortlist** show the model’s decision. A request like **“Search”** can match the label directly and skip the model.
+
+The bundled Kev 0.6B model runs in a local WebAssembly worker. Without cross-origin isolation it uses one thread. The first decision can take tens of seconds, including after Safari suspends the background page. Turn off **Use Kev** to release the worker. Safari remembers that choice for the browser session. WebKit tests use simulated extension APIs. Native macOS testing is pending.
 
 ## Web app navigation
 
@@ -189,19 +199,21 @@ npm run test:extension
 npm run test:kev
 ```
 
-Run `release:prepare` in a Git checkout. It creates `dist/extension/`, `dist/extension-kev/`, `dist/extension-firefox/` and `dist/extension-safari/`. All four ZIPs, the Firefox source archive, [store materials](../docs/store/SUBMISSION.md) and `SHA256SUMS.txt` go to `portable/`. The build verifies pinned model files and license notices and caches them under `portable/kev-cache/`. The [release check](../scripts/check-release.js) tests each package and checks its version, models and notices. Publishing is a separate step.
+Run `release:prepare` in a Git checkout. It creates `dist/extension/`, `dist/extension-kev/`, `dist/extension-firefox/`, `dist/extension-safari/` and `dist/extension-safari-kev/`. All five ZIPs, the Firefox source archive, [store materials](../docs/store/SUBMISSION.md) and `SHA256SUMS.txt` go to `portable/`. The build verifies pinned model files and license notices and caches them under `portable/kev-cache/`. The [release check](../scripts/check-release.js) tests each package and checks its version, models and notices. Publishing is a separate step.
 
 The [browser fixture](../tests/extension-fixture.js) simulates Chrome grants and a microphone, runs local models and mocks OpenRouter. Also check the native toolbar, permission prompts, tab changes and site changes in desktop Chrome.
 
 ### Test Firefox and Safari builds
 
-After installing the dependencies above, run these commands to create the two archives in `portable/` and test their contents.
+After installing the dependencies above, run these commands to create the three archives in `portable/` and test their contents.
 
 ```sh
 npm run package:firefox
 npm run package:safari
+npm run package:safari-kev
 npx playwright-core install firefox webkit
 npm run test:portable-extension
+npm run test:safari-kev
 ```
 
 The [portable extension tests](../tests/portable-extension.js) run packaged scripts and workers in Playwright’s Firefox and WebKit engines. They simulate WebExtension APIs and feed recorded audio to the AudioWorklet. Firefox needs a working audio backend. Also test the native browser toolbar, permission prompts, extension windows and microphone using the temporary installation steps above. WebKit on Linux does not validate the macOS Safari extension host.

@@ -32,6 +32,9 @@ const voice = createVoice({
     status.textContent = text;
   },
   async onText(text, timing) {
+    // This window sends one command. Free the recognizer before the event
+    // page loads a potentially large model to interpret the transcript.
+    voice.destroy();
     status.textContent = text;
     const sent = await broker('speech', { text, timing, timeOrigin: performance.timeOrigin }).catch(() => false);
     if (sent) window.close();

@@ -10,7 +10,7 @@ Tiny Assistant helps you find controls and content on websites by speaking or ty
 
 - **Chrome.** Standard and Kev include local speech and search. Kev adds on-device control matching. Both offer optional OpenRouter text matching. Chrome may open a setup tab that briefly checks the microphone. If you allow the extension in Incognito, site activation there is temporary and the persistent search cache is unavailable.
 - **Firefox.** Speech, search and matching run locally. This build has no OpenRouter connection or API key field. Voice input and Debug use separate extension windows. Private browsing is disabled.
-- **Safari.** Speech, search and default matching run locally. Optional OpenRouter text matching is available. Voice input and Debug use separate extension windows. Private browsing is disabled.
+- **Safari.** Speech, search and default matching run locally. The experimental Kev edition bundles an additional on-device model and saves the **Use Kev** switch for the browser session. Optional OpenRouter text matching is available. Voice input and Debug use separate extension windows. Private browsing is disabled.
 
 All editions can request linked pages if you turn on prefetch. The following sections apply to all three browsers unless stated otherwise.
 
