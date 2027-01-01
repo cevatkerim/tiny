@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.4
+# Tiny Assistant browser extension 0.9.5
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -54,7 +54,7 @@ The following walkthrough uses Chrome. Firefox and Safari run local search in a 
 
 ### Try Kev in Safari
 
-Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.4 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
+Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.5 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
 
 1. Enable Tiny on [Meridian without the embedded bar](https://tiny-guide-reading-room.k-324.workers.dev/). Leave OpenRouter disconnected and **Search by meaning** off for this test.
 2. Open **Debug → Commands**. With **Use Kev** checked, type **“Search”**. The direct match should highlight Search without loading Kev.
@@ -196,7 +196,7 @@ The [vocabulary](../engine/form-words.js) has had no review by native speakers. 
 
 ### Browsing commands
 
-Say or type these commands in the 0.9.4 extension test builds. They also work in German, French, Spanish, Italian and Turkish when that is the spoken language. [See the other languages](#browsing-commands-in-other-languages). A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
+Say or type these commands in the 0.9.5 extension test builds. They also work in German, French, Spanish, Italian and Turkish when that is the spoken language. [See the other languages](#browsing-commands-in-other-languages). A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
 
 | Command | What happens |
 | --- | --- |
