@@ -1,8 +1,9 @@
 import { ArrowUp, ArrowUpRight, AudioLines, Bug, ChevronDown, ChevronLeft, ChevronRight, FileText,
-  Keyboard, Link2, LoaderCircle, Mic, MousePointer2, Power, Settings, Square, TextCursorInput, X, createElement } from 'lucide';
+  Wrench, Keyboard, Link2, LoaderCircle, Mic, MousePointer2, Power, Settings, Square, TextCursorInput, X, createElement } from 'lucide';
 import font from '@fontsource-variable/albert-sans/files/albert-sans-latin-wght-normal.woff2?inline';
 import css from './overlay.css?inline';
 import { preferences as normalize } from './preferences.js';
+import { mountSiteTools } from './tool-panel.js';
 import { languagePicker } from './language-picker.js';
 
 const clamp = value => Math.max(0, Math.min(1, Number(value) || 0));
@@ -10,7 +11,7 @@ const icon = glyph => createElement(glyph, { 'aria-hidden': 'true', 'stroke-widt
 const calls = { idle: 'Talk to Tiny', loading: 'Preparing…', permission: 'Allow mic',
   listening: 'Finish now', finishing: 'Transcribing…', looking: 'Finding…' };
 
-export function mountOverlay(send, preferences) {
+export function mountOverlay(send, preferences, authorize) {
   const life = new AbortController();
   const host = document.createElement('div');
   host.setAttribute('data-guide-ignore', '');
@@ -115,6 +116,13 @@ export function mountOverlay(send, preferences) {
   }).append('Debug panel');
   button(tools, 'disable', 'Disable on this site', Power, () => send('disable')).append('Disable on this site');
 
+  let hasTools = false;
+  const siteTools = mountSiteTools({ dock, add, button, toggle, authorize, life: life.signal,
+    available(value) {
+      hasTools = value;
+      paint();
+    },
+  });
   const bar = add(dock, 'div', 'bar');
   const talk = button(bar, 'talk', calls.idle, null, () => send('talk'));
   const mic = add(talk, 'span', 'mic');
@@ -140,6 +148,10 @@ export function mountOverlay(send, preferences) {
   input.enterKeyHint = 'send';
   const submit = button(typing, 'submit', 'Run command', ArrowUp, submitText);
   const keyboard = button(bar, 'keyboard', 'Type a command', Keyboard, () => toggle('typing'));
+  const wrench = button(bar, 'webmcp', 'Site tools', Wrench, () => {
+    if (panel !== 'site') siteTools.open();
+    toggle('site');
+  });
   const gear = button(bar, 'gear', 'Assistant settings', Settings, () => toggle('options'));
   const minimize = button(bar, 'minimize', 'Minimize Tiny Assistant', ChevronDown, collapse);
   const cancel = button(bar, 'cancel', 'Cancel', X, () => send('cancel'));
@@ -164,15 +176,20 @@ export function mountOverlay(send, preferences) {
     wake();
   }
 
-  function toggle(view) {
-    panel = panel === view ? '' : view;
+  function setPanel(view) {
+    if (panel === 'site' && view !== 'site') siteTools.clear();
+    panel = view;
+  }
+  function toggle(view, force = false) {
+    setPanel(panel === view && !force ? '' : view);
+    if (view === 'site' && panel) hidden = false;
     paint();
     if (panel === 'typing') input.focus({ preventScroll: true });
     else if (panel === 'options' && gear.matches(':focus-visible')) {
       options.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
     } else if (!panel) {
       input.value = '';
-      (view === 'typing' ? keyboard : gear).focus({ preventScroll: true });
+      (view === 'typing' ? keyboard : view === 'site' ? wrench : gear).focus({ preventScroll: true });
     }
     wake();
   }
@@ -198,6 +215,8 @@ export function mountOverlay(send, preferences) {
     keyboard.disabled = !state.ready;
     talk.hidden = type;
     gear.hidden = keyboard.hidden = !idle || type;
+    wrench.hidden = !hasTools || !idle || type;
+    wrench.setAttribute('aria-expanded', String(panel === 'site'));
     minimize.hidden = !idle;
     cancel.hidden = idle;
     result.hidden = !state.message || !!panel;
@@ -205,7 +224,7 @@ export function mountOverlay(send, preferences) {
     actions.hidden = !idle || !(state.follow || state.pager);
     pager.hidden = !state.pager;
     follow.hidden = !state.follow;
-    hints.hidden = !options.hidden || !result.hidden || !idle || !prefs.suggestions ||
+    hints.hidden = panel === 'site' || !options.hidden || !result.hidden || !idle || !prefs.suggestions ||
       !state.ready || !state.suggestions?.length;
   }
 
@@ -218,7 +237,7 @@ export function mountOverlay(send, preferences) {
     progress.value = clamp(state.progress);
     // The controller sends complete snapshots even for audio frames.
     if (!idle && mode === prev.mode && prev.message === state.message && prev.call === state.call) return;
-    if (!idle) panel = '';
+    if (!idle && !(mode === 'looking' && panel === 'site')) setPanel('');
     if (prev.mode !== mode || !mic.firstChild) {
       bar.dataset.mode = mode;
       mic.replaceChildren(icon(idle ? Mic : live ? Square : LoaderCircle));
@@ -240,7 +259,7 @@ export function mountOverlay(send, preferences) {
       for (const { id, title, kind } of list) {
         const glyph = kind === 'article' || kind === 'page' ? FileText : kind === 'link' || kind === 'nav' ? Link2 : MousePointer2;
         const row = button(hints, 'suggest', title, glyph, () => {
-          panel = '';
+          setPanel('');
           paint();
           send('suggest', id);
         });
@@ -267,7 +286,7 @@ export function mountOverlay(send, preferences) {
     hold = inside;
     input.value = '';
     inside = false;
-    panel = '';
+    setPanel('');
     clearTimeout(timer);
     paint();
   }
@@ -299,7 +318,7 @@ export function mountOverlay(send, preferences) {
     else if (!hold) reveal();
   });
   on(window, 'pointerdown', e => {
-    if (panel && e.target !== host) { panel = ''; paint(); wake(); }
+    if (panel && e.target !== host) { setPanel(''); paint(); wake(); }
   }, true);
   for (const event of ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'paste', 'copy', 'cut', 'compositionstart', 'compositionupdate', 'compositionend']) {
     on(window, event, e => {
@@ -310,7 +329,7 @@ export function mountOverlay(send, preferences) {
       if (event !== 'keydown' || e.isComposing) return;
       if (shortcut) {
         e.preventDefault();
-        panel = '';
+        setPanel('');
         reveal();
         (talk.disabled ? (cancel.hidden ? gear : cancel) : talk).focus({ preventScroll: true });
       } else if (e.key === 'Escape') {
@@ -334,6 +353,8 @@ export function mountOverlay(send, preferences) {
   else reveal();
   return {
     update, configure, reveal,
+    offerTool: siteTools.offer,
+    resetTools() { if (panel === 'site') { setPanel(''); paint(); } },
     // Show where a form command will land. Doesn't open a minimized bar.
     focus(label) {
       field.hidden = !label;

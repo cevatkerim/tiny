@@ -35,8 +35,8 @@ export async function inspect(site, names = []) {
   const documentId = await broker('inject', { tabId: site.tabId, href: site.href });
   if (!documentId || issued !== scanId) throw new Error('Missing or superseded document');
   const page = { ...site, documentId, token: crypto.randomUUID() };
-  const { items, controls } = await send(page, 'scan', { names, controlReport: true, scanner, scanId: issued }) || {};
+  const { items, controls, webmcp } = await send(page, 'scan', { names, controlReport: true, scanner, scanId: issued }) || {};
   if (!Array.isArray(items) || issued !== scanId) throw new Error('Page changed');
   if (local) await session().set({ [overlayKey]: { tabId: page.tabId, documentId, token: page.token } });
-  return { ...page, items, controls };
+  return { ...page, items, controls, webmcp };
 }

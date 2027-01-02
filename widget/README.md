@@ -35,6 +35,8 @@ npm run demo:widget
 
 Open [Meridian on port 4175](http://127.0.0.1:4175/) and run `npm run test:meridian` in another terminal. The [embed script](../examples/meridian-bar.js) supplies sample commands to the real matcher. It supplies no target selectors or answers.
 
+The same server also hosts [CMC Cinemas](http://127.0.0.1:4175/cinema/), a separate [WebMCP test for the browser extension](../examples/cinema/README.md). The cinema has no embedded bar.
+
 ## Try dashboard actions locally
 
 From the repository root, run these commands with Node.js 24 and npm.
@@ -183,7 +185,7 @@ For authenticated, cross-device continuity, a Cloudflare Worker could keep short
 
 Start the [local dashboard](#try-dashboard-actions-locally), then run `npm test` and `npm run test:widget` in another terminal. Set `WIDGET_URL` to test your own deployment of the example. Tests cover a separate site without route configuration, a simulated microphone, speech recognition, action validation, restored highlights and mocked provider responses.
 
-`npm run build:widget` builds the dashboard Worker at `dist/widget-worker.mjs`. `npm run build:meridian` adds the optional model files and builds the magazine at `dist/meridian-widget.mjs`. Neither Worker contains model weights, provider secrets or the recorder bridge.
+`npm run build:widget` builds the dashboard Worker at `dist/widget-worker.mjs`. `npm run build:meridian` adds the optional model files and builds the sample sites at `dist/meridian-widget.mjs`. Neither Worker contains model weights, provider secrets or the recorder bridge.
 
 To exercise both models with the same pinned files as the extension, run `npm run package:kev`, `npm run build:meridian` and `npm run test:widget-models`. The test serves those files locally, checks the highlights and verifies cache reuse after a reload. Add `-- --screenshot` to the last command to refresh the model picker screenshot.
 

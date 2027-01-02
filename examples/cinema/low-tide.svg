@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" viewBox="0 0 600 900" role="img" aria-labelledby="title">
+  <title id="title">Low Tide</title>
+  <defs>
+    <linearGradient id="fog" x2="0" y2="1">
+      <stop stop-color="#106163"/><stop offset=".48" stop-color="#3d9991"/><stop offset="1" stop-color="#b9ddbb"/>
+    </linearGradient>
+    <linearGradient id="beam"><stop stop-color="#ffecaa" stop-opacity="0"/><stop offset=".8" stop-color="#ffecaa" stop-opacity=".58"/><stop offset="1" stop-color="#ffe89e"/></linearGradient>
+    <linearGradient id="sea" x2=".28" y2="1"><stop stop-color="#5ab5a5"/><stop offset=".64" stop-color="#187d79"/><stop offset="1" stop-color="#075060"/></linearGradient>
+    <filter id="paper"><feTurbulence baseFrequency=".6" numOctaves="3" type="fractalNoise" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+    <path id="gull" d="M0 0q14-3 23 10 5-12 25-11Q29 4 24 17 14 4 0 0Z"/>
+    <path id="swell" d="M0 0q54-28 92-19T223-2Q167 9 86-9 68-14 0 0Z"/>
+  </defs>
+  <path fill="url(#fog)" d="M0 0h600v564H0z"/>
+  <path fill="#adceaa" opacity=".23" d="M600 179Q474 194 415 217l80-14-283 54 152-20-106 25 342-55ZM0 383l176-46-50 9 140-46L0 362Zm600-97-55 18 21-1-169 47 203-38ZM0 419l137-22 98 3-112 12-58 5 64 1-129 25z"/>
+  <!-- Condensed block lettering cut into the sky -->
+  <g fill="#f3edc8" fill-rule="evenodd" transform="translate(46 57)">
+    <path d="M0 0h23v104h21v19H0ZM79-2q28 0 28 30v67q0 30-28 30T51 95V28Q51-2 79-2Zm0 18q-6 0-6 10v71q0 10 6 10t6-10V26q0-10-6-10Z"/>
+    <path d="M115 0h23l5 80 10-80h20l8 80 6-80h21l-15 123h-23l-8-73-9 73h-24Z"/>
+    <path d="M249 0h57v19h-17v104h-23V19h-17ZM317 0h23v123h-23ZM356 0h26q31 0 31 30v63q0 30-31 30h-26Zm23 19v85h4q8 0 8-11V30q0-11-8-11ZM428 0h46v19h-23v31h21v19h-21v35h24v19h-47Z" transform="translate(6) scale(1.055 1)"/>
+  </g>
+  <!-- The headland -->
+  <path fill="#6ba399" d="M0 426l29 3 6 14 34 3 5 20 33 2 24 7 28 32 29 8 25 20 43 2v17H0ZM600 348l-34 7-41 38-41 6-26 20-30 6-18 25-22 8-3 9-51 8-17 26-28 11-22 25 333 18Z"/>
+  <path fill="#427e78" d="M0 461l53 25 9 9 43 4 33 40 27 3-165 5ZM600 367l-18 5-28 23-26 3-18 14 4 25-78 24-113 79h277Z"/>
+  <path fill="url(#sea)" d="M0 536h600v364H0z"/>
+  <path fill="#cbe1be" d="M0 536h327l-280 5 66 8 139-2-179 10-54-10 42 21 141 2-82 6L0 564Z"/>
+  <!-- Lighthouse -->
+  <path fill="url(#beam)" d="M447 277 19 185l-50 167 478-63z"/>
+  <path fill="#f4e5b7" d="M430 302h34l12 116-62 7Z"/>
+  <path fill="#b13b2c" d="M426 333h40l4 24h-47Z"/>
+  <path fill="#276063" d="M448 304h16l14 110-24 8z"/>
+  <path fill="#0b3941" d="M449 304h15l14 110-12 4ZM431 371h6v15h-6ZM434 316h5v9h-5ZM436 403v-8a5 5 0 0 1 10 0v8Z"/>
+  <path fill="#092f37" d="M447 237v17l-20 15h40l-18-15v-17ZM431 267h31v29h-31ZM419 294h55l-8 9h-38Z"/>
+  <path fill="none" stroke="#092f37" stroke-width="2" d="M421 296v-11h51v11m-45-11v11m40-11v11"/>
+  <path fill="#ffb953" d="M434 272h19v22h-19z"/>
+  <path fill="#fff5bf" d="M438 272h10v22h-10z"/>
+  <path fill="#ffdd89" opacity=".18" d="M446 240a43 43 0 1 0 1 0Z"/>
+  <path fill="#bd422b" d="M366 390l24-15h38l-15 16Z"/>
+  <path fill="#ebdbb3" d="M373 390h42v22h-42z"/>
+  <path fill="#09383f" d="M400 389l13-14 10 15v21h-23zM385 394h6v8h-6zM373 394h5v8h-5z"/>
+  <g fill="#123d46">
+    <use href="#gull" transform="translate(119 306) rotate(-17) scale(.99)"/>
+    <use href="#gull" transform="translate(195 267) rotate(-6) scale(.59)"/>
+    <use href="#gull" transform="translate(179 342) rotate(9) scale(.48)"/>
+    <use href="#gull" transform="translate(241 322) rotate(-12) scale(.29)"/>
+    <use href="#gull" transform="translate(108 351) rotate(14) scale(.27)"/>
+  </g>
+  <path fill="#174f51" d="M600 401l-66 5-53-5-19 4-9-5-70 2-29 8-11 16-21 7 3 21-25 10-26 60-27 4-13 13-27 6-13 16 28 11 124 23 254 18Z"/>
+  <path fill="#0b3038" d="M600 421l-35 2-16-9-67 4-49 14-9 17-11-15-30 8-11 37-3-54-17 19-4 19-42 51-6 27-43 11-57 14 32 22 368 57Z"/>
+  <path fill="#286968" d="M356 417l73-11-19 8-31 2-7 11 2-11ZM314 478l-43 76 9-30ZM473 436l-48 103 29-78-11 11ZM385 470l-23 74 9-45-34 24ZM521 423l-48 95 27-77Z"/>
+  <path fill="#072930" d="M600 475l-32-12-27 29-8-10-30 31-20-3-44 61-36 11-11 24-42 23 250 42Z"/>
+  <!-- White water -->
+  <path fill="#e0e7c2" d="M600 603l-49 23-53-7-13 5-9-13-7 4-3-26-13 18q-29-53-74-51l25 21-27-7 19 15-27-3q-38 9-67-18l13 22-25-3 27 14-54-11-51-20 22 3-18-10-42 4-24 16 53-4-17 6 135 38-80-6 59 16 110 6 90-3 30 9 70-12Z"/>
+  <path fill="#85c6ad" d="M170 574l89 18 92 14-20-10 86 8-14-12 25 9-19-24 26 25 17 21 13-11 42 28-95 6 27-16-66 2 27-8-81-14Z"/>
+  <path fill="#197a78" d="M0 578q51 27 161 22l-59 8 106 9 42-9q25 22 85 26l-49 4q66 23 147 7l-54 15 221-26v266H0Z"/>
+  <path fill="#0a5059" d="M600 651Q482 694 345 681l60-5q-131 1-247-38l69 8Q62 614 0 624v276h600Z"/>
+  <g fill="#68b7a4">
+    <use href="#swell" transform="translate(-41 638) rotate(8) scale(1.32 .7)"/>
+    <use href="#swell" transform="translate(152 676) rotate(13)"/>
+    <use href="#swell" transform="translate(400 700) rotate(-6)"/>
+  </g>
+  <path fill="#082934" d="M0 696l67-18 67 22 55 38 151 37 42-5 98 16 63-14 57 4v124H0Z"/>
+  <path fill="#165865" d="M0 719q52-29 136-1l-60-8 37 13-62-4-51 15zM167 755l97 10 42 14-83-9zM475 785l95-34 30-2v51Z"/>
+  <path fill="#61b2a1" d="M0 812q74-92 185-31 103 61 235-15 79-50 180-47v36q-53-22-116 10 45-6 93 16-67-20-146 13-113 60-254 4-88-31-177 53Z"/>
+  <path fill="#d2e1bb" d="M0 777q83-50 175-13L95 747q63 24 138 39 100 19 199-44l-61 24q89-76 229-75v37q-72-6-144 27l28-18q-46 12-92 42l54-12q-120 60-218 32l50 1q-70-7-141-33Q52 738 0 814Z"/>
+  <path fill="#e8e9be" d="M0 844q81-63 153-40Q91 794 0 878ZM212 838q139 32 224-24-87 73-224 24Zm248-107q96-32 140-16l-20-23-73 23Z"/>
+  <g fill="#f4e9b9">
+    <circle cx="460" cy="579" r="3"/><circle cx="426" cy="551" r="5"/><circle cx="354" cy="569" r="3"/><circle cx="367" cy="564" r="1.5"/><circle cx="416" cy="531" r="2"/><circle cx="404" cy="540" r="2"/><circle cx="440" cy="558" r="2"/><circle cx="399" cy="694" r="4"/><circle cx="438" cy="699" r="2"/><circle cx="378" cy="710" r="3"/><circle cx="144" cy="726" r="4"/><circle cx="162" cy="738" r="2"/>
+  </g>
+  <path filter="url(#paper)" opacity=".30" style="mix-blend-mode:overlay" d="M0 0h600v900H0z"/>
+</svg>

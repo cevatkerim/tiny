@@ -9,6 +9,24 @@ header { gap: 18px }
 .tiny-badge, #about-tiny button { cursor: pointer; border: 0; padding: 6px; border-radius: 20px; background: none }
 .tiny-badge:hover, #about-tiny button:hover { background: #faedce }
 .tiny-badge svg { background: none; width: 15px; margin: 0 }
+.tiny-demo, .tiny-demo > div { display: flex; align-items: center; justify-content: space-between; gap: 18px }
+.tiny-demo {
+  padding: 8px 20px; border-radius: 0 0 12px 12px; background: #142744; color: #fffcf4;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+.tiny-demo .tiny-badge { margin-left: -6px; color: inherit }
+.tiny-demo .tiny-badge:hover { background: #ffffff1a }
+.tiny-demo div > span { color: #c9d6e8 }
+.tiny-demo a { padding-block: 6px; font-weight: 650; text-underline-offset: 3px }
+.tiny-demo a svg { display: inline; width: 1em; height: 1em; vertical-align: -.1em; background: none; margin: 0 }
+.tiny-demo a[href="/cinema"] { color: #ffd371 }
+@media(max-width: 760px) {
+  .tiny-demo { display: block; padding: 6px 12px; font-size: 13px }
+  .tiny-demo > div { gap: 6px; flex-wrap: wrap }
+}
+@media(max-width: 380px) {
+  .tiny-demo, .tiny-demo .tiny-badge { font-size: 12px }
+}
 #about-tiny {
   position: fixed; inset: 12px 12px auto auto; margin: 0; padding: 21px;
   width: min(335px, 100vw - 68px); max-height: calc(100dvh - 70px); background: #fffdf6;
@@ -23,9 +41,9 @@ header { gap: 18px }
 #about-tiny a { text-decoration: underline; text-underline-offset: 3px }
 @media(max-width: 580px) {
   header { gap: 8px }
-  .tiny-badge span { display: none }
-  .tiny-badge { gap: 3px; padding: 3px }
-  .tiny-badge img { width: 29px; height: 29px }
+  header .tiny-badge span { display: none }
+  header .tiny-badge { gap: 3px; padding: 3px }
+  header .tiny-badge img { width: 29px; height: 29px }
 }
 @media(min-width: 1110px) {
   body:has(#tiny-guide[data-debug-open]) { margin-right: clamp(362px, 31vw, 430px) }

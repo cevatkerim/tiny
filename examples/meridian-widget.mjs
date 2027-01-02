@@ -1,6 +1,7 @@
 // A separate deployment wraps the unmodified extension test site. All pages
 // import the published widget as-is. No API credentials or server inference.
 import meridian from './reading-room.mjs';
+import { cinemaFiles } from './cinema/files.js';
 import widget from '../dist/widget/tiny-guide.js?raw';
 import licenses from '../dist/widget/licenses.txt?raw';
 import modelWorker from '../dist/widget/tiny-models.js?raw';
@@ -31,6 +32,7 @@ a:hover { color:#983807 }
 <main>${import.meta.env.PRIVACY_HTML}</main></html>`;
 
 const files = new Map([
+  ...cinemaFiles,
   ['/privacy', ['text/html', privacy]],
   ['/tiny-guide.js', ['text/javascript', widget]],
   ['/meridian-bar.js', ['text/javascript', client]],
@@ -61,6 +63,16 @@ const badge = `<button type="button" class="tiny-badge" data-guide-ignore popove
   <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.7" fill="none"/></svg>
 </button>`;
 
+const demoStrip = `<aside class="tiny-demo" aria-label="Tiny Assistant demos" data-guide-ignore>
+  <div>${badge}<span>Sample news site</span></div>
+  <div>
+    <a href="/cinema/">Try site tools at the cinema <span aria-hidden="true">→</span></a>
+    <a href="https://github.com/cevatkerim/tiny">GitHub
+      <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+        stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
+  </div>
+</aside>`;
+
 function about(debug) {
   return `<aside popover id="about-tiny" aria-label="About Tiny Assistant" data-guide-ignore>
     <div><img src="/tiny.svg" alt="" width="32" height="32"><strong>Tiny Assistant</strong>
@@ -81,6 +93,7 @@ export default {
       return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
     }
     const { pathname, searchParams } = new URL(request.url);
+    if (pathname === '/cinema') return new Response(null, { status: 308, headers: { Location: '/cinema/' } });
     const file = files.get(pathname);
     let status = 200, [type, content] = file || ['text/html'];
     if (!file) {
@@ -91,16 +104,20 @@ export default {
         type = 'text/plain';
         content = 'Page not found';
       } else {
+        const news = !pathname.startsWith('/help');
         content = (await page.text())
-          .replace('<title>', '<link rel="icon" href="/tiny.svg"><title>')
+          .replace('<title>', '<link rel="icon" href="/tiny.svg"><title>' + (pathname === '/' ? 'Tiny Assistant demo · ' : ''))
           .replace('</style>', () => styles + '</style>')
-          .replace('<small>Sample edition</small>', badge)
+          .replace('<header>', () => (news ? demoStrip : '') + '<header>')
+          .replace('<small>Sample edition</small>', news ? '' : badge)
           .replace('</html>', () => about(searchParams.get('debug') === '1') +
             '<script type="module" src="/meridian-bar.js"></script></html>');
       }
     }
     return new Response(request.method === 'HEAD' ? null : content, {
-      status, headers: { ...headers, 'Content-Type': type + '; charset=utf-8' },
+      status, headers: { ...headers, 'Content-Type': type + '; charset=utf-8',
+        ...(pathname === '/cinema/' && { 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }),
+      },
     });
   },
 };

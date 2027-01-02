@@ -4,6 +4,7 @@ import { discover } from '../engine/discover.js';
 import { safeRoute } from '../engine/site-map.js';
 import { actionLink, eligiblePath, validLink } from '../engine/page-links.js';
 import { linkedReader, pageSnapshot } from './linked-content.js';
+import { modelContext } from './webmcp.js';
 import { mountOverlay } from './overlay.js';
 import { createControlIndex } from './control-index.js';
 import { controlBox } from './control-geometry.js';
@@ -50,7 +51,7 @@ function install() {
     snapshot.sequence = msg.sequence;
     if (!overlay?.connected) {
       overlay?.destroy();
-      overlay = mountOverlay(notify, msg.prefs);
+      overlay = mountOverlay(notify, msg.prefs, authorizeTool);
       overlay.focus(focusedField);
       watchMount();
     }
@@ -63,6 +64,13 @@ function install() {
     if (msg.reveal) overlay.reveal();
     reply(true);
   });
+
+  async function authorizeTool() {
+    const href = location.href;
+    if (snapshot?.stale || snapshot?.href !== href || document.hidden) return false;
+    const reply = await chrome.runtime.sendMessage({ to: 'broker', op: 'authorizeTool', documentId, href });
+    return reply?.ok && reply.result === true && !snapshot?.stale && snapshot?.href === href;
+  }
 
   async function notify(action, value) {
     if (!snapshot) return;
@@ -97,6 +105,7 @@ function install() {
   function routeChanged(event) {
     if (!snapshot || (snapshot.href === location.href && !event?.persisted && !snapshot.stale)) return;
     snapshot.stale = true;
+    overlay?.resetTools();
     voiceKey = null;
     remove?.();
     forms.clear();
@@ -135,6 +144,7 @@ function install() {
     window.navigation?.addEventListener('currententrychange', routeChanged, options);
     for (const name of ['popstate','hashchange','pageshow']) window.addEventListener(name, routeChanged, options);
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden) overlay?.resetTools();
       if (!document.hidden && snapshot?.href === location.href && !snapshot.stale) notify('restore');
       else routeChanged();
     }, options);
@@ -330,9 +340,12 @@ function install() {
         aliases: item.aliases, offscreen: item.offscreen,
         current: !!item.current, canOpen: canOpen(item), section: item.section,
       }));
-      return request.controlReport ? { items: projected, controls: index.report } : projected;
+      return request.controlReport ? { items: projected, controls: index.report, webmcp: !!modelContext() } : projected;
     }
     if (!snapshot || snapshot.stale || snapshot.token !== request.token || snapshot.href !== location.href) return null;
+    if (request.op === 'offerTool' && typeof request.text === 'string') {
+      return overlay?.offerTool(request.text) ?? false;
+    }
     if (request.op === 'tabReady') {
       remove?.();
       snapshot.highlighted = null;

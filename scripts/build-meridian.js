@@ -13,7 +13,7 @@ writeFileSync(dir + '/model-licenses.txt', notices.join('\n\n'));
 const privacy = marked.parse(readFileSync('docs/store/PRIVACY.md', 'utf8'));
 
 // Keep Meridian independent of the dashboard and the extension test origin.
-// The Worker includes only the magazine, widget module and their notices.
+// The Worker includes the sample sites, widget module and their notices.
 await build({
   configFile: false, publicDir: false,
   define: { 'import.meta.env.PRIVACY_HTML': JSON.stringify(privacy) },

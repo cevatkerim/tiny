@@ -446,6 +446,27 @@ async function run(value, timing, shortcut) {
       return response('Cancelled.');
     }
   }
+  // The isolated overlay can offer a local review, never run a tool from
+  // a transcript, restored session, suggestion or model prediction.
+  if (!shortcut && !action && !form && !declined && value.trim().length <= 500) {
+    const list = /^(?:(?:list|show) )?(?:site tools|webmcp tools|webmcp)[.!?]*$/i.test(text);
+    if (current.webmcp || list) {
+      state('looking');
+      response('');
+      const offered = current.webmcp && await send(current, 'offerTool', { text }).catch(() => null);
+      if (signal.aborted) return;
+      if (offered || list || offered == null) {
+        operation = null;
+        selected = '';
+        state('idle');
+        if (offered) {
+          send(current, 'clear').catch(() => {});
+          return;
+        }
+        return response(current.webmcp ? 'Refresh this page and try again.' : 'WebMCP is unavailable in this browser or on this page.');
+      }
+    }
+  }
   const command = ledger.beginCommand({
     // Names, numbers and messages for a form don't belong in the Debug log.
     text: form ? form.log : text, timing, submittedAt, source: timing ? 'voice' : shortcut ? 'shortcut' : 'typed',

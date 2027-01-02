@@ -1,4 +1,4 @@
-# Reviewer instructions · Tiny Assistant 0.9.5
+# Reviewer instructions · Tiny Assistant 0.9.6
 
 ## Short version for the dashboard
 
@@ -18,6 +18,10 @@ These are ordinary sample pages without a built-in assistant. The separate proje
 2. **Check persistence.** Return to the [news page](https://tiny-guide-reading-room.k-324.workers.dev/). Turn off prefetch. Check **Remember this site**, grant access to this host, and turn on **Keep index for 7 days**. Open the spacewalk story and check **Debug → Index** for the article text entry. Restart Chrome. Visit [Studio Help](https://tiny-guide-reading-room.k-324.workers.dev/help) and ask “Find the story about torn gloves.” Tiny can retrieve the spacewalk story from the saved index. Prefetch stays off.
 3. **Check the optional integration.** Open **Debug → AI matching** to inspect the data disclosure and available providers. The bundled search and voice tests work with this disconnected. Live matching requires an OpenRouter key and may incur charges. Never enter private credentials in public feedback.
 4. **Clean up.** With the site enabled, choose **Debug → Commands → Clear**, **Index → Turn off & clear** and **Map → Forget map**. Turn off **Enable on this site** in the toolbar popup. Revoke the microphone grant in Chrome if used.
+
+## Optional WebMCP check
+
+The site tools feature requires a browser exposing the experimental WebMCP discovery and execution APIs. Follow the [CMC Cinemas test](https://cevatkerim.github.io/tiny/) in a compatible test profile. Check that the wrench lists three tools, that typing a request only shows the arguments, and that only **Run tool** invokes the handler. With the site switch off, ordinary page search remains available.
 
 ## Package notes
 
