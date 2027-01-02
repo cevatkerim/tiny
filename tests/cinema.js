@@ -11,6 +11,9 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
   args: ['--enable-features=WebMCPTesting'],
 });
+// Only ordinary page matching can cold-start Kev here. Keep WebMCP
+// routing and confirmation assertions on the normal short timeout.
+const highlightTimeout = process.env.EXTENSION_DIR?.endsWith('-kev') ? 60000 : 10000;
 
 async function run(native) {
   const { site, panel, siteOrigin, activate, close, host, background } = await fixture(browser);
@@ -40,7 +43,7 @@ async function run(native) {
       await type('Site tools');
       await status(/WebMCP is unavailable/);
       await type('Find Night Train at 9:30 PM');
-      await status(/Highlighted.*Night Train/);
+      await status(/Highlighted.*Night Train/, highlightTimeout);
       assert.deepEqual(errors, []);
       console.log('CMC without WebMCP preserves ordinary Tiny navigation.');
       return;
@@ -160,7 +163,7 @@ async function run(native) {
     for (const text of [ambiguous, 'Low Tide', 'Highlight Low Tide']) {
       await type(text);
       if (text === ambiguous) await find.click();
-      await status(/Highlighted “Low Tide”/);
+      await status(/Highlighted “Low Tide”/, highlightTimeout);
       assert.equal(await ring.count(), 1);
       assert.ok(!await run.count() && !await site.locator('dialog[open]').count());
       await bar('.dismiss').click();
