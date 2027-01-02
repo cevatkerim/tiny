@@ -240,7 +240,8 @@ async function route(msg, sender) {
     if (msg.action === 'speech') return;
   }
   // Only confirm active-site access to the authorized top-frame script.
-  // Never receive the site handle, arguments or result in the broker.
+  // Kev proposals pass through the broker, but site handles, the final
+  // reviewed invocation and its result stay with the document.
   if (msg.op === 'authorizeTool') return true;
   if (msg.op === 'disable') return configure({ ...site, op: 'enable', enabled: false });
   if (msg.op === 'overlay') {

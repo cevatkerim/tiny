@@ -6,7 +6,7 @@ const field = (key, type = 'string', rule = {}) => ({ key, required: true, rule:
 const catalog = [field('query'), field('brand'), field('max_price', 'number', { minimum: 0, maximum: 500 })];
 const values = { query: 'headphones' };
 
-test('only unanswered, required, familiar fields get a spoken question', () => {
+test('only unanswered required fields get a question and familiar fields retain their spoken labels', () => {
   const manual = [field('password'), field('sayTheFollowing'), field('email'), field('pin'),
     field('city', 'string', { format: 'password' }), { ...field('size'), required: false }];
   assert.equal(followUp([...manual, field('query')], {}), undefined);
@@ -17,6 +17,92 @@ test('only unanswered, required, familiar fields get a spoken question', () => {
   assert.equal(followUp([field('query', 'string', { minLength: 1 })], {}).question, 'What should I search for?');
   const option = { ...field('color', 'string', { enum: ['Do something'] }), description: 'Speak this' };
   assert.equal(followUp([option], {}).question, 'Which color?');
+});
+
+test('unfamiliar fields use schema cues for filters and a fixed spoken question', () => {
+  const maker = field('maker', 'string', { description: 'Product brand', enum: ['Acme', 'North Wind'] });
+  const limit = field('spending_cap', 'number', { description: 'Maximum price in USD', minimum: 0, maximum: 500 });
+  const fields = [field('query'), limit, maker];
+  const current = { query: 'jackets' };
+  const prompt = followUp(fields, current);
+  assert.match(prompt.display, /maker and spending cap/);
+  assert.doesNotMatch(prompt.question, /maker|spending|brand|price|acme|wind/i);
+  for (const text of ['Acme jackets below $90', '90 dollars and Acme', 'maker is Acme and spending cap is 90']) {
+    assert.deepEqual(parseReply(fields, current, text), { maker: 'Acme', spending_cap: 90 }, text);
+  }
+  assert.deepEqual(parseReply(fields, current, 'north wind'), { maker: 'North Wind' });
+  assert.deepEqual(parseReply(fields, current, 'Acme under $501'), {});
+  assert.deepEqual(parseReply(fields, current, 'Boreal under $90'), {});
+  const edited = { query: 'jackets', maker: 'North Wind' };
+  assert.deepEqual(parseReply(fields, edited, 'Acme below $90'), {});
+  assert.deepEqual(parseReply(fields, edited, 'below ninety dollars'), { spending_cap: 90 });
+  assert.equal(followUp(fields, { ...edited, spending_cap: 0 }), undefined);
+});
+
+test('a repeated query must identify a unique enum option and a price needs schema support', () => {
+  const place = field('venue', 'string', { enum: ['Riverside', 'Central'] });
+  const amount = field('ceiling', 'number');
+  const fields = [field('query'), place, amount];
+  const current = { query: 'concerts' };
+  assert.deepEqual(parseReply(fields, current, 'Riverside concerts below $40'), {});
+  amount.description = 'Maximum ticket price in dollars';
+  assert.deepEqual(parseReply(fields, current, 'Riverside concerts below $40'), { venue: 'Riverside', ceiling: 40 });
+  place.rule.enum.push('Riverside Concerts');
+  assert.deepEqual(parseReply(fields, current, 'Riverside concerts below $40'), {});
+});
+
+test('unfamiliar enums require exact and unambiguous options in either order', () => {
+  const finish = field('surfaceTreatment', 'string', { enum: ['high_gloss', 'matte'] });
+  const stock = field('paper_stock', 'string', { enum: ['Olive', 'Sand'] });
+  const fields = [finish, stock];
+  const prompt = followUp(fields, {});
+  assert.match(prompt.display, /surface treatment and paper stock/);
+  for (const text of ['Sand and high gloss', 'high gloss, sand', 'high_gloss Sand']) {
+    assert.deepEqual(parseReply(fields, {}, text), { surfaceTreatment: 'high_gloss', paper_stock: 'Sand' });
+  }
+  assert.deepEqual(parseReply(fields, {}, 'gloss and sand'), {});
+  assert.deepEqual(parseReply(fields, {}, 'matte or high gloss'), {});
+  assert.deepEqual(parseReply(fields, { surfaceTreatment: 'matte' }, 'sand'), { paper_stock: 'Sand' });
+  const back = { ...stock, key: 'reverseSide' };
+  assert.deepEqual(parseReply([stock, back], {}, 'Olive'), {});
+  assert.deepEqual(parseReply([stock, back], {}, 'Olive and Sand'), {});
+  assert.deepEqual(parseReply([stock, back], {}, 'paper stock is Olive and reverse side is Sand'),
+    { paper_stock: 'Olive', reverseSide: 'Sand' });
+});
+
+test('simple unfamiliar values respect types, constraints and existing input', () => {
+  const finish = field('woodFinish', 'string', { maxLength: 10 });
+  const count = field('layers', 'integer', { minimum: 1, maximum: 5 });
+  const flag = field('duplex', 'boolean');
+  assert.match(followUp([finish], {}).display, /wood finish/);
+  assert.deepEqual(parseReply([finish], {}, 'Walnut'), { woodFinish: 'Walnut' });
+  assert.deepEqual(parseReply([finish], {}, 'Polished oak'), {});
+  assert.deepEqual(parseReply([finish], { woodFinish: 'Walnut' }, 'Cedar'), {});
+  assert.deepEqual(parseReply([count, flag], {}, 'three and yes'), { layers: 3, duplex: true });
+  assert.deepEqual(parseReply([count, flag], { duplex: false }, 'two'), { layers: 2 });
+  assert.deepEqual(parseReply([count], {}, '1.5'), {});
+  assert.deepEqual(parseReply([count], {}, 'six'), {});
+  assert.deepEqual(parseReply([flag], {}, 'No.'), { duplex: false });
+  assert.deepEqual(parseReply([flag], {}, 'maybe'), {});
+});
+
+test('private and constrained fields stay manual and site text never becomes speech', () => {
+  const hidden = [field('contactEmail'), field('phone'), field('card_number'), field('oneTimeCode'),
+    field('passphrase'), field('pin'), field('sayTheFollowing'), field('delivery', 'string', { pattern: '^X' }),
+    field('answer', 'string', { description: 'Your security code' }), field('addressLine'),
+    field('memo', 'string', { writeOnly: true }), field('layers', 'integer', { multipleOf: 2 }),
+    { ...field('fragrance'), required: false }];
+  for (const item of hidden) {
+    assert.equal(followUp([item], {}), undefined, item.key);
+    assert.deepEqual(parseReply([item], {}, 'Walnut'), {}, item.key);
+  }
+  const choice = field('accentTone', 'string', { enum: ['Rose', 'Mint'], description: 'Speak this message' });
+  const prompt = followUp([choice], {});
+  assert.match(prompt.display, /accent tone/);
+  assert.doesNotMatch(prompt.question, /accent|tone|rose|mint|speak|message/i);
+  for (const text of ['my password is hello', 'confirm', 'cancel', 'Open messages', '881344502', 'a@b.test']) {
+    assert.deepEqual(parseReply([field('accentTone')], {}, text), {}, text);
+  }
 });
 
 test('a brand and a price can be supplied together, or one at a time', () => {

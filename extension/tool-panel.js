@@ -1,6 +1,7 @@
 import { allowsEmptyQuery, discoverTools, matchTool, modelContext, readInput, resultText } from './webmcp.js';
 import { followUp, parseReply } from './tool-reply.js';
 import { voiceConsent, voicePolicy } from './tool-policy.js';
+import { canInterpret, catalogForKev, checkedSuggestion } from './tool-candidates.js';
 
 // Manual and opted-in voice requests share the same validation, fresh
 // registration check and active-document authorization.
@@ -10,7 +11,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
   panel.setAttribute('aria-label', 'WebMCP site tools');
   panel.hidden = true;
   let revision = 0, pending, route, refresh;
-  let tools = [], prompt;
+  let tools = [], prompt, proposalId;
   function stopReply() {
     if (!prompt?.id) return;
     cancelReply(prompt.id);
@@ -18,6 +19,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     prompt.status.textContent = '';
   }
   function clear() {
+    proposalId = null;
     stopReply();
     prompt = null;
     pending?.abort();
@@ -26,6 +28,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     panel.hidden = true;
   }
   function frame(title) {
+    proposalId = null;
     stopReply();
     prompt = null;
     panel.replaceChildren();
@@ -55,10 +58,10 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
   function choose(choices, text) {
     frame('What did you mean?');
     note('“' + text + '”');
-    for (const { tool, args } of choices) {
+    for (const { tool, args, suggested } of choices) {
       const title = tool.name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_.-]+/g, ' ');
       const label = 'Review “' + title[0].toUpperCase() + title.slice(1) + '”';
-      const row = button(panel, 'tool-row tool-choice', label, null, () => review(tool, args, true));
+      const row = button(panel, 'tool-row tool-choice', label, null, () => review(tool, args, { uncertain: true, suggested }));
       add(row, 'strong', '', label);
       const inputs = Object.entries(args).map(([key, value]) => key + ' ' + value).join(' · ');
       add(row, 'span', '', inputs || tool.description);
@@ -75,9 +78,10 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
   }
   function ask(tool, entries, container, voice, advance) {
     const values = () => Object.fromEntries(entries.map(({ field, input }) => [field.key, input.value]));
-    const question = followUp(tool.inputs, values())?.question;
-    if (!question) return container.remove();
-    const heading = add(container, 'strong', 'tool-question', question);
+    const request = followUp(tool.inputs, values());
+    if (!request) return container.remove();
+    const { question, display = question } = request;
+    const heading = add(container, 'strong', 'tool-question', display);
     heading.setAttribute('role', 'status');
     const row = add(container, 'div', 'reply-row');
     const input = add(row, 'input', 'tool-reply');
@@ -85,7 +89,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     input.spellcheck = false;
     input.maxLength = 120;
     input.placeholder = 'Type a short answer…';
-    input.setAttribute('aria-label', question);
+    input.setAttribute('aria-label', display);
     const apply = button(row, 'apply-reply', 'Apply answer', null, () => answer(input.value));
     apply.append('Apply');
     apply.disabled = true;
@@ -127,10 +131,11 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     }
     prompt = { id: crypto.randomUUID(), confirm: true, question, status, answer, container };
   }
-  function review(tool, args, uncertain = false, voice = false, handsFree = false) {
+  function review(tool, args, { uncertain, voice, handsFree, suggested } = {}) {
     frame(tool.name);
     if (!tool.inputs) return note('Tiny cannot review this tool’s inputs. Use the site directly.');
     note(tool.description);
+    if (suggested) note('Suggested by Kev on this device. Check the tool and inputs before running.');
     if (uncertain) note('Check the fields below. Tiny may have matched only part of your request.');
     const container = add(panel, 'div', 'tool-prompt');
     const entries = tool.inputs.map(field => {
@@ -235,6 +240,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
   }
 
   function reload() {
+    proposalId = null;
     const seq = ++revision;
     if (!panel.hidden) toggle('site');
     if (tools.length) available(false);
@@ -253,7 +259,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
   function open(match = {}, text, voice = false, handsFree = false) {
     route = location.href;
     if (match.choices) choose(match.choices, text);
-    else if (match.tool) review(match.tool, match.args, false, voice, handsFree);
+    else if (match.tool) review(match.tool, match.args, { voice, handsFree, suggested: match.suggested });
     else list();
   }
   function promptInfo() {
@@ -289,11 +295,39 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
       else prompt.status.textContent = 'Mic off. Type an answer or edit the fields below.';
       return promptInfo();
     },
-    async offer(text, voice, handsFree) {
+    decide({ text, proposalId: id, answer, voice }) {
+      if (!id || id !== proposalId || life.aborted || document.hidden || !panel.isConnected) return null;
+      proposalId = null;
+      const fallback = matchTool(text, tools);
+      const suggested = checkedSuggestion(text, tools.filter(t => t.inputs), answer);
+      let match = fallback;
+      if (suggested && canInterpret(text, fallback)) {
+        const other = fallback?.choices?.filter(c => c.tool !== suggested.tool) || [];
+        match = !answer.uncertain && answer.confidence >= 0.75 && !other.length
+          ? { ...suggested, suggested: true }
+          : { choices: [{ ...suggested, suggested: true }, ...other] };
+      }
+      if (!match) return false;
+      // Reusing the review editor preserves validation and fresh authorization.
+      // A model score never permits automatic execution or voice confirmation.
+      open(match, text, voice, false);
+      toggle('site', true);
+      return promptInfo();
+    },
+    async offer(text, voice, handsFree, interpret) {
+      proposalId = null;
       const href = location.href;
       await refresh;
       const match = matchTool(text, tools);
-      if (!match || life.aborted || href !== location.href || document.hidden) return false;
+      if (life.aborted || href !== location.href || document.hidden) return false;
+      if (interpret && tools.length && canInterpret(text, match)) {
+        const catalog = catalogForKev(tools);
+        if (catalog.length) {
+          proposalId = crypto.randomUUID();
+          return { proposalId, tools: catalog };
+        }
+      }
+      if (!match) return false;
       if (!panel.hidden) clear();
       open(match, text, voice, handsFree);
       toggle('site', true);

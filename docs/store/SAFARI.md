@@ -1,4 +1,4 @@
-# Tiny Assistant for Safari · macOS · 0.9.9
+# Tiny Assistant for Safari · macOS · 0.10.0
 
 ## Product page fields
 

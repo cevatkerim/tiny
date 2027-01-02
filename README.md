@@ -48,10 +48,12 @@ Prefer typing? Select the keyboard icon in the bar. If you see two bars on the d
 
 ### Try site tools with WebMCP
 
-Use Tiny Assistant **0.9.9** for Chrome (Standard or Kev) with [experimental WebMCP enabled](examples/cinema/README.md#test-in-chrome). Enable Tiny on the site. By default, you review every tool call.
+Use Tiny Assistant **0.10.0** for Chrome (Standard or Kev) with [experimental WebMCP enabled](examples/cinema/README.md#test-in-chrome). Enable Tiny on the site. By default, you review every tool call.
 
 - [CMC Cinemas](https://cevatkerim.github.io/tiny/) — Say or type **“Two seats after 8 PM.”** Check the time and group size, then choose **Run tool** to see which films have room.
 - [Soundroom](https://cevatkerim.github.io/tiny/soundroom/) — Try **“I’d like to find headphones.”** When Tiny asks for a brand and maximum price, answer **“Apple headphones below $200.”** Review the details and choose **Run tool** to filter the sample catalog.
+
+Both editions check direct matches first, without waiting for a model. If an English request has no direct match, the [Kev edition](extension/README.md#install-one-chrome-edition) can suggest a tool and fill in details from your request on your device. Check each suggestion and choose **Run tool**, even in hands-free mode.
 
 **Try hands-free voice commands.** In **Assistant settings**, turn on **Hands-free site tools**. It starts off for each site. Tiny can run a clear English voice search automatically when the site marks the tool as read-only. Enable this only on sites you trust because a site can mislabel its tools.
 
@@ -120,7 +122,7 @@ Use `data-guide-ignore` to exclude sensitive sections.
 
 - [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) transcribes speech. [Silero VAD](https://github.com/snakers4/silero-vad) detects speech. The extension includes English, Russian and Ukrainian and can distinguish them automatically with TinyLID. Tiny asks before [downloading other languages](extension/README.md#download-a-language).
 - [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) matches requests to content by meaning. The extension includes it. The widget downloads 24 MB plus a shared 14 MB runtime if needed.
-- [Kev Browser Use 0.6B](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX) is an experimental option for matching paraphrases to controls. A prediction alone never clicks a button. The widget downloads 359 MB plus the runtime if needed. The separate Kev extension is about 370 MiB. Install only one edition per browser.
+- [Kev Browser Use 0.6B](https://huggingface.co/arbazsiddiqui/kev-0.6b-browser-use-ONNX) is an experimental option for matching paraphrases to controls. The Kev extension can also suggest WebMCP tools. A prediction alone never clicks a button or runs a tool. The widget downloads 359 MB plus the runtime if needed. The separate Kev extension is about 370 MiB. Install only one edition per browser.
 
 [Widget downloads and removal](widget/README.md#try-meridian-without-an-extension) · [Model revisions](engine/model-manifest.js) · [Local test results](engine/jev-options.md#what-we-measured) · [Third-party licenses](docs/LICENSING.md)
 

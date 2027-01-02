@@ -2,7 +2,7 @@
 
 Three films start after 8 PM. Which ones have room for two? The showtime buttons tell you when the films start. CMC also knows how many seats are left and exposes that information through WebMCP.
 
-[Open CMC Cinemas](https://cevatkerim.github.io/tiny/) or try the [Soundroom headphone catalog](https://cevatkerim.github.io/tiny/soundroom/). Both fictional sites use the [Tiny Assistant 0.9.9 extension](https://github.com/cevatkerim/tiny/releases/tag/v0.9.9) in a compatible desktop Chromium browser. Neither has an embedded assistant.
+[Open CMC Cinemas](https://cevatkerim.github.io/tiny/) or try the [Soundroom headphone catalog](https://cevatkerim.github.io/tiny/soundroom/). Both fictional sites use the [Tiny Assistant 0.10.0 extension](https://github.com/cevatkerim/tiny/releases/tag/v0.10.0) in a compatible desktop Chromium browser. Neither has an embedded assistant.
 
 ## Test in Chrome
 
@@ -37,7 +37,9 @@ In Chrome Standard or Kev, open Tiny’s settings and turn on **Hands-free site 
 
 1. At [CMC Cinemas](https://cevatkerim.github.io/tiny/), say “I need ticket to low tide after 8pm”. Tiny searches for one seat and finds the 8:15 PM show. Spoken searches marked read-only can run automatically.
 2. At [Soundroom](https://cevatkerim.github.io/tiny/soundroom/), say “Add one Apple Drift to my cart.” Check the item and quantity. When Tiny asks, say **Confirm** to add it or **Cancel** to leave the cart unchanged. **Reset** clears the sample cart and search. There’s no checkout.
-3. Type either request. Tiny still waits for **Run tool**.
+3. Type either request. Tiny still waits for **Run tool**. The cinema’s “Plan Low Tide at 8:15 for two” also requires **Run tool** to open the visit preview, even by voice.
+
+Standard and Kev match the examples above directly without loading a model. If an English request has no direct match, **Use Kev** lets the Kev edition suggest a tool and fields on your device. Kev suggestions always require **Run tool**.
 
 ## How to expose a tool
 
@@ -68,7 +70,7 @@ if (typeof context?.registerTool === 'function') {
 // Call lifetime.abort() when the site no longer offers the tool.
 ```
 
-A normal WebMCP registration works by name or via the wrench. The optional `x-tiny-commands` keyword is a Tiny convention. It provides exact phrase patterns for prefilling fields without a model. Slots can capture an enum member or a number. The cinema uses `{time:pm}` to convert evening times like “eight fifteen” to `20:15`. Other clients can ignore this keyword. Use `annotations.readOnlyHint: true` only for tools that make no changes.
+A normal WebMCP registration works by name or via the wrench. Both editions can match requests against the tool’s schema. The optional `x-tiny-commands` keyword adds phrase patterns for prefilling fields without a model. Slots can capture an enum member or a number. The cinema uses `{time:pm}` to convert evening times like “eight fifteen” to `20:15`. Other clients can ignore this keyword. Use `annotations.readOnlyHint: true` only for tools that make no changes.
 
 Keep the data returned by tools narrow. Validate all arguments, permissions, availability and prices in your own application. Other clients can call the registered tools without Tiny’s review. Keep final purchases and other irreversible actions behind separate, explicit site confirmation. This example only stores a plan in memory until reload.
 

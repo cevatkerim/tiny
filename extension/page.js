@@ -344,8 +344,9 @@ function install() {
     }
     if (!snapshot || snapshot.stale || snapshot.token !== request.token || snapshot.href !== location.href) return null;
     if (request.op === 'offerTool' && typeof request.text === 'string') {
-      return overlay?.offerTool(request.text, request.voice, request.handsFree) ?? false;
+      return overlay?.offerTool(request.text, request.voice, request.handsFree, request.interpret) ?? false;
     }
+    if (request.op === 'toolDecision') return overlay?.toolDecision(request) ?? null;
     if (request.op === 'toolReply') return overlay?.toolReply(request) ?? false;
     if (request.op === 'tabReady') {
       remove?.();

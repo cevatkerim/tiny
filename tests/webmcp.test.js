@@ -22,11 +22,13 @@ test('schema-less tools support the newer source and null fields', async () => {
   assert.equal(matchTool('Use hours', [tool]).tool, tool);
 });
 
-test('only an explicit boolean readOnlyHint marks a registered tool as read-only', async () => {
+test('only an explicit readOnlyHint without a conflicting consequentialHint marks a tool as read-only', async () => {
   const tools = await discover({ name: 'lookup', annotations: { readOnlyHint: true } },
     { name: 'edit', annotations: { readOnlyHint: false } }, { name: 'unmarked' },
-    { name: 'empty', annotations: null }, { name: 'invalid', annotations: { readOnlyHint: 'true' } });
-  assert.deepEqual(tools.map(tool => tool.readOnly), [true, false, false, false, false]);
+    { name: 'empty', annotations: null }, { name: 'invalid', annotations: { readOnlyHint: 'true' } },
+    { name: 'search', annotations: { readOnlyHint: true, consequentialHint: true } },
+    { name: 'list', annotations: { readOnlyHint: true, consequentialHint: false } });
+  assert.deepEqual(tools.map(tool => tool.readOnly), [true, false, false, false, false, false, true]);
 });
 
 test('generic tool names and editable scalar values work without phrase metadata', async () => {
@@ -46,6 +48,29 @@ test('generic tool names and editable scalar values work without phrase metadata
   assert.equal(readInput(price, '12.5'), 12.5);
   for (const [field, input] of [[day, ''], [day, 'Friday'], [places, '0'], [places, '4'], [places, '1.1'],
     [indoors, 'true!'], [price, 'Infinity'], [query, 'too much text']]) assert.throws(() => readInput(field, input));
+});
+
+test('a declarative select may repeat the exact string enum as titled choices', async () => {
+  const field = async property => {
+    const [tool] = await discover({ name: 'find_shelves', inputSchema: { type: 'object',
+      properties: { level: property }, required: ['level'] } });
+    return tool.inputs;
+  };
+  const select = values => ({ type: 'string', description: 'Floor', enum: values,
+    anyOf: values.map(value => ({ type: 'string', const: value, title: 'Level ' + value })) });
+  const rule = select(['1', '2']);
+  const [level] = await field(rule);
+  assert.deepEqual(level.rule, { type: 'string', enum: ['1', '2'], description: 'Floor' });
+  assert.equal(readInput(level, '2'), '2');
+  for (const text of ['', '3', 'Level 2']) assert.throws(() => readInput(level, text));
+  const [one, two] = rule.anyOf;
+  for (const invalid of [
+    { ...rule, enum: undefined }, { ...rule, anyOf: [one] }, { ...rule, anyOf: [two, one] },
+    { ...rule, anyOf: [one, { ...two, const: '3' }] }, { ...rule, anyOf: [one, { ...two, pattern: '2' }] },
+    { ...rule, anyOf: [one, { ...two, type: 'number' }] }, { ...rule, anyOf: [one, null] },
+    { ...rule, minLength: 1 }, { ...rule, oneOf: [one, two] }, select(['1', '1']), select(['1', '']),
+    select(['1', '2\n']), select([1, 2]), select(Array.from({ length: 101 }, (_, i) => String(i))),
+  ]) assert.equal(await field(invalid), undefined);
 });
 
 test('unsupported or sensitive tool fields are never silently dropped', async () => {
@@ -110,6 +135,40 @@ test('ticket requests combine a singular or explicit count with a declared title
   assert.deepEqual(matchTool('I need a ticket to The Quavers after 7pm', [concerts]),
     { tool: concerts, args: { act: 'The Quavers', count: 1, start: '19:00' } });
   assert.equal(matchTool('I need four tickets to The Quavers after 7pm', [concerts]), undefined);
+});
+
+test('only a numeric hint with the matching noun licenses a count and a destination', async () => {
+  const place = { type: 'string', enum: ['North Hall', 'South Hall'] };
+  const count = { type: 'integer', minimum: 1, maximum: 3 };
+  const registration = (name, noun, units = count) => ({ name, inputSchema: { type: 'object',
+    properties: { units, place }, 'x-tiny-commands': ['{units} ' + noun] } });
+  const [delivery, supplies, access, codes] = await discover(
+    registration('delivery', 'copies'), registration('supplies', 'envelopes', { type: 'number' }),
+    registration('access', 'passes'), registration('codes', 'copies', { type: 'string', enum: ['1'] }));
+  const tools = [delivery, supplies, access, codes];
+  for (const [text, tool, units] of [
+    ['I need a copy to North Hall', delivery, 1],
+    ['Can I have two copies for North Hall?', delivery, 2],
+    ['Get me an envelope for North Hall', supplies, 1],
+    ['I’d like one pass to North Hall', access, 1],
+    ['Three passes to North Hall', access, 3],
+  ]) assert.deepEqual(matchTool(text, tools), { tool, args: { units, place: 'North Hall' } }, text);
+  for (const text of ['Copy', 'I need copies to North Hall', 'I need two copy to North Hall',
+    'I need four passes to North Hall', 'I need a parcel to North Hall', 'Highlight a copy for North Hall',
+    'One pass to North', 'One pass to North Hall or South Hall', 'Two copies elsewhere to North Hall']) {
+    assert.equal(matchTool(text, tools)?.tool, undefined, text);
+  }
+  assert.equal(matchTool('A copy to North Hall', [codes]), undefined);
+});
+
+test('unrelated or unusable site hints do not disable ordinary schema matching', async () => {
+  const [tool] = await discover({ name: 'search_archive', inputSchema: { type: 'object',
+    properties: { query: { type: 'string' }, topic: { type: 'string', enum: ['Science'] } },
+    'x-tiny-commands': ['show {topic}', null, '{missing} copies'] } });
+  assert.deepEqual(matchTool('Show Science', [tool]), { tool, args: { topic: 'Science' } });
+  assert.deepEqual(matchTool('Search archive for maps', [tool]), { tool, args: { query: 'maps' } });
+  assert.equal(matchTool('Search this page for maps', [tool]), undefined);
+  assert.equal(matchTool('I need a copy', [tool]), undefined);
 });
 
 test('ticket wording cannot override explicit page commands, limits, or conflicting choices', async () => {

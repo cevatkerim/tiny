@@ -27,7 +27,14 @@ test('a cart change needs a separate question, even with a contradictory read-on
   for (const args of [{}, { quantity: 2 }, { item: 'organizer', count: 0 }, { item: 'bottle', quantity: 1, checkout: true }]) {
     assert.equal(voicePolicy(tool, args), undefined);
   }
-  assert.match(voicePolicy({ name: 'prepare_visit' }, {}).question, /confirm or cancel/);
+});
+
+test('unknown actions stay manual even if the site claims a preview or a read-only tool', () => {
+  for (const name of ['prepare_visit', 'prepareShipment', 'stage_draft']) {
+    for (const readOnly of [false, true, undefined]) {
+      assert.equal(voicePolicy({ name, readOnly, description: 'Just a preview' }, { quantity: 1 }), undefined);
+    }
+  }
 });
 
 test('only a whole, explicit confirmation counts as consent', () => {
