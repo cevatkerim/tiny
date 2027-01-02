@@ -67,6 +67,104 @@ test('site phrase hints prefill only explicit typed values and enum members', as
   assert.equal(matchTool('Two seats after 8 PM', [...tools, tools[0]]).list, true);
 });
 
+test('a registered phrase plus a unique schema filter opens review with all three inputs', async () => {
+  const tools = await discover(...cinemaTools(assert.fail));
+  for (const text of ['two seats after 8pm for low tide', 'Two seats after eight p.m. for Low Tide.',
+    'Can I get 2 tickets for Low Tide after 8 PM?', 'Low Tide, two seats after 20:00 please',
+    'Could you find two seats after 8 PM for Low Tide?']) {
+    assert.deepEqual(matchTool(text, tools), {
+      tool: tools[0], args: { film: 'Low Tide', seats: 2, after: '20:00' },
+    }, text);
+  }
+  assert.deepEqual(matchTool('2 seats after 8pm up to $13 for Night Train', tools).args,
+    { seats: 2, after: '20:00', maxPrice: 13, film: 'Night Train' });
+  for (const text of ['Low Tide', 'Find Low Tide', 'Highlight Low Tide', 'Find Night Train at 9:30 PM',
+    'Do not find two seats after 8pm for Low Tide', 'Two seats after 8 PM except Low Tide',
+    'Two seats after 8am for Low Tide', 'Nine seats after 8 for Low Tide', 'Two seats after 8:70 for Low Tide']) {
+    assert.equal(matchTool(text, tools), undefined, text);
+  }
+});
+
+test('incomplete or conflicting requests offer a choice without guessing a title or a time', async () => {
+  const tools = await discover(...cinemaTools(assert.fail));
+  for (const [text, args] of [
+    ['Two seats for Low Tide', { seats: 2, film: 'Low Tide' }],
+    ['Two seats at 8 PM for Low Tide', { seats: 2, film: 'Low Tide' }],
+    ['Two seats after 8pm for Low', { seats: 2, after: '20:00' }],
+    ['Two seats after 8pm for Low Tide or Night Train', { seats: 2, after: '20:00' }],
+    ['Two seats after 8pm for another movie', { seats: 2, after: '20:00' }],
+  ]) {
+    assert.deepEqual(matchTool(text, tools).choices, [{ tool: tools[0], args }], text);
+  }
+});
+
+test('filter recognition works across sites and a declared full phrase wins over inference', async () => {
+  const day = { type: 'string', enum: ['Monday', 'Tuesday'] };
+  const properties = { day, count: { type: 'integer', minimum: 1, maximum: 10 } };
+  const classes = (name, phrases, props = properties) => ({
+    name, inputSchema: { type: 'object', properties: props, 'x-tiny-commands': phrases },
+  });
+  const base = classes('classes', ['{count} places', 'show me {day}']);
+  const [tool, other, full, ambiguous] = await discover(base, { ...base, name: 'sessions' },
+    classes('yoga', ['{count} places on {day}']), classes('other', ['{count} places'], { ...properties, endDay: day }));
+  const text = 'Three places on Monday';
+  const args = { count: 3, day: 'Monday' };
+  assert.deepEqual(matchTool(text, [tool]), { tool, args });
+  assert.deepEqual(matchTool(text, [tool, full]), { tool: full, args });
+  assert.deepEqual(matchTool(text, [tool, other]).choices, [{ tool, args }, { tool: other, args }]);
+  assert.deepEqual(matchTool(text, [ambiguous]).choices, [{ tool: ambiguous, args: { count: 3 } }]);
+  assert.deepEqual(matchTool('Show me Tuesday', [tool]), { tool, args: { day: 'Tuesday' } });
+  assert.equal(matchTool('Tuesday', [tool]), undefined);
+  assert.equal(matchTool('Open classes', [tool]).choices[0].tool, tool);
+  assert.equal(matchTool('Use classes', [tool]).tool, tool);
+});
+
+test('ordinary search schemas support spoken queries, explicit limits and blank catalog searches', async () => {
+  const search = name => ({ name, inputSchema: { type: 'object', required: ['query', 'max_price'], properties: {
+    query: { type: 'string', maxLength: 120 }, max_price: { type: 'number', minimum: 0, maximum: 10000000 },
+  } } });
+  const [tool, other] = await discover(search('search_products'), search('searchBooks'));
+  const match = text => matchTool(text, [tool]);
+  assert.deepEqual(match('Can you search for some headphones?'), { tool, args: { query: 'headphones' } });
+  assert.deepEqual(match('Search products for a backpack under $99.95').args, { query: 'backpack', max_price: 99.95 });
+  assert.deepEqual(match('Find products under one hundred dollars').args, { query: '', max_price: 100 });
+  assert.deepEqual(match('search').choices, [{ tool, args: {} }]);
+  assert.equal(match('Search this page for headphones'), undefined);
+  assert.equal(match('Do not search for headphones'), undefined);
+  assert.deepEqual(match('Search for my password').choices[0].args, {});
+  assert.deepEqual(match('Search for headphones under $20000000').choices[0].args, {});
+  assert.equal(matchTool('Search for headphones', [tool, other]).choices.length, 2);
+  assert.deepEqual(matchTool('Search products under $100', [tool, other]), { tool, args: { query: '', max_price: 100 } });
+  assert.equal(matchTool('Use search books', [tool, other]).tool, other);
+  const [query, max] = tool.inputs;
+  assert.equal(readInput(query, ''), '');
+  assert.throws(() => readInput(max, ''));
+  assert.throws(() => readInput({ ...query, rule: { ...query.rule, minLength: 1 } }, ''));
+  assert.throws(() => readInput({ ...query, key: 'id' }, ''));
+});
+
+test('add commands accept only declared item IDs and validated, explicit quantities', async () => {
+  const [tool] = await discover({ name: 'add_to_cart', inputSchema: { type: 'object',
+    required: ['product_id', 'quantity'], properties: {
+      product_id: { type: 'string', enum: ['backpack', 'bottle', 'organizer', 'headphones'] },
+      quantity: { type: 'integer', minimum: 1, maximum: 10 },
+    } } });
+  const match = text => matchTool(text, [tool]);
+  assert.deepEqual(match('Add to cart'), { tool, args: {} });
+  assert.deepEqual(match('Add to my cart'), { tool, args: {} });
+  for (const text of ['Add to card.', 'Head to cart.']) {
+    assert.deepEqual(match(text).choices, [{ tool, args: {} }]);
+  }
+  assert.deepEqual(match('Can you add two backpacks to my cart?'), { tool, args: { product_id: 'backpack', quantity: 2 } });
+  assert.deepEqual(match('Add a bottle to the cart').args, { product_id: 'bottle', quantity: 1 });
+  assert.deepEqual(match('Add headphones to cart').args, { product_id: 'headphones' });
+  assert.equal(match('Add 11 bottles to cart').choices[0].args.quantity, undefined);
+  assert.deepEqual(match('Add the wrong item to cart').choices[0].args, {});
+  for (const text of ['Backpack', 'Click Add to cart', 'Never add a backpack to cart', 'Highlight the cart']) {
+    assert.equal(match(text), undefined, text);
+  }
+});
+
 test('tool results are bounded display text, including plain responses and MCP content blocks', () => {
   assert.equal(resultText('text only'), 'text only');
   assert.equal(resultText('{"content":[{"type":"text","text":"Hello!"}]}'), 'Hello!');

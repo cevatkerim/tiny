@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.6
+# Tiny Assistant browser extension 0.9.7 (local test)
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -167,7 +167,18 @@ Tiny rechecks the page and target before acting. If the feed updates while you r
 
 ### Use a site's WebMCP tools
 
-In 0.9.6, a wrench appears when a site you enabled registers tools with a compatible browser. Select it or say **“Site tools”**. Choose a tool, check the host, read the description, edit the arguments and press **Run tool**. You can also type a tool name such as `film_details` or say “Use film details.” A website can optionally supply matching phrases that prefill the review form.
+A wrench appears when a site you enabled registers tools with a compatible browser. Select it or say **“Site tools”**. Choose a tool, check the host, read the description, edit the arguments and press **Run tool**. You can also type a tool name such as `film_details` or say “Use film details.” A website can optionally supply matching phrases that prefill the review form.
+
+The local 0.9.7 test build recognizes a site's phrase with an extra filter when the filter has one clear match among the allowed values. Short or ambiguous requests can offer **Review** and **Find on this page**. The second option looks for a local highlight. It never follows a link or calls a tool. Press **Esc** to dismiss the choice.
+
+| Try saying | What to check |
+| --- | --- |
+| “Two seats after 8 PM for Low Tide” | At [CMC Cinemas](https://cevatkerim.github.io/tiny/), review Low Tide, 2 seats and 20:00. After confirmation, only the 8:15 PM show matches. |
+| “Two seats for Low Tide” | Choose between reviewing the screening search and highlighting the film on the page. |
+| “Can you search for some headphones?” | In the [ecommerce playground](https://trywebmcp.com/playground/ecommerce), check that the query is headphones. Enter a maximum price such as 150 before running. The headphones are listed at $129 and are out of stock. |
+| “Add two backpacks to cart” | Review the product ID and quantity. The playground uses a fictional cart. |
+
+These English examples use local rules. Tiny can also recognize some search and add requests from standard tool names and input schemas. A site with different names or inputs may need the wrench. Check the fields, particularly when Tiny recognized only part of your request.
 
 [Try the CMC Cinemas demo](../examples/cinema/README.md) with experimental WebMCP enabled. Standard Chrome extension support starts at 116. The tool feature additionally requires the experimental `document.modelContext.getTools()` and `executeTool()` APIs. Without them, page search and navigation continue to work.
 

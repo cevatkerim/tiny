@@ -616,6 +616,15 @@ function command(action, value) {
       response('');
       return send(page, 'clear').catch(() => {});
     case 'type': if (typeof value === 'string') return run(value); break;
+    case 'findOnPage': {
+      // Resolve only against this document. The shortcut path revalidates
+      // the target without replaying the request as a command or model input.
+      if (typeof value !== 'string' || value.length > 500) return;
+      const item = matchControls(value, page.items).matches[0] ||
+        rank(value, page.items.filter(i => !i.caption), prefs.language).local;
+      if (item) return run(item.name, null, item);
+      return response('No clear match on this page. Try a label on the page.');
+    }
     case 'previous': case 'next': if (results) return run(action + ' result'); break;
     case 'suggest': {
       if (!suggestions().some(row => row.id === value)) return;

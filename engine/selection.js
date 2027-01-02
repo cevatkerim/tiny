@@ -1,5 +1,5 @@
 import { rank } from './ranking.js';
-import { foldLabel, withoutAccents } from './fold.js';
+import { distance, foldLabel, withoutAccents } from './fold.js';
 
 // Match only the whole spoken label. A longer question or "an article about
 // notifications" must still reach content search. This step may highlight a
@@ -121,19 +121,6 @@ export function matchControls(text, entries) {
 // control and no label is exact, offer the only one that is close. The result
 // is a highlight marked as a possible match. It never opens or clicks anything.
 const sound = name => withoutAccents(nameKey(name)).replace(/(.)\1+/gu, '$1');
-function distance(a, b) {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let corner = row[0];
-    row[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const above = row[j];
-      row[j] = Math.min(above + 1, row[j - 1] + 1, corner + (a[i - 1] !== b[j - 1]));
-      corner = above;
-    }
-  }
-  return row[b.length];
-}
 export function nearControl(names, entries) {
   const spoken = names.map(sound).filter(name => name.length >= 4 && name.length <= 48);
   let near = [];

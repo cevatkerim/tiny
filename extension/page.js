@@ -79,14 +79,14 @@ function install() {
       overlay.update({ message: '' });
       return;
     }
-    if (['suggest','follow','previous','next'].includes(action) &&
+    if (['suggest','follow','previous','next','findOnPage'].includes(action) &&
         (snapshot.stale || snapshot.href !== location.href || snapshot.token !== shownToken)) return;
     const op = ['debug','disable'].includes(action) ? action : 'overlay';
     const href = location.href, token = shownToken;
     // A detached voice window can outlive an SPA route or a highlight.
     // Bind it to this interaction without storing a URL or page label.
     if (import.meta.env.EVENT_PAGE && action === 'talk') value = voiceKey = identifier();
-    if (['dismiss','type','follow','previous','next','suggest'].includes(action)) voiceKey = null;
+    if (['dismiss','type','follow','previous','next','suggest','findOnPage'].includes(action)) voiceKey = null;
     try {
       const reply = await chrome.runtime.sendMessage({ to: 'broker', op, action, value, documentId, href });
       if (reply?.ok && reply.result === true) return;

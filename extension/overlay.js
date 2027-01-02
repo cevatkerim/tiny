@@ -118,6 +118,7 @@ export function mountOverlay(send, preferences, authorize) {
 
   let hasTools = false;
   const siteTools = mountSiteTools({ dock, add, button, toggle, authorize, life: life.signal,
+    findOnPage: text => send('findOnPage', text),
     available(value) {
       hasTools = value;
       paint();

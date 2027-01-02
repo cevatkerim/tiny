@@ -1,8 +1,8 @@
-import { discoverTools, matchTool, modelContext, readInput, resultText } from './webmcp.js';
+import { allowsEmptyQuery, discoverTools, matchTool, modelContext, readInput, resultText } from './webmcp.js';
 
 // Lives in Tiny's closed overlay in the authorized top document. Only the
 // trusted Run button can invoke a handler. Results stay in this panel.
-export function mountSiteTools({ dock, add, button, toggle, available, authorize, life }) {
+export function mountSiteTools({ dock, add, button, toggle, available, authorize, findOnPage, life }) {
   const context = modelContext();
   const panel = add(dock, 'section', 'panel site-tools');
   panel.setAttribute('aria-label', 'WebMCP site tools');
@@ -40,19 +40,42 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     if (!tools.length) note('No tools are registered by this page.');
     (panel.querySelector('.tool-row:enabled') || panel.querySelector('.close')).focus({ preventScroll: true });
   }
-  function review(tool, args) {
+  function choose(choices, text) {
+    frame('What did you mean?');
+    note('“' + text + '”');
+    for (const { tool, args } of choices) {
+      const title = tool.name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_.-]+/g, ' ');
+      const label = 'Review “' + title[0].toUpperCase() + title.slice(1) + '”';
+      const row = button(panel, 'tool-row tool-choice', label, null, () => review(tool, args, true));
+      add(row, 'strong', '', label);
+      const inputs = Object.entries(args).map(([key, value]) => key + ' ' + value).join(' · ');
+      add(row, 'span', '', inputs || tool.description);
+      row.disabled = !tool.inputs;
+    }
+    const find = button(panel, 'tool-row page-choice', 'Find on this page', null, () => {
+      if (panel.hidden || route !== location.href || document.hidden) return;
+      toggle('site');
+      findOnPage(text);
+    });
+    add(find, 'strong', '', 'Find on this page');
+    add(find, 'span', '', 'Highlight a match without opening it.');
+    panel.querySelector('.tool-row:enabled').focus({ preventScroll: true });
+  }
+  function review(tool, args, uncertain = false) {
     frame(tool.name);
     if (!tool.inputs) return note('Tiny cannot review this tool’s inputs. Use the site directly.');
     note(tool.description);
+    if (uncertain) note('Check the fields below. Tiny may have matched only part of your request.');
     const entries = tool.inputs.map(field => {
       const { rule, key } = field;
       const label = add(panel, 'label', 'tool-field');
       const name = add(label, 'span', '', key);
-      if (field.required) add(name, 'small', '', ' required');
+      const required = field.required && !allowsEmptyQuery(field);
+      if (field.required) add(name, 'small', '', required ? ' required' : ' blank allowed');
       const choices = rule.enum || (rule.type === 'boolean' && [true, false]);
       const input = add(label, choices ? 'select' : 'input');
       input.setAttribute('aria-label', key);
-      input.required = field.required;
+      input.required = required;
       if (choices) {
         input.add(new Option(field.required ? 'Choose…' : 'Any', ''));
         for (const value of choices) input.add(new Option(String(value), String(value)));
@@ -69,6 +92,8 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
       if (field.description) add(label, 'small', 'tool-info', field.description);
       return { input, field };
     });
+    const missing = Object.keys(args).length && entries.find(({ input }) => input.required && !input.value);
+    if (missing) note('This site requires a value for ' + missing.field.key + '.');
     const warning = note('Run sends these values to this site and may change its data. Keep secrets out.');
     const actions = add(panel, 'div', 'tool-actions');
     button(actions, 'other-tools', 'All tools', null, list).append('All tools');
@@ -89,7 +114,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
       execute(tool, values);
     });
     run.append('Run tool');
-    (entries[0]?.input || panel.querySelector('.close')).focus({ preventScroll: true });
+    (missing?.input || entries[0]?.input || panel.querySelector('.close')).focus({ preventScroll: true });
   }
 
   async function execute(tool, args) {
@@ -137,9 +162,10 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     reload();
   }
   life.addEventListener('abort', clear, { once: true });
-  function open(match = {}) {
+  function open(match = {}, text) {
     route = location.href;
-    if (match.tool) review(match.tool, match.args);
+    if (match.choices) choose(match.choices, text);
+    else if (match.tool) review(match.tool, match.args);
     else list();
   }
   return {
@@ -150,7 +176,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
       const match = matchTool(text, tools);
       if (!match || life.aborted || href !== location.href || document.hidden) return false;
       if (!panel.hidden) clear();
-      open(match);
+      open(match, text);
       toggle('site', true);
       return true;
     },
