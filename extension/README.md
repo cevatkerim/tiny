@@ -8,7 +8,7 @@ Speak or type in a small bar on the page to find a control, highlight a headline
 
 ## Install one Chrome edition
 
-Download one edition from the latest [GitHub release](https://github.com/cevatkerim/tiny/releases/latest) or [build it yourself](#build-and-test). GitHub’s automatically generated **Source code** archives need a build step. Choose one edition to avoid two overlays.
+Download one edition from the latest [GitHub release](https://github.com/cevatkerim/tiny/releases/latest) or [build it yourself](#build-and-test). GitHub’s automatically generated **Source code** archives need a build step.
 
 | Full build | Included on-device matching |
 | --- | --- |
@@ -175,7 +175,7 @@ Tiny uses the site’s tool names, required fields and allowed values to prepare
 
 - In Chrome Standard and Kev, **Listen for one site tool reply** is on by default for each site. After a clear English voice request, Tiny can ask for up to two missing details and reopen the microphone once. It reads the question aloud if Chrome provides a local English voice. When **Listening** appears, you have about three seconds to start speaking. A normal pause ends the answer, with an eight-second limit overall.
 - Type an answer and press **Enter** or **Apply** at any time. You can also edit the individual fields. Typing a command, opening the wrench or choosing between suggestions leaves the microphone off.
-- To skip the voice reply, click **Cancel** on the bar. Silence leaves the review open. Turn off the switch in **Assistant settings** to skip automatic listening on this site. The two hosted demos share the same site settings.
+- To skip the voice reply, click **Cancel** on the bar. Silence leaves the review open. Turn off the switch in **Assistant settings** to skip automatic listening on this site. Soundroom and CMC Cinemas share the same site settings.
 
 | Try saying | What to check |
 | --- | --- |
@@ -290,7 +290,7 @@ The Kev edition has a **Use Kev** switch. To try optional paid matching, open **
 
 ## Storage and privacy
 
-- **Saved sites.** A remembered origin and its three display choices live in extension-local storage until you turn off remembering or revoke access. Chrome manages the host grant. The list is local to this browser profile.
+- **Saved sites.** A remembered origin and its display, language and voice reply settings live in extension-local storage until you turn off remembering or revoke access. Chrome manages the host grant. The list is local to this browser profile.
 - **Session.** Restarting Chrome or reloading the extension clears temporary access, temporary display preferences, prefetch permission, maps and session indexes. A map holds up to 20 routes with 32 labels each. Debug keeps the latest 50 commands in memory until cleared or the tab or site changes. Tiny discards audio after recognition.
 - **Screenshots.** Tiny keeps the image in the local preview, out of Debug logs and persistent extension storage. It never sends the image to the website, a model or a provider. Delete any PNG you save from your device separately.
 - **Search.** Tiny keeps up to six site indexes, each with up to 160 pages. Entries include titles, paths, source flags, content fingerprints and compact numeric embeddings. Tiny discards raw passages after encoding. These records can reveal reading interests.

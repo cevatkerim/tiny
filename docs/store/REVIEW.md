@@ -23,7 +23,7 @@ These are ordinary sample pages without a built-in assistant. The separate proje
 
 Use a profile with the experimental WebMCP discovery and execution APIs. Enable Tiny on [CMC Cinemas](https://cevatkerim.github.io/tiny/). Check that the wrench lists three tools, that typing “Two seats after 8 PM” only shows the arguments, and that only **Run tool** invokes the handler. With the cinema’s **Site tools** switch off, ordinary page search remains available.
 
-On [Soundroom](https://cevatkerim.github.io/tiny/soundroom/), select **Talk to Tiny** and say “I’d like to find headphones” in English. When **Listening** appears, answer “Apple headphones below $200.” The microphone should reopen only once. Check that **Last request** stays empty until you select **Run tool**. Turn off **Listen for one site tool reply** in Tiny’s settings for this site and repeat. The question should remain available for typing with no automatic microphone capture.
+On [Soundroom](https://cevatkerim.github.io/tiny/soundroom/), select **Talk to Tiny** and say “I’d like to find headphones” in English. When **Listening** appears, answer “Apple headphones below $200.” The microphone should reopen only once. **Last request** should show “Waiting for a search…” until you select **Run tool**. Turn off **Listen for one site tool reply** in Tiny’s settings for this site and repeat. The question should remain available for typing with no automatic microphone capture.
 
 ## Package notes
 
