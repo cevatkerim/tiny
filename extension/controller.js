@@ -3,22 +3,29 @@
 import { createVoice } from '../engine/voice.js';
 import { normalizeSilenceMs } from '../engine/endpoint.js';
 import { createLedger } from '../engine/ledger.js';
+import { browsingAction, incompleteSpeech } from '../engine/browsing.js';
+import { spokenAction, spokenTarget } from '../engine/browsing-languages.js';
+import { continuesSpeaking, mayBeForm } from '../engine/form-fill.js';
 import { matchWithAI } from '../engine/match.js';
-import { controlNames, destinationRequest, matchControls, pickTarget, requestedLink } from '../engine/selection.js';
+import { controlNames, destinationRequest, matchControls, nearControl, pickTarget, requestedLink, uniqueLink } from '../engine/selection.js';
 import { rank } from '../engine/ranking.js';
+import { megabytes, speechLanguages } from '../engine/languages.js';
+import { searchRequest } from '../engine/phrases.js';
 import { contentQuery } from '../engine/semantic.js';
 import { eligiblePath } from '../engine/page-links.js';
 import { findPage, safeRoute } from '../engine/site-map.js';
 import { inspect, activeSite, send, session, broker, overlayKey } from './bridge.js';
 import { updateMap } from './memory.js';
 import { SiteIndex } from './search.js';
+import { planForm, runForm } from './form-control.js';
 import { matchLocally, unload } from './local.js';
+import { loadPack, missingPack } from './speech-pack.js';
 import { defaults, preferences } from './preferences.js';
 import { displayKey } from './site-access.js';
 
-let page, map, voice, operation, landing, syncTimer, results, library, onFollow;
+let page, map, voice, operation, landing, syncTimer, results, library, onFollow, outlineKey;
 let mode = 'idle', revision = 0, selected = '', toggling = false;
-let message = '', follow = '', call = '', progress = 0, level = 0, spoken;
+let message = '', follow = '', call = '', progress = 0, level = 0, spoken, downloading = '';
 let prefs = defaults, silenceMs = normalizeSilenceMs(), kev = !!import.meta.env.KEV;
 let provider, frame, lastDraw, syncing;
 let drawSequence = 0;
@@ -48,7 +55,7 @@ function suggestions() {
 
 function overlayState() {
   const pager = results?.matches.length > 1 ? (results.index + 1) + ' of ' + results.matches.length : '';
-  return { mode, progress, call: mode === 'listening' && spoken ? 'Finish · ' + spoken.toUpperCase() : call,
+  return { mode, progress, call: mode === 'listening' && spoken ? 'Finish · ' + spoken.split('-')[0].toUpperCase() : call,
     level, ready: !!page, host: page?.host,
     message, follow, pager, suggestions: suggestions() };
 }
@@ -114,6 +121,7 @@ function state(next) {
   publish();
 }
 function cancel() {
+  outlineKey = null;
   operation?.abort();
   operation = null;
   if (mode !== 'idle' && mode !== 'looking') {
@@ -136,7 +144,7 @@ function forgetTab() {
   publish();
 }
 
-async function listen() {
+async function listen(download) {
   if (!page) return;
   if (mode === 'listening') return voice.stop();
   if (mode !== 'idle') return;
@@ -148,8 +156,28 @@ async function listen() {
   const mic = await navigator.permissions.query({ name: 'microphone' }).catch(() => null);
   if (turn !== revision || !page || mode !== 'idle') return;
   if (mic && mic.state !== 'granted') return broker('microphone');
+  // Ask before using the network, and only for the language just shown.
+  const { language } = prefs;
+  const pack = await missingPack(language);
+  if (turn !== revision || !page || mode !== 'idle' || language !== prefs.language) return;
+  if (pack && download !== language) {
+    return response(speechLanguages[language] + ' needs a ' + megabytes(pack.size) +
+      ' download from Hugging Face. It’s saved on your device for next time.', 'Download', () => listen(language));
+  }
+  // A deleted language can still be loaded here. Start over so that the
+  // download the visitor just accepted is fetched and saved.
+  if (pack) {
+    voice?.destroy();
+    voice = null;
+  }
+  downloading = pack ? speechLanguages[language] : '';
   voice ??= createVoice({
-    onState: state,
+    isLong: text => spokenTarget(text, spoken || prefs.language)?.verb !== 'click' && continuesSpeaking(text, spoken || prefs.language),
+    onState(next) {
+      if (next === 'loading' && downloading) response('Downloading ' + downloading + '…');
+      if (next === 'permission' && downloading) response('');
+      state(next);
+    },
     onLanguage: code => { spoken = code; publish(); },
     onLevel: n => { level = n; draw(); },
     onProgress: n => { progress = n; draw(); },
@@ -160,8 +188,8 @@ async function listen() {
       } else response(text);
     },
     onText: (text, timing) => run(text, timing),
-  }, { workerUrl: chrome.runtime.getURL('recognizer.js'), workletUrl: chrome.runtime.getURL('capture.js') });
-  voice.start(silenceMs, prefs);
+  }, { workerUrl: chrome.runtime.getURL('recognizer.js'), workletUrl: chrome.runtime.getURL('capture.js'), loadPack });
+  voice.start(silenceMs, prefs, { download: !!pack });
 }
 
 async function setIndex(enabled, linksOnly = false) {
@@ -222,10 +250,13 @@ async function syncActive(reveal) {
     if (!library) {
       const local = new SiteIndex(current.origin, publish, current.incognito);
       const key = displayKey(current.origin);
-      const [saved] = await Promise.all([session().get([key, 'tiny:delay']), local.load()]);
+      const [saved] = await Promise.all([session().get([key, 'tiny:delay', 'tiny:kev']), local.load()]);
       if (version !== revision || mode !== 'idle') return;
       prefs = preferences(saved[key] ?? active.savedPrefs);
       silenceMs = normalizeSilenceMs(saved['tiny:delay']);
+      // Safari can discard an idle event page. Keep the user's choice for
+      // this browser session so a restart can't silently reload the model.
+      if (import.meta.env.KEV && import.meta.env.EVENT_PAGE) kev = saved['tiny:kev'] !== false;
       library = local;
     }
     if (changed || current.documentId !== previous?.documentId) response('');
@@ -297,24 +328,93 @@ async function arrive(current) {
     return;
   }
   landing = null;
-  if (matches.length !== 1 || !await send(current, 'highlight', { id: matches[0].id })) {
+  const key = crypto.randomUUID();
+  if (matches.length !== 1 || !await send(current, 'highlight', { id: matches[0].id, key })) {
     response('That control has changed. Rescan this page to look again.');
     return;
   }
   if (current === page) {
+    outlineKey = key;
     publish();
     selected = matches[0].id;
     response('Highlighted “' + matches[0].name + '”');
   }
 }
 
+async function browse(current, action, key, signal, finish) {
+  if (['back', 'forward', 'reload'].includes(action) || action.startsWith('zoom ')) {
+    const { tabId, windowId, documentId, href, token } = current;
+    const result = await broker('tabAction', { tabId, windowId, documentId, href, token, action });
+    if (!result) throw new Error();
+    return finish(result.message, result.acted ? 'action' : 'result');
+  }
+  if (action === 'click' || action === 'context') {
+    if (!key) return finish('Highlight a link or button first.');
+    const outcome = await send(current, 'interact', { action, key });
+    switch (outcome) {
+      case 'clicked': return finish('Clicked the highlighted control.', 'action');
+      case 'opened': return finish('Opening the highlighted link…', 'action');
+      case 'context': return finish('Sent a right-click to the site.', 'action');
+      case 'unhandled': return finish('Right-click sent. For the browser menu, right-click manually.', 'action');
+      case 'field': return finish('Select this field manually.');
+      case 'heading': return finish('That’s a heading. Highlight a link or button instead.');
+      case 'labels': return finish('The control has different labels. Click it manually.');
+      case 'filter': return finish('Select this filter or toggle manually.');
+      case 'caption': return finish('Tiny found the text but couldn’t verify a clickable control.');
+      case 'link': return finish('Tiny couldn’t verify this link. Open it manually.');
+      case 'form': return finish('This form control needs a manual click.');
+      case 'action': return finish('This control could change data. Click it manually.');
+      default: return finish('The highlight expired or changed. Highlight the target again.');
+    }
+  }
+  if (action === 'screenshot') {
+    const key = crypto.randomUUID();
+    const restore = () => send(current, 'unmask', { key }).catch(() => {});
+    signal.addEventListener('abort', restore, { once: true });
+    let outcome;
+    try {
+      if (!await send(current, 'mask', { key })) throw new Error();
+      signal.throwIfAborted();
+      const { tabId, windowId, documentId, href, token } = current;
+      outcome = await broker('capture', { tabId, windowId, documentId, href, token, key });
+    } finally {
+      signal.removeEventListener('abort', restore);
+      await restore();
+    }
+    if (outcome === 'preview') return finish('Screenshot opened in a private preview.', 'action');
+    if (outcome === 'unavailable') return finish('Screenshots are unavailable in this browser.');
+    if (outcome === 'denied') return finish('Click Tiny in the toolbar on this tab, then try the screenshot again.');
+    return finish('The page changed. Screenshot discarded.');
+  }
+  const result = await send(current, 'scroll', { direction: action });
+  if (!result) throw new Error();
+  if (result === 'edge') return finish('No further to scroll in that direction.');
+  return finish('Scrolled ' + (['top', 'bottom'].includes(action) ? 'to the ' : '') + action + '.', 'action');
+}
+
 async function run(value, timing, shortcut) {
   const submittedAt = performance.now();
   const text = value.trim().slice(0, 500);
   if (!text || mode !== 'idle' || !page || !library) return;
+  const key = outlineKey;
+  outlineKey = null;
   if (/sk-or-|\bbearer\s/i.test(text)) return response('Use the settings button to enter a key.');
-  if (/\b(?:do not|don['’]?t|never|cancel)\b/i.test(text)) return response('Cancelled.');
   const current = page;
+  // Commands with side effects read only the visitor's own words. Everything
+  // that merely finds a target can use the English form of the request.
+  const language = timing?.language || prefs.language;
+  let query = shortcut ? text : searchRequest(text, language);
+  const action = !shortcut && value.trim().length <= 500 && (browsingAction(text) || spokenAction(text, language));
+  const target = !shortcut && !action && spokenTarget(text, language);
+  const named = target ? target.names.map(name => 'highlight ' + name + (['button', 'link', 'tab'].includes(target.kind) ? ' ' + target.kind : '')) : [];
+  // “Messaging e tıkla” means the control on the page, not a similar field.
+  const pressable = target ? current.items.filter(i => i.kind !== 'field') : [];
+  const pressed = named.some(name => matchControls(name, pressable).matches.length) ||
+    target?.verb === 'click' && nearControl(target.names, pressable);
+  // A message someone dictates may contain “don't”. Check for a form first.
+  const maybeForm = !shortcut && !action && !pressed && mayBeForm(text, language);
+  const declined = /\b(?:do not|don['’]?t|never|cancel)\b/i.test(text);
+  if (declined && !maybeForm) return response('Cancelled.');
   const turn = results && !shortcut &&
     text.match(/^(?:show me (?:the )?)?(next|previous|another)(?: (?:one|article|story|result|match))?[.!?]*$/i);
   const previous = turn && results;
@@ -326,11 +426,30 @@ async function run(value, timing, shortcut) {
   }
   ++revision;
   landing = null;
-  const command = ledger.beginCommand({
-    text, timing, submittedAt, source: timing ? 'voice' : shortcut ? 'shortcut' : 'typed',
-  });
   const control = operation = new AbortController();
   const { signal } = control;
+  let form, unclear = false;
+  if (maybeForm) {
+    state('looking');
+    response(text);
+    try {
+      const active = await activeSite();
+      if (active?.tabId === current.tabId && active.href === current.href) {
+        form = await planForm(value.trim().slice(0, 4000), current, texts => library.meanings(texts), !!timing, language);
+        if (form?.unclear !== undefined) ({ unclear } = form), form = null;
+      }
+    } catch { /* The page changed. The steps below report it. */ }
+    if (signal.aborted) return;
+    if (!form && declined) {
+      operation = null;
+      state('idle');
+      return response('Cancelled.');
+    }
+  }
+  const command = ledger.beginCommand({
+    // Names, numbers and messages for a form don't belong in the Debug log.
+    text: form ? form.log : text, timing, submittedAt, source: timing ? 'voice' : shortcut ? 'shortcut' : 'typed',
+  });
   signal.addEventListener('abort', () => command.end('Cancelled', 'cancelled'), { once: true });
   const finish = (message, type = 'result', action, callback) => {
     if (operation !== control) return;
@@ -345,9 +464,18 @@ async function run(value, timing, shortcut) {
     const active = await activeSite();
     signal.throwIfAborted();
     if (active?.tabId !== current.tabId || active.href !== current.href) throw new Error();
+    if (form) {
+      selected = '';
+      const { message, acted } = await runForm(form, current, { signal, voice: !!timing });
+      return finish(message, acted ? 'action' : 'result');
+    }
+    if (action) {
+      selected = '';
+      return await browse(current, action, key, signal, finish);
+    }
     // Refresh on every spoken/typed command. For row clicks retain the old
     // snapshot so stale controls fail revalidation instead of being retargeted.
-    const live = shortcut ? current : await inspect(active, controlNames(text));
+    const live = shortcut ? current : await inspect(active, [...new Set([query, ...named].flatMap(controlNames))]);
     signal.throwIfAborted();
     if (live.documentId !== current.documentId) throw new Error();
     if (!shortcut) {
@@ -358,23 +486,33 @@ async function run(value, timing, shortcut) {
     }
     // Resolve live control names before article ranking, saved pages or a
     // model. A spoken label alone highlights, even if a link is safe to open.
-    const explicit = !shortcut && requestedLink(text, live.items);
-    const controls = shortcut ? null : matchControls(text, live.items);
+    const explicit = !shortcut && (requestedLink(text, live.items) ||
+      target?.verb === 'open' && target.kind !== 'button' && uniqueLink(target.names, live.items));
+    const label = named.find(name => matchControls(name, live.items).matches.length);
+    const near = target && !label && !explicit && nearControl(target.names, live.items);
+    if (label) query = label;
+    else if (target?.verb === 'click') query = 'find ' + target.subject;
+    const controls = shortcut ? null : matchControls(query, live.items);
     if (controls) command.recordControls({ count: controls.count, matches: controls.matches.length,
       caption: controls.matches[0]?.caption, toolbar: controls.matches[0]?.toolbar });
     let matches = previous?.matches ?? controls?.matches;
-    let item = shortcut || explicit || matches?.[0], failed;
-    if (!item && destinationRequest(text)) {
+    let item = shortcut || explicit || matches?.[0] || near, failed;
+    if (!item && timing && incompleteSpeech(text)) {
+      selected = '';
+      await send(live, 'clear').catch(() => {});
+      return finish('I missed that. Please say the label again.');
+    }
+    if (!item && destinationRequest(query)) {
       selected = '';
       await send(live, 'clear').catch(() => {});
       return finish('No matching control on this page. Check Found and Skipped in Debug → Controls.');
     }
-    const ranked = !item && rank(text, live.items.filter(i => !i.caption));
-    // The bundled MiniLM is English-centric. Prefer the actual Cyrillic
+    const ranked = !item && rank(query, live.items.filter(i => !i.caption), language);
+    // The bundled MiniLM is English-centric. Prefer the actual non-English
     // label on this page to a weak embedding match on a different page.
-    const topic = ranked && library.enabled && !(ranked.local && /\p{Script=Cyrillic}/u.test(text)) &&
-      contentQuery(text, ranked, false);
-    const found = ranked && !topic && !ranked.matches && findPage(map.pages, text, map.path);
+    const topic = ranked && library.enabled && !(ranked.local && (language !== 'en' || /\p{Script=Cyrillic}/u.test(text))) &&
+      contentQuery(query, ranked, false);
+    const found = ranked && !topic && !ranked.matches && findPage(map.pages, query, map.path);
     if (found) {
       return finish('“' + found.target.name + '” was on ' + found.page.title + '.', 'result',
         'Open and highlight', () => visit(map.pages.find(p => p.path === found.page.path), found.target));
@@ -384,7 +522,7 @@ async function run(value, timing, shortcut) {
       matches = await library.search(topic, ranked.matches || [], command, signal);
       item = matches[0];
     } else if (!item) {
-      ({ item, failed, matches } = await pickTarget(text, live.items, { resolve: provider ? resolver : kev ? matchLocally : null, signal, command, ranked,
+      ({ item, failed, matches } = await pickTarget(query, live.items, { resolve: provider && !unclear ? resolver : kev ? matchLocally : null, signal, command, ranked,
         onModel: name => {
           call = name + '…'; publish();
           if (name === 'Loading Kev') response('Starting Kev on this device. The first command can take several seconds.');
@@ -412,11 +550,16 @@ async function run(value, timing, shortcut) {
       finish((item.possible ? 'Possible match' : 'From this site') + ' · “' + item.name + '”', 'result',
         item.kind === 'article' ? 'Open article' : 'Open page', () => openSaved(live, item));
     } else {
-      if (!await send(live, 'highlight', { id: item.id })) throw new Error();
+      const key = crypto.randomUUID();
+      if (!await send(live, 'highlight', { id: item.id, key })) throw new Error();
       signal.throwIfAborted();
+      outlineKey = key;
       selected = item.id;
       const follow = item.canOpen ? async () => {
-        if (!await send(live, 'follow', { id: item.id }).catch(() => false)) response('Rescan the page and try again.');
+        // Use the current scan for authorization and the original highlight
+        // for identity. Never reselect a link by its label after a refresh.
+        if (!await send(page, 'follow', { id: item.id, highlightToken: live.token }).catch(() => false) &&
+            onFollow === follow) response('Rescan the page and try again.');
       } : null;
       finish((item.possible ? 'Possible match · ' : 'Highlighted ') + '“' + item.name + '”', 'action',
         item.kind === 'article' ? 'Open article' : item.indexed ? 'Open page' : 'Open link', follow);
@@ -446,6 +589,7 @@ function command(action, value) {
   if (mode !== 'idle') return;
   switch (action) {
     case 'dismiss':
+      outlineKey = null;
       selected = '';
       landing = null;
       response('');
@@ -484,8 +628,11 @@ function receive(msg, reply) {
     return true;
   }
   if (msg.op === 'overlay' && msg.tabId === page?.tabId && msg.documentId === page?.documentId) {
-    if (import.meta.env.EVENT_PAGE && msg.action === 'speech') {
-      run(msg.value.text, msg.value.timing).then(() => reply(true), () => reply(false));
+    if (import.meta.env.EVENT_PAGE && (msg.action === 'speech' || msg.action === 'type')) {
+      // Keep the extension message pending during cold inference, even if
+      // no Debug window is holding a connection to this event page.
+      const task = msg.action === 'speech' ? run(msg.value.text, msg.value.timing) : command('type', msg.value);
+      Promise.resolve(task).then(() => reply(true), () => reply(false));
       return true;
     }
     Promise.resolve(command(msg.action, msg.value)).catch(() => response('Try refreshing the page.'));
@@ -557,7 +704,9 @@ function control(port, { action, value, tabId, origin, token }) {
     case 'kev':
       kev = !!import.meta.env.KEV && !!value;
       if (!kev) unload();
-      return publish();
+      publish();
+      if (import.meta.env.KEV && import.meta.env.EVENT_PAGE) return session().set({ 'tiny:kev': kev });
+      return;
     case 'refresh': return sync();
     case 'more': return library?.queue?.more();
     case 'remember': return remember(value ? 'resume' : 'pause');

@@ -6,7 +6,10 @@ export async function decideTarget(kev, text, labels) {
   // heading and a button share a name, or the name is a reserved option.
   const elements = new Set(names).size !== names.length || names.some(name => /^(?:none|__proto__)$/i.test(name))
     ? labels : names;
-  const { destination } = await kev.decide(text, {
+  // TinyASR may end the same phrase with a period or an ellipsis. Keep
+  // the transcript and labels intact, but give Kev consistent input.
+  const prompt = text.replace(/[.…]+$/, '').trimEnd() || text;
+  const { destination } = await kev.decide(prompt, {
     destination: {
       type: 'choice',
       instructions: labels.every(label => label.startsWith('Article · '))

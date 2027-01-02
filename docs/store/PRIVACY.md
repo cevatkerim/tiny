@@ -10,7 +10,7 @@ Tiny Assistant helps you find controls and content on websites by speaking or ty
 
 - **Chrome.** Standard and Kev include local speech and search. Kev adds on-device control matching. Both offer optional OpenRouter text matching. Chrome may open a setup tab that briefly checks the microphone. If you allow the extension in Incognito, site activation there is temporary and the persistent search cache is unavailable.
 - **Firefox.** Speech, search and matching run locally. This build has no OpenRouter connection or API key field. Voice input and Debug use separate extension windows. Private browsing is disabled.
-- **Safari.** Speech, search and default matching run locally. Optional OpenRouter text matching is available. Voice input and Debug use separate extension windows. Private browsing is disabled.
+- **Safari.** Speech, search and default matching run locally. The experimental Kev edition bundles an additional on-device model and saves the **Use Kev** switch for the browser session. Optional OpenRouter text matching is available. Voice input and Debug use separate extension windows. Private browsing is disabled.
 
 All editions can request linked pages if you turn on prefetch. The following sections apply to all three browsers unless stated otherwise.
 
@@ -21,6 +21,12 @@ All editions can request linked pages if you turn on prefetch. The following sec
 **Remember this site** starts checked. If you enable Tiny with this option and approve the browser’s site permission, the bar can return automatically. A browser grant can cover the specified scheme and host across ports. Tiny also checks the exact origin, including the port. Uncheck the option before enabling to use Tiny in this tab only.
 
 **Voice and keyboard.** You start each voice command and the browser controls microphone access. On Firefox and Safari, select **Start speaking** in the voice window. Tiny processes audio in memory, stops capture at the end of a turn or on cancellation and saves no recording. It uses the transcript or your typed text to match the request. The bar responds to pointer movement, clicks and keyboard shortcuts. A website may observe keystrokes on its page. Avoid entering secrets or using Tiny on sensitive pages.
+
+**Browsing commands.** You can say or type a command to go back or forward, reload the tab, zoom, scroll or click or right-click a recent highlight. Tiny checks the active document before acting. It asks the browser to navigate without reading history entries. The browser may remember zoom levels for a site. A page label or model prediction alone cannot issue these commands. Navigation can make normal browser requests. Sites can observe changes to the view and respond to clicks or custom menu requests, including by making network requests or changing your data.
+
+**Filling in forms.** When you give a command that could be for a form, Tiny reads the labels, types, choices and existing contents of the form fields on the page. It uses them on your device to find the right field and keeps them in memory only for that command. It never reads or fills in password fields and never submits a form. Your words go into the fields you name, where the website can read them. Tiny does not send recognized form commands or field contents to OpenRouter. Debug shows the names of the fields and hides the values. If Tiny does not recognize a command as one for a form, it handles and logs the text like any other command.
+
+**Screenshots.** “Take a screenshot” uses temporary tab access to capture the visible part of the active tab. The image may include sensitive information, even in areas excluded from page search. Tiny opens a local extension preview and never sends the image to the website, a model or a provider. The image stays out of Debug logs and persistent extension storage. Choose **Close** to discard it or **Save PNG** to save a file. Tiny never saves it automatically. Delete any saved file separately on your device.
 
 ## Local records and deletion
 
@@ -38,11 +44,13 @@ Extension session records last for the browser session. To delete both copies of
 
 **Websites you use.** Opening links makes normal browser requests. Separately, **Prefetch linked pages** lets Tiny read eligible direct links on the current site for search, in batches of up to 20. This starts off. The site receives the requested path and ordinary connection information such as your IP address. Tiny requests same-origin HTML without credentials, cookies, referrers or redirects. It checks for likely actions, but a server can change data even on a read request. Only use prefetch on trusted sites.
 
+**Language downloads.** English, Russian and Ukrainian speech is built in. If you choose another spoken language, Tiny asks before downloading its model from [Hugging Face](https://huggingface.co/privacy). Hugging Face and its content network receive ordinary connection information such as your IP address, and the file requested shows which group of languages you chose. Tiny sends no recordings, commands, page information, cookies or referrer with it. The file stays in the extension’s storage until you choose **Delete downloaded languages** in the toolbar popup, or the browser removes it.
+
 Turning prefetch off stops pending reads and removes entries collected only by prefetch. Prefetch stays off after a restart. Previously saved results can still be present in a saved index.
 
 **Optional cloud matching on Chrome and Safari.** If you enter a personal OpenRouter key in **Debug → AI matching** and enable it, Tiny sends the key directly to OpenRouter over HTTPS to verify and authenticate requests. Each matching request can send your typed or transcribed command and up to 32 short visible labels. These can contain personal details. OpenRouter can route the text to a model provider. A fallback model may receive a second request. Provider charges may apply.
 
-Tiny does not send audio, full page HTML, form field values, the control map or the search index to OpenRouter. The extension keeps the key in memory. Disconnect, close the Debug panel or change tabs or sites to clear it. To revoke a key, use your OpenRouter account. OpenRouter and its providers may receive connection metadata and retain requests under their own policies and your account settings. Deleting local records does not delete information they received. See [OpenRouter’s privacy policy](https://openrouter.ai/privacy) and [provider data practices](https://openrouter.ai/docs/guides/privacy/data-collection).
+Tiny does not send audio, full page HTML, form field contents, the control map or the search index to OpenRouter. The extension keeps the key in memory. Disconnect, close the Debug panel or change tabs or sites to clear it. To revoke a key, use your OpenRouter account. OpenRouter and its providers may receive connection metadata and retain requests under their own policies and your account settings. Deleting local records does not delete information they received. See [OpenRouter’s privacy policy](https://openrouter.ai/privacy) and [provider data practices](https://openrouter.ai/docs/guides/privacy/data-collection).
 
 The extensions use this information only for the features described above. Tiny does not sell extension user data or use it for advertising, credit decisions or training models.
 

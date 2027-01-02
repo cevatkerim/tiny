@@ -51,6 +51,7 @@ export class SiteIndex {
     this.pipeline = Promise.resolve();
     this.inference = Promise.resolve();
     this.actions = null;
+    this.labels = null;
     this.progress = null;
     this.error = '';
     this.worker?.terminate();
@@ -250,6 +251,23 @@ export class SiteIndex {
     });
     this.inference = job.catch(() => {});
     return job;
+  }
+
+  // Compare short labels with the same local model, without an index and
+  // without storing either side. Callers pass at most one query and its labels.
+  async meanings(texts) {
+    this.labels ??= new Map();
+    const fresh = [...new Set(texts)].filter(text => !this.labels.has(text));
+    for (let i = 0; i < fresh.length; i += 8) {
+      const batch = fresh.slice(i, i + 8);
+      const job = this.inference.then(() => this.runWorker(batch));
+      this.inference = job.catch(() => {});
+      (await job).forEach((vector, index) => this.labels.set(batch[index], vector));
+    }
+    const vectors = texts.map(text => this.labels.get(text));
+    this.labels.delete(texts[0]); // The spoken phrase isn't worth keeping.
+    if (this.labels.size > 400) this.labels.clear();
+    return vectors;
   }
 
   runWorker(texts) {

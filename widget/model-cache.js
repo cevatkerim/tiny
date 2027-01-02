@@ -19,7 +19,7 @@ export function modelStore(name, origin) {
     catch { return null; }
   }
 
-  async function verified(url, file, allowed, advance, redirect = 'follow') {
+  async function verified(url, file, allowed, advance, redirect = 'follow', signal) {
     const cache = await open();
     const parts = keys(file);
     const cached = cache && await Promise.all(parts.map(key => cache.match(key).catch(() => null)));
@@ -33,7 +33,7 @@ export function modelStore(name, origin) {
       throw new Error('Cache unavailable');
     }
     const responses = fromCache ? cached : [await self.fetch(url, {
-      credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect,
+      credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect, signal,
     })];
     const bytes = new Uint8Array(file.size);
     let offset = 0;

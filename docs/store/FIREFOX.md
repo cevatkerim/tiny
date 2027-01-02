@@ -1,4 +1,4 @@
-# Tiny Assistant for Firefox · 0.9.2
+# Tiny Assistant for Firefox · 0.9.5
 
 ## Listing fields
 
@@ -19,17 +19,22 @@ Describe the button or page you need. Tiny Assistant highlights a match so you c
 
 On a news page, try “Show me something about spacewalks.” Choose Open article to read the match. On an enabled site, Tiny also remembers eligible page paths and visible labels for the session so you can find controls you saw earlier.
 
+Try “Go back”, “Go forward”, “Reload”, “Zoom in”, “Reset zoom” or “Scroll down” in English, or the same commands in German, French, Spanish, Italian or Turkish. After reviewing a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests the site’s own menu. Sites can ignore clicks or respond by changing data.
+
+“Take a screenshot” opens a local preview of the visible tab. Check for private details before choosing Save PNG or Close. Tiny never uploads or automatically saves the image.
+
 Turn on Search by meaning to find details inside pages as you browse. You can save the local index for seven days or clear it in Debug. Prefetch linked pages is a separate option for trusted sites. It requests eligible pages from the same site so you can search inside them before opening them. The site sees these requests, which omit cookies. Checks can miss action links.
 
-Choose English, Russian, Ukrainian or Auto-detect under Spoken language. Speech recognition and search run in Firefox with bundled models. For short commands, a fixed language works best. Say the words on the page. Semantic search works best in English. Tiny does not translate. No account or API key is needed. The Firefox add-on has no cloud matching service. Keep secrets out of typed commands because websites may observe keystrokes.
+Choose from 73 languages under Spoken language. English, Russian and Ukrainian are built in, with optional Auto-detect between them. Others download once from Hugging Face after you agree. Speech recognition and search run in Firefox on your device. For short commands, a fixed language works best. Say the words on the page. Semantic search works best in English. Tiny does not translate. No account or API key is needed. The Firefox add-on has no cloud matching service. Keep secrets out of typed commands because websites may observe keystrokes.
 
 Use the toolbar popup to enable Tiny on a website. Uncheck Remember this site first for one-tab use, or allow the requested site access to bring the bar back. Use Alt+Shift+S to reveal the bar. Voice and Debug open separate extension windows. Private browsing and browser-restricted pages are unavailable.
 
 ## AMO disclosure and permission notes
 
 - The add-on ID is `tiny-assistant@cevatkerim.github.io`. Confirm ownership and continuity before creating a new item. The Firefox manifest uses `incognito: not_allowed` and `data_collection_permissions.required: ["none"]`. There is no OpenRouter connection, API key form, advertising or analytics. Speech, command matching and page indexing run locally.
+- Choosing a language that isn’t built in offers a download of its TinyASR model from Hugging Face. Nothing is requested until the user selects **Download & speak**. The file is checked against a pinned SHA-256 digest, used as data and can be deleted in the popup. The request sends no audio, page data, cookies or referrer.
 - Users can opt into same-origin prefetch. The website receives the path and ordinary connection metadata such as an IP address. The add-on omits credentials, cookies and referrers, rejects redirects and does not send the search query, transcript or index with these reads. Opening links also makes normal browser requests. Explain this to reviewers. Confirm the treatment of these requests under [Mozilla’s data transmission definitions](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) and [add-on policies](https://extensionworkshop.com/documentation/publish/add-on-policies/) before certifying the manifest. The declaration is not a claim that the browser makes no requests.
-- `activeTab` identifies the site after a toolbar click. `scripting` runs the packaged bar and reads eligible labels and page text on an enabled document. `storage` keeps session maps and indexes and user-selected site preferences. Optional HTTP and HTTPS host access lets a user remember a specific host. The extension also checks the exact origin. The browser asks separately for microphone access after **Start speaking**.
+- `activeTab` identifies the site after a toolbar click and allows a visible-tab screenshot on explicit request. `scripting` runs the packaged bar, reads eligible labels and page text, scrolls and sends requested click or context menu events to revalidated highlights. `storage` keeps session maps and indexes and user-selected site preferences. Optional HTTP and HTTPS host access lets a user remember a specific host. The extension also checks the exact origin. The browser asks separately for microphone access after **Start speaking**.
 - Link the [privacy policy](PRIVACY.md) and supply its text if the portal asks for it. Verify the publisher’s support contact, data handling and account settings. Include the matching source archive and build steps in the reviewer submission because the ZIP contains bundled JavaScript and WebAssembly. Retain the dependency notices and model provenance.
 
 ## Rebuild the Firefox package
@@ -53,7 +58,8 @@ The build checks the prebuilt TinyASR WebAssembly and speech models in `public/`
 3. Return to the magazine. Enable **Search by meaning** in the popup. **Open debug panel** opens a separate window. Wait for five indexed items. In the original page’s bar, type “astronauts fixing a cooling failure.” The spacewalk story should be highlighted.
 4. Choose **Talk to Tiny**. In the separate window, verify the host and choose **Start speaking**. Grant microphone access. Say “Highlight Search” and pause or click **Finish**. The result appears on the original page. **Cancel** also closes the voice window.
 5. To test prefetch, open https://tiny-guide-reading-room.k-324.workers.dev/help in that tab and turn on **Prefetch linked pages**. When Debug shows nine ready, enter “How do I recover a deleted file?” Expect **Version history**.
-6. Disable prefetch, clear the site index and map in Debug, then disable Tiny in the toolbar popup. Revoke any saved site and microphone permissions.
+6. On the magazine homepage, type “Scroll down” and “Scroll to top.” Try “Highlight Search,” then “Click it” within 20 seconds. Check “Take a screenshot” and choose **Close** in the preview. If access is denied, click Tiny’s toolbar icon in the same tab and retry.
+7. Disable prefetch, clear the site index and map in Debug, then disable Tiny in the toolbar popup. Revoke any saved site and microphone permissions.
 
 ## Firefox screenshots and validation
 

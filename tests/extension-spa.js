@@ -128,8 +128,46 @@ async function check(browser, debug) {
   } finally { await close(); }
 }
 
+// A feed can trigger indexing again while the visitor considers Open link.
+// A replacement with the same label and URL is still a different target.
+async function checkFeed(browser) {
+  const { panel, site, close, activate } = await fixture(browser);
+  const { ui, bar, ask, status } = assistantUI(panel, site);
+  const home = site.url();
+  try {
+    await site.evaluate(() => {
+      document.body.innerHTML = '<nav><a href="/about">About</a></nav><main><h1>Latest updates</h1></main>';
+    });
+    await activate(true);
+    await ui('.site.connected').waitFor();
+    await ui('#prefetch').click();
+    await ui('#semantic').check();
+    await ui('#semantic:enabled:checked').waitFor();
+    async function appendStory(path, title, count) {
+      await site.evaluate(({ path, title }) => {
+        document.querySelector('main').insertAdjacentHTML('beforeend',
+          '<article><h2><a href="' + path + '">' + title + '</a></h2></article>');
+      }, { path, title });
+      await ui('#prefetch').click();
+      await ui('#index-state').filter({ hasText: count + ' indexed' }).waitFor();
+    }
+    await ask('About', /Highlighted.*About/);
+    await site.locator('nav a').evaluate(link => link.replaceWith(link.cloneNode(true)));
+    await appendStory('/birds', 'How birds navigate at night', 1);
+    await bar('.follow').click();
+    await status(/Rescan/);
+    assert.equal(site.url(), home);
+    await ask('About', /Highlighted.*About/);
+    await appendStory('/space', 'Astronauts finish repairs in orbit', 2);
+    await bar('.follow').click();
+    await site.waitForURL(home + 'about', { timeout: 5000 });
+    console.log('After a feed rescan only the original highlighted link could be opened.');
+  } finally { await close(); }
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
 try {
+  await checkFeed(browser);
   await check(browser, true);
   await check(browser, false);
 } finally { await browser.close(); }

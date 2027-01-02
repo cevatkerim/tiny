@@ -38,7 +38,7 @@ async function verifiedFile(name, url, expected) {
   }
 }
 
-async function buildWorker(outDir, entry, filename, define, minify = false) {
+async function buildWorker(outDir, entry, filename, define, { minify = false, target = 'chrome116' } = {}) {
   await build({
     configFile: false, publicDir: false, define,
     resolve: { alias: {
@@ -47,7 +47,7 @@ async function buildWorker(outDir, entry, filename, define, minify = false) {
       'onnxruntime-web/webgpu': join(deps, 'onnxruntime-web/dist/ort.wasm.min.mjs'),
     } },
     build: {
-      target: 'chrome116', outDir, emptyOutDir: false, minify,
+      target, outDir, emptyOutDir: false, minify,
       ...minify
         ? { rolldownOptions: { input: join(root, entry), output: { entryFileNames: filename } } }
         : { lib: { entry: join(root, entry), formats: ['es'], fileName: () => filename } },
@@ -70,11 +70,11 @@ async function copyModel(outDir, folder, kind) {
   return { 'import.meta.env.PACKAGED_MODEL': JSON.stringify({ folder, model, sizes: verified }) };
 }
 
-export async function buildLocalModels(outDir, { kev }) {
+export async function buildLocalModels(outDir, { kev, target }) {
   if (!existsSync(join(deps, '@huggingface/transformers'))) {
     throw new Error('Install local model dependencies with npm ci --prefix extension/kev --ignore-scripts');
   }
-  await buildWorker(outDir, 'embed-worker.js', 'embed-worker.js', await copyModel(outDir, 'embeddings', 'mini'));
+  await buildWorker(outDir, 'embed-worker.js', 'embed-worker.js', await copyModel(outDir, 'embeddings', 'mini'), { target });
   for (const ext of ['mjs', 'wasm']) {
     const name = 'ort-wasm-simd-threaded.' + ext;
     copyFileSync(join(deps, 'onnxruntime-web/dist', name), join(outDir, name));
@@ -82,7 +82,7 @@ export async function buildLocalModels(outDir, { kev }) {
 
   await writeNotices(outDir, kev);
   if (!kev) return;
-  await buildWorker(outDir, 'worker.js', 'kev-worker.js', await copyModel(outDir, 'models', 'kev'));
+  await buildWorker(outDir, 'worker.js', 'kev-worker.js', await copyModel(outDir, 'models', 'kev'), { target });
 }
 
 // The optional web package shares the exact model revisions, runtime and
@@ -96,7 +96,7 @@ export async function buildWebModels(outDir) {
       createHash('sha256').update(bytes).digest('hex') !== runtime.digest) {
     throw new Error('Review the pinned browser runtime in engine/model-manifest.js');
   }
-  await buildWorker(outDir, '../../widget/model-worker.js', 'tiny-models.js', {}, true);
+  await buildWorker(outDir, '../../widget/model-worker.js', 'tiny-models.js', {}, { minify: true });
   copyFileSync(join(deps, 'onnxruntime-web/dist/ort-wasm-simd-threaded.mjs'), join(outDir, 'ort-wasm-simd-threaded.mjs'));
   await writeNotices(outDir, true);
 }

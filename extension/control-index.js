@@ -1,5 +1,5 @@
-import { foldLabel } from '../engine/articles.js';
-import { bars, grid, opaque, privateNode, sensitive, words } from '../engine/discover.js';
+import { foldLabel } from '../engine/fold.js';
+import { bars, grid, opaque, privateNode, safeHref, sensitive, words } from '../engine/discover.js';
 import { operationPath } from '../engine/content-path.js';
 import { controlName, privateLabelNode } from './control-name.js';
 import { controlBox, parentOf } from './control-geometry.js';
@@ -102,6 +102,21 @@ function inspectControl(el, prior, pointer, row, choice) {
       source === 'Visible text' && name.split(' ').length > 5) return skip('Long content link');
   if (box.offscreen) region += ' · Off screen';
   return { name, aliases, source, role, area: region + boundary, toolbar, offscreen: !!box.offscreen };
+}
+
+// Rich markup can hide a native control's name from the shared scanner.
+// Keep its destination in this document only. Never promote a caption into
+// a direct navigation, a model candidate or a link the index can prefetch.
+function nativeControl(el, info) {
+  if (info.source !== 'Visible text' || info.aliases.length || el.getRootNode() !== document) return;
+  if (info.role === 'Button' && el instanceof HTMLButtonElement && !el.matches('[role]:not([role="button"])')) {
+    return { kind: 'button' };
+  }
+  if (info.role === 'Link' && el instanceof HTMLAnchorElement && el.hasAttribute('href') &&
+      !el.matches('[aria-current]:not([aria-current="false" i]),[role]:not([role="link"])')) {
+    const href = safeHref(el, info.name);
+    if (href) return { kind: 'link', href };
+  }
 }
 
 // A toolbar made of pointer-styled containers may have no roles at all.
@@ -241,7 +256,8 @@ export function createControlIndex(onChange) {
         id, element, name, kind, caption: true, label: (toolbar ? 'Toolbar' : role) + ' · ' + name,
       };
       Object.assign(item, { aliases, toolbar, offscreen });
-      targets.set(id, { item, existing, pointer, role, row, choice });
+      const native = existing ? undefined : nativeControl(element, info);
+      targets.set(id, { item, existing, pointer, role, row, choice, native });
       rows.push({ id, name, role, area, source });
       if (!existing) local.push(item);
     }
@@ -257,8 +273,11 @@ export function createControlIndex(onChange) {
     const { item, existing, pointer, role, row, choice } = target;
     if (choice && hiddenChoice(item.element) !== choice || row && !filterRow(row).includes(item.element)) return false;
     const fresh = inspectControl(item.element, existing, pointer, row, choice);
-    return !fresh.reason && fresh.name === item.name && fresh.role === role && (!pointer || fresh.toolbar) &&
-      JSON.stringify(fresh.aliases) === JSON.stringify(item.aliases);
+    if (fresh.reason || fresh.name !== item.name || fresh.role !== role || pointer && !fresh.toolbar ||
+        JSON.stringify(fresh.aliases) !== JSON.stringify(item.aliases)) return false;
+    if (!target.native) return true;
+    const native = nativeControl(item.element, fresh);
+    return native?.kind === target.native.kind && native.href === target.native.href;
   }
 
   return { scan, reset, validate };

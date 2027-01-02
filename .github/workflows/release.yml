@@ -42,5 +42,5 @@ jobs:
         run: |
           test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
           gh release upload "$GITHUB_REF_NAME" \
-            portable/Tiny-Assistant-{Chrome,Kev,Firefox,Safari,Firefox-source,Store-kit}.zip \
+            portable/Tiny-Assistant-{Chrome,Kev,Firefox,Safari,Safari-Kev,Firefox-source,Store-kit}.zip \
             portable/SHA256SUMS.txt
