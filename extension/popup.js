@@ -3,6 +3,7 @@ import { connect } from './view.js';
 import { broker } from './bridge.js';
 import { hostPattern } from './site-access.js';
 import { languagePicker } from './language-picker.js';
+import { toolTrustHint } from './preferences.js';
 import { removePacks, savedSize } from './speech-pack.js';
 import { megabytes } from '../engine/languages.js';
 import css from './ui.css?inline';
@@ -22,7 +23,11 @@ root.innerHTML = `<style>${css}</style><main class="popup">
         <option value="hover">On hover</option><option value="always">Always</option><option value="manual">Manually</option></select></label>
       <label class="line">Dim when idle<input type="checkbox" id="dim" role="switch"></label>
       <label class="line">Suggestions<input type="checkbox" id="suggestions" role="switch"></label>
-      <label class="line" id="replySetting">Listen for one site tool reply<input type="checkbox" id="voiceFollowUp" role="switch"></label>
+      <div id="replySetting">
+        <label class="line">Listen for site tool replies<input type="checkbox" id="voiceFollowUp" role="switch"></label>
+        <label class="line">Hands-free site tools<input type="checkbox" id="handsFreeTools" role="switch" aria-describedby="toolTrust"></label>
+        <p id="toolTrust">${toolTrustHint}</p>
+      </div>
       <p id="hint"></p>
     </div>
     <div class="group">
@@ -40,7 +45,7 @@ root.innerHTML = `<style>${css}</style><main class="popup">
 </main>`;
 const $ = sel => root.querySelector(sel);
 $('#replySetting').hidden = !!import.meta.env.EVENT_PAGE;
-const switches = ['dim', 'suggestions', 'voiceFollowUp'];
+const switches = ['dim', 'suggestions', 'voiceFollowUp', 'handsFreeTools'];
 const icon = glyph => createElement(glyph, { 'aria-hidden': 'true', 'stroke-width': 1.8 });
 $('#debug').prepend(icon(Bug));
 $('#debug').append(icon(ArrowUpRight));
@@ -81,7 +86,10 @@ function show(state, site) {
   $('#note').textContent = state.error || 'Connecting to the page…';
   if (!ready) return;
   showLanguage(state.prefs, state.mode !== 'idle');
-  for (const id of switches) $('#' + id).checked = state.prefs[id];
+  for (const id of switches) {
+    $('#' + id).checked = state.prefs[id];
+    $('#' + id).disabled = state.mode !== 'idle';
+  }
   $('#reveal').value = state.prefs.reveal;
   $('#hint').textContent = state.prefs.reveal === 'hover' ? 'Move to the bottom center or press Alt + Shift + S.' :
     'Press Alt + Shift + S to bring the bar into focus.';

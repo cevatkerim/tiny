@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.8
+# Tiny Assistant browser extension 0.9.9
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -127,6 +127,7 @@ The first time you choose **Talk to Tiny** in a new language, Tiny shows the siz
 | Requests such as “Busca el artículo sobre…” or “Ayarlar'ı aç” | Common phrases in [about 40 languages](../engine/phrases.js). They highlight a match. In other languages, say the label or topic alone. |
 | [Filling in a form](#fill-in-a-form) | English and 41 more languages, listed below. |
 | Opening links, clicking, scrolling and other [browsing commands](#browsing-commands) | English, German, French, Spanish, Italian and Turkish. |
+| [Hands-free site tools](#hands-free-site-tools) and voice replies | English in Chrome Standard and Kev with experimental WebMCP support. |
 | Search by meaning, Kev and intent matching | Work best in English. |
 | Auto-detect | English, Russian and Ukrainian only. |
 
@@ -167,13 +168,13 @@ Tiny rechecks the page and target before acting. If the feed updates while you r
 
 ### Use a site's WebMCP tools
 
-A wrench appears when a site you enabled registers tools with a compatible browser. Select it or say **“Site tools”**. Choose a tool, check the host, read the description, edit the arguments and press **Run tool**. You can also type a tool name such as `film_details` or say “Use film details.” A website can optionally supply matching phrases that prefill the review form.
+A wrench appears when a site you enabled registers tools with a compatible browser. Select it or say **“Site tools”**. Choose a tool, check the host, read the description, edit the arguments and press **Run tool**. This manual review is the default. You can also type a tool name such as `film_details` or say “Use film details.” A website can optionally supply matching phrases that prefill the review form.
 
 Tiny uses the site’s tool names, required fields and allowed values to prepare a review. Short or ambiguous requests can offer **Review** and **Find on this page**. The second option only highlights a result. Press **Esc** to dismiss the choice.
 
 **Answer one follow-up.** Enable Tiny on [Soundroom](https://cevatkerim.github.io/tiny/soundroom/) and try “I’d like to find headphones.” Tiny asks “What brand and maximum price?” Answer “Apple headphones below $200.” Review all three values before pressing **Run tool**. The sample catalog should show only **Apple Drift** at $179.
 
-- In Chrome Standard and Kev, **Listen for one site tool reply** is on by default for each site. After a clear English voice request, Tiny can ask for up to two missing details and reopen the microphone once. It reads the question aloud if Chrome provides a local English voice. When **Listening** appears, you have about three seconds to start speaking. A normal pause ends the answer, with an eight-second limit overall.
+- In Chrome Standard and Kev, **Listen for site tool replies** is on by default for each site. After a clear English voice request, Tiny can ask for up to two missing details and reopen the microphone once for your answer. It reads the question aloud if Chrome provides a local English voice. When **Listening** appears, you have about three seconds to start speaking. A normal pause ends the answer, with an eight-second limit overall.
 - Type an answer and press **Enter** or **Apply** at any time. You can also edit the individual fields. Typing a command, opening the wrench or choosing between suggestions leaves the microphone off.
 - To skip the voice reply, click **Cancel** on the bar. Silence leaves the review open. Turn off the switch in **Assistant settings** to skip automatic listening on this site. Soundroom and CMC Cinemas share the same site settings.
 
@@ -187,11 +188,27 @@ Tiny uses the site’s tool names, required fields and allowed values to prepare
 
 TinyASR transcribes speech on your device. English matching and follow-ups use local rules in both editions. Common searches, quantities, travel details and choices work without Tiny-specific hints. Unknown fields and unclear answers need manual review. Use the wrench if Tiny misses the tool.
 
+#### Hands-free site tools
+
+In Chrome Standard or Kev, open the gear on the bar and turn on **Hands-free site tools** in **Assistant settings**. It starts off for each site. **Enable it only on sites you trust.** Tiny relies on the website’s `readOnlyHint` to identify eligible lookups. A site can label a tool incorrectly, and the tool receives your inputs when it runs.
+
+Choose **Talk to Tiny** to start each English voice command. Leave **Listen for site tool replies** on to answer questions and confirm an action by voice. Tiny only listens during the command and short reply windows.
+
+| Say this | What happens with hands-free enabled |
+| --- | --- |
+| “I need ticket to Low Tide after 8pm” | [CMC Cinemas](https://cevatkerim.github.io/tiny/) automatically searches for one seat after 8 PM. The 8:15 PM show matches. No ticket is booked. |
+| “I’d like to find headphones” | At [Soundroom](https://cevatkerim.github.io/tiny/soundroom/), answer “Apple headphones below $200.” The search runs as soon as the reply supplies both missing details. |
+| “Add one Apple Drift to my cart” | Check the product and quantity. At the separate confirmation prompt, say **“Confirm”** to add it to Soundroom’s demo cart or **“Cancel”** to leave the cart unchanged. If Tiny needed a quantity first, that answer alone never confirms the change. |
+
+Only a clear spoken lookup that the site explicitly marks as read-only can run automatically. Adding to a wish list and preparing a cinema visit preview also need separate confirmation. Typed requests, ambiguous matches, unfamiliar tools and high-impact actions such as purchases still require manual review. To return to reviewing every call, turn off **Hands-free site tools**.
+
+#### Browser support and privacy
+
 The extension supports Chrome 116 and later. Site tools additionally require the experimental `document.modelContext.getTools()` and `executeTool()` APIs. [Check your browser setup](../examples/cinema/README.md#test-in-chrome). Without these APIs, page search and navigation continue to work.
 
 - Tiny uses top-document tools from the active site. It ignores tools in other frames, duplicate names and definitions outside its size limits. Up to 32 tools are listed. The editor supports up to 12 flat string, number, integer, boolean and enum fields. Some schemas, including nested inputs, are unavailable.
 - The site defines its own descriptions, constraints and behavior. Treat tool output as site content. Keep passwords, tokens and sensitive data out of the editor. Only run tools on sites you trust. A tool can send data to a server or change your account.
-- Only a deliberate press of **Run tool** invokes a tool. Tiny checks active-site access and the definition again first. Closing the panel cancels waiting. An action the site already started may still complete. Check the site before retrying.
+- Tiny checks active-site access and the tool definition again before invoking it. Closing the panel cancels waiting. An action the site already started may still complete. Check the site before retrying.
 - The panel keeps tool inputs and results out of Tiny’s provider requests, Debug log and saved indexes. Text the site displays on its own page can be discovered like other visible content. Unmatched commands follow the normal matching settings.
 
 ### Fill in a form
@@ -290,7 +307,7 @@ The Kev edition has a **Use Kev** switch. To try optional paid matching, open **
 
 ## Storage and privacy
 
-- **Saved sites.** A remembered origin and its display, language and voice reply settings live in extension-local storage until you turn off remembering or revoke access. Chrome manages the host grant. The list is local to this browser profile.
+- **Saved sites.** A remembered origin and its display, language and site tool settings live in extension-local storage until you turn off remembering or revoke access. Chrome manages the host grant. The list is local to this browser profile.
 - **Session.** Restarting Chrome or reloading the extension clears temporary access, temporary display preferences, prefetch permission, maps and session indexes. A map holds up to 20 routes with 32 labels each. Debug keeps the latest 50 commands in memory until cleared or the tab or site changes. Tiny discards audio after recognition.
 - **Screenshots.** Tiny keeps the image in the local preview, out of Debug logs and persistent extension storage. It never sends the image to the website, a model or a provider. Delete any PNG you save from your device separately.
 - **Search.** Tiny keeps up to six site indexes, each with up to 160 pages. Entries include titles, paths, source flags, content fingerprints and compact numeric embeddings. Tiny discards raw passages after encoding. These records can reveal reading interests.

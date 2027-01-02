@@ -48,12 +48,17 @@ Prefer typing? Select the keyboard icon in the bar. If you see two bars on the d
 
 ### Try site tools with WebMCP
 
-These demos need Tiny Assistant **0.9.8** for Chrome (Standard or Kev) and a browser with [experimental WebMCP enabled](examples/cinema/README.md#test-in-chrome). Enable Tiny on the site, then try either request.
+Use Tiny Assistant **0.9.9** for Chrome (Standard or Kev) with [experimental WebMCP enabled](examples/cinema/README.md#test-in-chrome). Enable Tiny on the site. By default, you review every tool call.
 
 - [CMC Cinemas](https://cevatkerim.github.io/tiny/) — Say or type **“Two seats after 8 PM.”** Check the time and group size, then choose **Run tool** to see which films have room.
 - [Soundroom](https://cevatkerim.github.io/tiny/soundroom/) — Try **“I’d like to find headphones.”** When Tiny asks for a brand and maximum price, answer **“Apple headphones below $200.”** Review the details and choose **Run tool** to filter the sample catalog.
 
-After a clear English voice request with missing details, Tiny can reopen the microphone once for your reply. Turn off **Listen for one site tool reply** in the site’s Tiny settings to skip this. Typing keeps the microphone off.
+**Try hands-free voice commands.** In **Assistant settings**, turn on **Hands-free site tools**. It starts off for each site. Tiny can run a clear English voice search automatically when the site marks the tool as read-only. Enable this only on sites you trust because a site can mislabel its tools.
+
+- At CMC, say **“I need ticket to Low Tide after 8pm”** to find the 8:15 PM showing. No ticket is booked.
+- At Soundroom, say **“Add one Apple Drift to my cart.”** Check the item and quantity, then say **“Confirm”** or **“Cancel”** when prompted.
+
+Leave **Listen for site tool replies** on (the default) to answer by voice. Tiny can reopen the microphone once for missing details and separately for confirmation. You start each new command. Typed requests keep the microphone off and still require **Run tool**.
 
 [How site tools work](extension/README.md#use-a-sites-webmcp-tools) · [Expose a tool on your site](examples/cinema/README.md#how-to-expose-a-tool)
 
@@ -78,7 +83,7 @@ The [Firefox 140+ and Safari 18.4+ builds](extension/README.md#firefox-and-safar
 
 ## Privacy
 
-Tiny processes speech and matches commands on your device by default. Meridian uses local matching only. **Run tool** shares the reviewed inputs with the website. Websites can observe keystrokes, so keep passwords and other secrets out of the bar.
+Tiny processes speech and matches commands on your device by default. Meridian uses local matching only. Running a site tool shares its inputs with the website, including when a hands-free search runs automatically. Websites can observe keystrokes, so keep passwords and other secrets out of the bar.
 
 Optional OpenRouter matching in Chrome, Safari or a configured widget can send your command text and up to 32 short page labels to a provider. Audio stays local. Provider charges may apply.
 

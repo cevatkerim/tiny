@@ -344,7 +344,7 @@ function install() {
     }
     if (!snapshot || snapshot.stale || snapshot.token !== request.token || snapshot.href !== location.href) return null;
     if (request.op === 'offerTool' && typeof request.text === 'string') {
-      return overlay?.offerTool(request.text, request.voice) ?? false;
+      return overlay?.offerTool(request.text, request.voice, request.handsFree) ?? false;
     }
     if (request.op === 'toolReply') return overlay?.toolReply(request) ?? false;
     if (request.op === 'tabReady') {

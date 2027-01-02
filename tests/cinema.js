@@ -11,6 +11,9 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
   args: ['--enable-features=WebMCPTesting'],
 });
+// Only ordinary page matching can cold-start Kev here. Keep WebMCP
+// routing and confirmation assertions on the normal short timeout.
+const highlightTimeout = process.env.EXTENSION_DIR?.endsWith('-kev') ? 60000 : 10000;
 
 async function run(native) {
   const { site, panel, siteOrigin, activate, close, host, background } = await fixture(browser);
@@ -40,7 +43,7 @@ async function run(native) {
       await type('Site tools');
       await status(/WebMCP is unavailable/);
       await type('Find Night Train at 9:30 PM');
-      await status(/Highlighted.*Night Train/);
+      await status(/Highlighted.*Night Train/, highlightTimeout);
       assert.deepEqual(errors, []);
       console.log('CMC without WebMCP preserves ordinary Tiny navigation.');
       return;
@@ -56,6 +59,7 @@ async function run(native) {
     const calls = () => site.evaluate(() => window.calls);
     const run = bar('.run-tool');
     const output = bar('.tool-output');
+    const value = key => bar('[aria-label=' + key + ']').inputValue();
     const dismiss = () => bar('.site-tools .close').click();
     const click = name => site.getByRole('button', { name, exact: true }).click();
     await bar('.webmcp').click();
@@ -114,6 +118,13 @@ async function run(native) {
     assert.deepEqual(await calls(), expected);
 
     // A specific request goes straight to review, even with a visible film title.
+    await type('I need ticket to low tide after 8pm');
+    await run.waitFor();
+    assert.equal(await value('film'), 'Low Tide');
+    assert.equal(await value('after'), '20:00');
+    assert.equal(await value('seats'), '1');
+    assert.deepEqual(await calls(), expected);
+    await dismiss();
     await type('two seats after 8pm for low tide');
     await run.waitFor();
     assert.equal(await bar('[aria-label=film]').inputValue(), 'Low Tide');
@@ -152,7 +163,7 @@ async function run(native) {
     for (const text of [ambiguous, 'Low Tide', 'Highlight Low Tide']) {
       await type(text);
       if (text === ambiguous) await find.click();
-      await status(/Highlighted “Low Tide”/);
+      await status(/Highlighted “Low Tide”/, highlightTimeout);
       assert.equal(await ring.count(), 1);
       assert.ok(!await run.count() && !await site.locator('dialog[open]').count());
       await bar('.dismiss').click();
@@ -208,13 +219,12 @@ async function run(native) {
 
     // Both Pages demos share a site grant. Follow the published links and
     // check that only the current document's tools are available.
-    const value = key => bar('[aria-label=' + key + ']').inputValue();
     const question = bar('.tool-question');
     const answer = bar('.tool-reply');
     await site.getByRole('link', { name: /Soundroom/ }).click();
     await site.waitForURL(siteOrigin + '/tiny/soundroom/');
     await site.locator('#status.ready').waitFor();
-    assert.deepEqual(await names(), ['search_catalog']);
+    assert.deepEqual(await names(), ['add_to_cart', 'search_catalog']);
     await recordCalls();
     await reveal();
     await bar('.webmcp').waitFor();
@@ -234,6 +244,26 @@ async function run(native) {
     assert.deepEqual(await site.locator('#results strong').allTextContents(), ['Apple Drift']);
     assert.equal(await site.locator('#results .price').textContent(), '$179');
     await dismiss();
+
+    await type('Add one Apple Drift to my cart');
+    await run.waitFor();
+    assert.equal(await value('product_id'), 'Apple Drift');
+    assert.equal(await value('quantity'), '1');
+    assert.deepEqual(await calls(), ['search_catalog']);
+    const cart = site.locator('#cart-count');
+    assert.equal(await cart.innerText(), '0 items');
+    await run.click();
+    await output.filter({ hasText: 'Added Apple Drift' }).waitFor();
+    assert.deepEqual(await calls(), ['search_catalog', 'add_to_cart']);
+    assert.deepEqual(JSON.parse(await site.locator('#args').textContent()), { product_id: 'Apple Drift', quantity: 1 });
+    assert.equal(await cart.innerText(), '1 item');
+    assert.match(await site.locator('#cart-items').innerText(), /Apple Drift × 1/);
+    assert.equal(await site.locator('#results li').count(), 1);
+    await dismiss();
+    await click('Reset');
+    assert.equal(await cart.innerText(), '0 items');
+    assert.equal(await site.locator('#cart-items li').count(), 0);
+    assert.equal(await site.locator('#results li').count(), 4);
     await site.getByRole('link', { name: /CMC Cinemas/ }).click();
     await site.waitForURL(siteOrigin + '/tiny/');
     await mode.waitFor();

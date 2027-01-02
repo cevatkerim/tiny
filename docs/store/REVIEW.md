@@ -1,4 +1,4 @@
-# Reviewer instructions · Tiny Assistant 0.9.8
+# Reviewer instructions · Tiny Assistant 0.9.9
 
 ## Short version for the dashboard
 
@@ -21,9 +21,15 @@ These are ordinary sample pages without a built-in assistant. The separate proje
 
 ## Optional WebMCP check
 
-Use a profile with the experimental WebMCP discovery and execution APIs. Enable Tiny on [CMC Cinemas](https://cevatkerim.github.io/tiny/). Check that the wrench lists three tools, that typing “Two seats after 8 PM” only shows the arguments, and that only **Run tool** invokes the handler. With the cinema’s **Site tools** switch off, ordinary page search remains available.
+Use a profile with the experimental WebMCP discovery and execution APIs. Enable Tiny on [CMC Cinemas](https://cevatkerim.github.io/tiny/). Check that the wrench lists three tools and that typing “Two seats after 8 PM” only shows the arguments until you select **Run tool**. With the cinema’s **Site tools** switch off, ordinary page search remains available. Turn it back on for the voice checks.
 
-On [Soundroom](https://cevatkerim.github.io/tiny/soundroom/), select **Talk to Tiny** and say “I’d like to find headphones” in English. When **Listening** appears, answer “Apple headphones below $200.” The microphone should reopen only once. **Last request** should show “Waiting for a search…” until you select **Run tool**. Turn off **Listen for one site tool reply** in Tiny’s settings for this site and repeat. The question should remain available for typing with no automatic microphone capture.
+On [Soundroom](https://cevatkerim.github.io/tiny/soundroom/), select **Talk to Tiny** and say “I’d like to find headphones” in English. When **Listening** appears, answer “Apple headphones below $200.” The microphone should reopen only once. **Last request** should remain unchanged until you select **Run tool**. Turn off **Listen for site tool replies** in Tiny’s settings for this site and repeat. The question should remain available for typing with no automatic microphone capture.
+
+Restore **Listen for site tool replies** and turn on **Hands-free site tools** in **Assistant settings**. The second switch starts off. Both demos share this setting.
+
+1. Select **Reset** on Soundroom and repeat the spoken search and reply. Only Apple Drift should remain, without pressing **Run tool**.
+2. Say “Add one Apple Drift to my cart.” Wait for a separate confirmation prompt. Say “Cancel” and verify the cart is empty. Repeat and say “Confirm” to add exactly one item. Typing the same request should still require **Run tool**.
+3. On CMC, say “I need ticket to Low Tide after 8pm.” The 8:15 PM showing should appear automatically. **My plan** should remain empty. Turn off **Hands-free site tools** after the check.
 
 ## Package notes
 
