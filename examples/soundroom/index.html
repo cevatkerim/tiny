@@ -31,7 +31,13 @@ button{color:var(--ink);background:#fff;border:1px solid #dcdce1;border-radius:8
 button:hover{background:#f4f4f5}
 button:focus-visible{outline:3px solid #71717a;outline-offset:3px}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 3px #18181b05;overflow:hidden}
-#results{list-style:none;padding:0;margin:20px 0 10px}
+.cart{margin-top:18px;padding:13px 17px}
+.cart .heading{flex-wrap:wrap;gap:6px}
+.cart h2{display:flex;align-items:center;gap:8px;font-size:15px}
+#cart-count{padding:2px 8px;border-radius:20px;background:#f4f4f5;font-size:12px;font-weight:550;letter-spacing:0}
+#cart-items,#results{list-style:none;padding:0;margin:0}
+#cart-items li{display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-variant-numeric:tabular-nums}
+#results{margin:14px 0 10px}
 .row{gap:14px;padding:13px 17px}
 .row+.row{border-top:1px solid var(--line)}
 .row svg{flex:none;width:58px;height:58px;border-radius:11px;background:var(--tint)}
@@ -50,6 +56,7 @@ aside .card+.card{margin-top:16px}
 .steps span{display:block;color:var(--muted);font-size:12px;margin-bottom:2px}
 .steps q{font-weight:570;letter-spacing:-.15px}
 .steps li:last-child{font-size:13px;line-height:22px}
+.steps ol+h2{border-top:1px solid var(--line);margin-top:16px;padding-top:15px}
 code,pre{font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
 code{border:1px solid var(--line);border-radius:5px;background:#fafafa;padding:2px 6px}
 pre{margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14px;background:#f6f6f7;border-radius:9px;color:#3f3f46;min-height:48px}
@@ -100,25 +107,41 @@ pre{margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14p
         Reset
       </button>
     </div>
+    <section class="card cart" aria-labelledby="cart-title" aria-live="polite">
+      <div class="heading">
+        <h2 id="cart-title">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7h16l1 14H3L4 7Z M8 9V6a4 4 0 0 1 8 0v3"/>
+          </svg>
+          Demo cart <span id="cart-count"></span>
+        </h2>
+        <small>No account or checkout</small>
+      </div>
+      <ul id="cart-items"></ul>
+    </section>
     <ul class="card" id="results"></ul>
     <footer>
       <span>Fictional products and prices in USD.</span>
       <a href="../">Try the CMC Cinemas demo →</a>
     </footer>
   </section>
-  <aside>
+  <aside data-guide-ignore>
     <div id="notice" hidden></div>
     <div class="card steps">
       <h2>Try a follow-up with Tiny</h2>
-      <p><a href="https://github.com/cevatkerim/tiny/releases/tag/v0.9.8" target="_blank" rel="noopener">Install Tiny 0.9.8</a> and turn on <strong>Enable on this site</strong>. Press Alt + Shift + S to open Tiny.</p>
+      <p><a href="https://github.com/cevatkerim/tiny/releases/tag/v0.9.9" target="_blank" rel="noopener">Install Tiny 0.9.9</a> and turn on <strong>Enable on this site</strong>. Press Alt + Shift + S to open Tiny.</p>
       <ol>
         <li><span>Say or type</span><q>I’d like to find headphones.</q></li>
         <li><span>When Tiny asks for a brand and price, reply</span><q>Apple headphones below $200</q></li>
-        <li>Check the details and choose <strong>Run tool</strong>.</li>
+        <li>Choose <strong>Run tool</strong> if prompted. Look for Apple Drift at $179.</li>
       </ol>
+      <h2>Confirm by voice</h2>
+      <p>Tiny’s <strong>Hands-free site tools</strong> setting is off by default. Turn it on only for sites you trust. Spoken searches marked read-only then run automatically.</p>
+      <p>Say <q>Add one Apple Drift to my cart</q>. Check the details. When Tiny asks, say <q>Confirm</q> or <q>Cancel</q>.</p>
+      <p>Typed requests still need <strong>Run tool</strong>. Reset clears the cart and search.</p>
     </div>
     <div class="card">
-      <div class="heading"><h2>Last request</h2><code>search_catalog</code></div>
+      <div class="heading"><h2>Last request</h2><code id="tool">search_catalog</code></div>
       <pre id="args" aria-live="polite">Waiting for a search…</pre>
     </div>
   </aside>
@@ -154,16 +177,36 @@ const inventory = [
   { brand: 'Apple', name: 'Orbit', finish: 'Graphite', price: 249, color: '#38383e', tint: '#eeeef0' },
 ];
 const brands = [...new Set(inventory.map(item => item.brand))];
+const productName = item => item.brand + ' ' + item.name;
+const cart = new Map();
 const $ = id => document.getElementById(id);
+function lastRequest(tool, args) {
+  $('tool').textContent = tool;
+  $('args').textContent = args ? JSON.stringify(args, null, 2) : 'Waiting for a search…';
+}
+function renderCart() {
+  let count = 0;
+  $('cart-items').replaceChildren();
+  for (const [item, quantity] of cart) {
+    count += quantity;
+    const row = document.createElement('li');
+    const price = document.createElement('strong');
+    price.textContent = '$' + (item.price * quantity);
+    row.append(productName(item) + ' × ' + quantity, price);
+    $('cart-items').append(row);
+  }
+  $('cart-count').textContent = count + (count === 1 ? ' item' : ' items');
+  return count;
+}
 function render(items, args) {
   $('count').textContent = args
     ? items.length + (items.length === 1 ? ' match' : ' matches') + ' · ' + args.brand + ' · Up to $' + args.max_price
     : items.length + ' models · Sample catalog';
-  $('args').textContent = args ? JSON.stringify(args, null, 2) : 'Waiting for a search…';
+  lastRequest('search_catalog', args);
   $('results').replaceChildren();
   for (const item of items) {
     const row = $('product').content.firstElementChild.cloneNode(true);
-    row.querySelector('strong').textContent = item.brand + ' ' + item.name;
+    row.querySelector('strong').textContent = productName(item);
     row.querySelector('small').textContent = item.finish + ' · Wireless headphones';
     row.querySelector('.price').textContent = '$' + item.price;
     const icon = row.querySelector('svg');
@@ -178,10 +221,15 @@ function render(items, args) {
     $('results').append(message);
   }
 }
-$('reset').onclick = () => render(inventory);
-render(inventory);
+function reset() {
+  cart.clear();
+  renderCart();
+  render(inventory);
+}
+$('reset').onclick = reset;
+reset();
 
-const tool = {
+const search = {
   name: 'search_catalog',
   description: 'Find headphones in this sample catalog by search term, brand and maximum price in USD.',
   inputSchema: {
@@ -212,6 +260,32 @@ const tool = {
   },
 };
 
+const addToCart = {
+  name: 'add_to_cart',
+  description: 'Add headphones to this demo cart. Reset or reload to clear it.',
+  inputSchema: {
+    type: 'object', additionalProperties: false, required: ['product_id', 'quantity'],
+    properties: {
+      product_id: { type: 'string', enum: inventory.map(productName) },
+      quantity: { type: 'integer', minimum: 1, maximum: 10 },
+    },
+  },
+  annotations: { readOnlyHint: false },
+  async execute(args, { signal } = {}) {
+    signal?.throwIfAborted();
+    const item = inventory.find(item => productName(item) === args?.product_id);
+    const quantity = args?.quantity;
+    if (!item || !Number.isInteger(quantity) || quantity < 1 || quantity > 10 || Object.keys(args).length !== 2) {
+      throw new Error('Choose a listed model and a quantity from 1 to 10.');
+    }
+    cart.set(item, (cart.get(item) || 0) + quantity);
+    const count = renderCart();
+    lastRequest('add_to_cart', args);
+    const text = 'Added ' + productName(item) + ' × ' + quantity + ' to the demo cart.';
+    return { content: [{ type: 'text', text }], structuredContent: { ...args, count } };
+  },
+};
+
 let lifetime;
 async function register() {
   lifetime?.abort();
@@ -220,13 +294,15 @@ async function register() {
   const context = document.modelContext;
   try {
     if (location.protocol === 'file:' || typeof context?.registerTool !== 'function') throw new Error();
-    await context.registerTool(tool, { signal });
+    await context.registerTool(search, { signal });
+    await context.registerTool(addToCart, { signal });
     if (signal.aborted) return;
     $('status').className = 'ready';
     $('status').textContent = 'WebMCP ready';
     $('notice').hidden = true;
   } catch {
     if (signal.aborted) return;
+    lifetime.abort();
     $('status').className = '';
     $('status').textContent = 'WebMCP unavailable';
     $('notice').textContent = 'In a compatible Chrome profile, enable chrome://flags/#enable-webmcp-testing and relaunch.';

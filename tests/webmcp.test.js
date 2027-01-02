@@ -22,6 +22,13 @@ test('schema-less tools support the newer source and null fields', async () => {
   assert.equal(matchTool('Use hours', [tool]).tool, tool);
 });
 
+test('only an explicit boolean readOnlyHint marks a registered tool as read-only', async () => {
+  const tools = await discover({ name: 'lookup', annotations: { readOnlyHint: true } },
+    { name: 'edit', annotations: { readOnlyHint: false } }, { name: 'unmarked' },
+    { name: 'empty', annotations: null }, { name: 'invalid', annotations: { readOnlyHint: 'true' } });
+  assert.deepEqual(tools.map(tool => tool.readOnly), [true, false, false, false, false]);
+});
+
 test('generic tool names and editable scalar values work without phrase metadata', async () => {
   const [tool] = await discover({ name: 'find_classes', description: 'Find fitness classes',
     inputSchema: { type: 'object', properties: {
@@ -82,6 +89,41 @@ test('a registered phrase plus a unique schema filter opens review with all thre
     'Do not find two seats after 8pm for Low Tide', 'Two seats after 8 PM except Low Tide',
     'Two seats after 8am for Low Tide', 'Nine seats after 8 for Low Tide', 'Two seats after 8:70 for Low Tide']) {
     assert.equal(matchTool(text, tools), undefined, text);
+  }
+});
+
+test('ticket requests combine a singular or explicit count with a declared title and evening time', async () => {
+  const tools = await discover(...cinemaTools(assert.fail));
+  for (const text of ['I need ticket to low tide after 8pm', 'A ticket to Low Tide after 8 p.m.',
+    "I'd like a ticket for Low Tide after eight PM.", 'I would like one ticket to Low Tide after 20:00',
+    'Can I have one seat for Low Tide after eight p. m.?', 'I want to get a ticket to Low Tide after 8']) {
+    assert.deepEqual(matchTool(text, tools), { tool: tools[0], args: { film: 'Low Tide', seats: 1, after: '20:00' } }, text);
+  }
+  for (const text of ['Two tickets to Night Train after 8:30 PM', 'I’d like 2 tickets to Night Train after eight thirty p.m.']) {
+    assert.deepEqual(matchTool(text, tools), { tool: tools[0], args: { film: 'Night Train', seats: 2, after: '20:30' } }, text);
+  }
+  const [concerts] = await discover({ name: 'events', inputSchema: { type: 'object',
+    'x-tiny-commands': ['{count} tickets after {start:pm}'], properties: {
+      act: { type: 'string', enum: ['The Quavers'] }, count: { type: 'integer', minimum: 1, maximum: 3 },
+      start: { type: 'string' },
+    } } });
+  assert.deepEqual(matchTool('I need a ticket to The Quavers after 7pm', [concerts]),
+    { tool: concerts, args: { act: 'The Quavers', count: 1, start: '19:00' } });
+  assert.equal(matchTool('I need four tickets to The Quavers after 7pm', [concerts]), undefined);
+});
+
+test('ticket wording cannot override explicit page commands, limits, or conflicting choices', async () => {
+  const tools = await discover(...cinemaTools(assert.fail));
+  for (const text of ['Highlight a ticket to Low Tide after 8 PM', 'I need to highlight Low Tide',
+    'Do not find a ticket to Low Tide after 8 PM', 'I need tickets to Low Tide after 8 PM',
+    'I need zero tickets to Low Tide after 8 PM', 'I need nine tickets to Low Tide after 8 PM',
+    'I need a ticket to Low Tide after 8 a.m.', 'One ticket to Low Tide after 20 PM',
+    'I need ticket to Low Tide after 24:00', 'A ticket to Low Tide after 8:75']) {
+    assert.equal(matchTool(text, tools), undefined, text);
+  }
+  for (const text of ['I need ticket to Low Tide or Night Train after 8pm', 'A ticket to Low after 8pm',
+    'One ticket to Low Tide after 8pm or 9pm', 'A ticket to Low Tide after 8pm and click Buy']) {
+    assert.equal(matchTool(text, tools)?.tool, undefined, text);
   }
 });
 

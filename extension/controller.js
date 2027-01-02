@@ -185,19 +185,30 @@ async function speakQuestion(question, signal) {
   });
 }
 
-function endToolReply(text = '') {
-  const { current, id, controller } = toolReply;
-  toolReply = null;
+async function endToolReply(text = '') {
+  const turn = toolReply;
+  const { current, id, controller, confirm } = turn;
   controller.abort();
-  send(current, 'toolReply', { id, text }).catch(() => {});
+  const result = send(current, 'toolReply', { id, text }).catch(() => null);
+  // Only a detail reply can lead to one more prompt. Its new ID belongs
+  // exclusively to the confirmation, never to the original utterance.
+  if (text && !confirm && prefs.handsFreeTools) {
+    state('looking');
+    const next = await result;
+    if (turn !== toolReply) return;
+    if (next?.confirm === true && next.id && next.id !== id && next.question &&
+        current === page && prefs.voiceFollowUp && prefs.handsFreeTools) return askTool(current, next);
+    state('idle');
+  }
+  toolReply = null;
   publish();
 }
 
-async function askTool(current, { id, question }) {
+async function askTool(current, { id, question, confirm = false }) {
   const controller = new AbortController();
-  const turn = toolReply = { current, id, controller };
+  const turn = toolReply = { current, id, controller, confirm };
   state('looking');
-  call = 'One question…';
+  call = confirm ? 'Confirm action…' : 'One question…';
   try {
     await speakQuestion(question, controller.signal);
     // The original, visible review must still be waiting for this answer.
@@ -259,7 +270,7 @@ async function listen(download) {
     },
     // A reply belongs only to its open review. Never run it as a new
     // command, include it in the ledger or pass it to a model for matching.
-    onText: (text, timing) => toolReply ? endToolReply(text) : run(text, timing),
+    onText: (text, timing) => toolReply ? endToolReply(timing.stopReason === 'timeout' ? '' : text) : run(text, timing),
   }, { workerUrl: chrome.runtime.getURL('recognizer.js'), workletUrl: chrome.runtime.getURL('capture.js'), loadPack });
   voice.start(silenceMs, prefs, { download: !!pack });
 }
@@ -518,15 +529,17 @@ async function run(value, timing, shortcut) {
       return response('Cancelled.');
     }
   }
-  // The isolated overlay can offer a local review, never run a tool from
-  // a transcript, restored session, suggestion or model prediction.
+  // Only a fresh spoken command can opt in to a hands-free offer. Keep
+  // typing, suggestions, truncated utterances and model predictions manual.
   if (!shortcut && !action && !form && !declined && value.trim().length <= 500) {
     const list = /^(?:(?:list|show) )?(?:site tools|webmcp tools|webmcp)[.!?]*$/i.test(text);
     if (current.webmcp || list) {
       state('looking');
       response('');
-      const ask = !!timing && language === 'en' && !import.meta.env.EVENT_PAGE && prefs.voiceFollowUp;
-      const offered = current.webmcp && await send(current, 'offerTool', { text, voice: ask }).catch(() => null);
+      const spoken = !!timing && timing.stopReason !== 'timeout' && language === 'en' && !import.meta.env.EVENT_PAGE;
+      const ask = spoken && prefs.voiceFollowUp;
+      const handsFree = spoken && prefs.handsFreeTools;
+      const offered = current.webmcp && await send(current, 'offerTool', { text, voice: ask, handsFree }).catch(() => null);
       if (signal.aborted) return;
       if (offered || list || offered == null) {
         operation = null;

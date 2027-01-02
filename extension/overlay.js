@@ -2,7 +2,7 @@ import { ArrowUp, ArrowUpRight, AudioLines, Bug, ChevronDown, ChevronLeft, Chevr
   Wrench, Keyboard, Link2, LoaderCircle, Mic, MousePointer2, Power, Settings, Square, TextCursorInput, X, createElement } from 'lucide';
 import font from '@fontsource-variable/albert-sans/files/albert-sans-latin-wght-normal.woff2?inline';
 import css from './overlay.css?inline';
-import { preferences as normalize } from './preferences.js';
+import { preferences as normalize, toolTrustHint } from './preferences.js';
 import { mountSiteTools } from './tool-panel.js';
 import { languagePicker } from './language-picker.js';
 
@@ -103,7 +103,8 @@ export function mountOverlay(send, preferences, authorize) {
   });
   const hint = add(options, 'p', 'hint');
   const settings = [['dim', 'Dim when idle'], ['suggestions', 'Show suggestions']];
-  if (!import.meta.env.EVENT_PAGE) settings.push(['voiceFollowUp', 'Listen for one site tool reply']);
+  if (!import.meta.env.EVENT_PAGE) settings.push(['voiceFollowUp', 'Listen for site tool replies'],
+    ['handsFreeTools', 'Hands-free site tools']);
   const switches = settings.map(([key, title]) => {
     const el = button(options, 'toggle', title, null, () => change(key, !prefs[key]));
     el.setAttribute('role', 'switch');
@@ -111,6 +112,7 @@ export function mountOverlay(send, preferences, authorize) {
     add(el, 'span');
     return [key, el];
   });
+  if (!import.meta.env.EVENT_PAGE) add(options, 'p', 'hint', toolTrustHint);
   const tools = add(options, 'div', 'tools');
   button(tools, 'debug', 'Open debug panel', Bug, () => {
     toggle('options');

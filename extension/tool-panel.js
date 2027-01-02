@@ -1,8 +1,9 @@
 import { allowsEmptyQuery, discoverTools, matchTool, modelContext, readInput, resultText } from './webmcp.js';
 import { followUp, parseReply } from './tool-reply.js';
+import { voiceConsent, voicePolicy } from './tool-policy.js';
 
-// Lives in Tiny's closed overlay in the authorized top document. Only the
-// trusted Run button can invoke a handler. Results stay in this panel.
+// Manual and opted-in voice requests share the same validation, fresh
+// registration check and active-document authorization.
 export function mountSiteTools({ dock, add, button, toggle, available, authorize, findOnPage, cancelReply, life }) {
   const context = modelContext();
   const panel = add(dock, 'section', 'panel site-tools');
@@ -72,7 +73,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     add(find, 'span', '', 'Highlight a match without opening it.');
     panel.querySelector('.tool-row:enabled').focus({ preventScroll: true });
   }
-  function ask(tool, entries, container, voice) {
+  function ask(tool, entries, container, voice, advance) {
     const values = () => Object.fromEntries(entries.map(({ field, input }) => [field.key, input.value]));
     const question = followUp(tool.inputs, values())?.question;
     if (!question) return container.remove();
@@ -91,7 +92,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     const status = add(container, 'div', 'reply-status');
     status.setAttribute('role', 'status');
     if (voice) status.textContent = 'Get ready to answer…';
-    function answer(text) {
+    function answer(text, spoken = false) {
       if (!text.trim() || !container.isConnected || panel.hidden || route !== location.href || document.hidden) return;
       stopReply();
       const updates = parseReply(tool.inputs, values(), text);
@@ -103,14 +104,30 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
         if (!input.value && Object.hasOwn(updates, field.key)) input.value = String(updates[field.key]);
       }
       const next = entries.find(({ input }) => input.required && !input.value);
-      container.remove();
+      container.replaceChildren();
       prompt = null;
+      if (spoken && !next && advance()) return;
+      container.remove();
       const changed = entries.find(({ field }) => Object.hasOwn(updates, field.key));
       (next || changed)?.input.focus({ preventScroll: true });
     }
     prompt = { id: voice ? crypto.randomUUID() : null, question, status, input, apply, answer, container };
   }
-  function review(tool, args, uncertain = false, voice = false) {
+  function confirmAction(container, question, submit) {
+    add(container, 'strong', 'tool-question', question).setAttribute('role', 'status');
+    const status = add(container, 'div', 'reply-status', 'Wait for the listening prompt…');
+    status.setAttribute('role', 'status');
+    function answer(text) {
+      prompt = null;
+      const decision = voiceConsent(text);
+      if (decision === 'cancel') return toggle('site');
+      if (decision === 'confirm' && submit()) return;
+      container.replaceChildren();
+      add(container, 'div', 'reply-status', 'Mic off. Nothing ran. Check the details or close this panel.');
+    }
+    prompt = { id: crypto.randomUUID(), confirm: true, question, status, answer, container };
+  }
+  function review(tool, args, uncertain = false, voice = false, handsFree = false) {
     frame(tool.name);
     if (!tool.inputs) return note('Tiny cannot review this tool’s inputs. Use the site directly.');
     note(tool.description);
@@ -143,14 +160,10 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
       return { input, field };
     });
     const missing = entries.find(({ input }) => input.required && !input.value);
-    if (missing) ask(tool, entries, container, voice);
-    else container.remove();
     const warning = note('Run sends these values to this site and may change its data. Keep secrets out.');
     const actions = add(panel, 'div', 'tool-actions');
     button(actions, 'other-tools', 'All tools', null, list).append('All tools');
-    const run = button(actions, 'run-tool', 'Run tool', null, () => {
-      if (pending || panel.hidden || route !== location.href || document.hidden) return;
-      stopReply();
+    function readValues() {
       const values = {};
       for (const { field, input } of entries) {
         try {
@@ -162,10 +175,33 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
           return;
         }
       }
+      return values;
+    }
+    function submit(expected) {
+      if (pending || panel.hidden || route !== location.href || document.hidden || !run.isConnected) return;
+      const values = readValues();
+      if (!values || (expected && JSON.stringify(values) !== JSON.stringify(expected))) return;
       run.disabled = true;
       execute(tool, values);
+      return true;
+    }
+    function advance() {
+      if (!handsFree || uncertain) return;
+      const values = readValues();
+      if (!values) return;
+      const policy = voicePolicy(tool, values);
+      if (policy?.run) return submit(values);
+      if (!voice || !policy?.question) return;
+      confirmAction(container, policy.question, () => submit(values));
+      return true;
+    }
+    const run = button(actions, 'run-tool', 'Run tool', null, () => {
+      stopReply();
+      submit();
     });
     run.append('Run tool');
+    if (missing) ask(tool, entries, container, voice, advance);
+    else if (!advance()) container.remove();
     (prompt?.input || missing?.input || entries[0]?.input || panel.querySelector('.close')).focus({ preventScroll: true });
   }
 
@@ -214,11 +250,14 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     reload();
   }
   life.addEventListener('abort', clear, { once: true });
-  function open(match = {}, text, voice = false) {
+  function open(match = {}, text, voice = false, handsFree = false) {
     route = location.href;
     if (match.choices) choose(match.choices, text);
-    else if (match.tool) review(match.tool, match.args, false, voice);
+    else if (match.tool) review(match.tool, match.args, false, voice, handsFree);
     else list();
+  }
+  function promptInfo() {
+    return prompt?.id ? { id: prompt.id, question: prompt.question, confirm: !!prompt.confirm } : true;
   }
   return {
     clear, open,
@@ -234,7 +273,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
       }
     },
     applyReply() {
-      if (prompt) prompt.answer(prompt.input.value);
+      if (prompt?.input) prompt.answer(prompt.input.value);
     },
     listening(id, mode) {
       if (!id || id !== prompt?.id) return;
@@ -246,20 +285,19 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
           route !== location.href || !prompt.container.getClientRects().length) return false;
       if (text === undefined) return true;
       prompt.id = null;
-      if (text) prompt.answer(text);
+      if (text || prompt.confirm) prompt.answer(text, true);
       else prompt.status.textContent = 'Mic off. Type an answer or edit the fields below.';
-      return true;
+      return promptInfo();
     },
-    async offer(text, voice) {
+    async offer(text, voice, handsFree) {
       const href = location.href;
       await refresh;
       const match = matchTool(text, tools);
       if (!match || life.aborted || href !== location.href || document.hidden) return false;
       if (!panel.hidden) clear();
-      open(match, text, voice);
+      open(match, text, voice, handsFree);
       toggle('site', true);
-      if (prompt?.id) return { id: prompt.id, question: prompt.question };
-      return true;
+      return promptInfo();
     },
   };
 }

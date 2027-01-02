@@ -90,6 +90,10 @@ kbd { font: 500 12px system-ui,sans-serif; border: 1px solid var(--line); paddin
 #examples button:not(.copied) svg:last-child,#examples button.copied svg:first-of-type { display: none }
 #examples button.copied svg { color: #107146 }
 #copy-status:not(:empty), #hint, #answer p { overflow-wrap: anywhere; margin-top: 8px; font-size: 13px }
+#hands-free { margin-top: 14px }
+#hands-free summary { font: 550 14px/1.5 system-ui,sans-serif }
+#hands-free p { margin-top: 6px; font-size: 13px }
+.guide:has(#run-hint[hidden]) #hands-free { display: none }
 #answer { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line) }
 .hit { width: 100%; margin-top: 8px; font-size: 13px; padding: 9px 11px; flex-direction: column; align-items: start; gap: 2px }
 .hit span { color: var(--quiet); font-size: 12px; font-weight: 450 }
@@ -124,7 +128,7 @@ pre { background: var(--tint); border-radius: var(--radius); padding: 14px; font
 
 @media (min-width: 966px) {
   /* Make room for the tool response without pushing the inspector below the fold. */
-  .guide:has(#answer:not([hidden])) ol { display: none }
+  .guide:has(#answer:not([hidden])) :is(ol,#hands-free) { display: none }
   .guide:has(#answer:not([hidden])) #examples { margin-top: 16px }
 }
 @media (max-width: 1130px) {
@@ -140,7 +144,7 @@ pre { background: var(--tint); border-radius: var(--radius); padding: 14px; font
   li:last-child { margin-bottom: 0 }
   #examples { grid-area: 1/2/3/3 }
   #copy-status { grid-column: 2 }
-  #answer { grid-column: 1/-1 }
+  #hands-free,#answer { grid-column: 1/-1 }
   .tools { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 20px; padding-block: 16px }
   .switch-row { justify-content: start }
   #inspect { grid-area: 1/2/4/3; margin-top: 0 }

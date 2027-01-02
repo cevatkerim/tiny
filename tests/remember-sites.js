@@ -42,6 +42,9 @@ async function remembered(app) {
   assert.ok(await first.locator('#voiceFollowUp').isChecked());
   await first.locator('#voiceFollowUp').uncheck();
   await until(() => local[key].voiceFollowUp === false, 'Follow-up setting was not saved');
+  assert.equal(await first.locator('#handsFreeTools').isChecked(), false);
+  await first.locator('#handsFreeTools').check();
+  await until(() => local[key].handsFreeTools === true, 'Hands-free setting was not saved');
   await first.locator('#language').selectOption('uk');
   await until(() => local[key].language === 'uk', 'Spoken language was not saved');
   await first.locator('#language').selectOption('auto');
@@ -52,7 +55,7 @@ async function remembered(app) {
   await first.locator('#cache:enabled').check();
   await first.locator('#linked:enabled').check();
   await until(() => storage[index]?.linkId, 'Prefetch was not enabled');
-  assert.deepEqual(local[key], { reveal: 'always', dim: true, suggestions: true, language: 'uk', autoDetect: true, voiceFollowUp: false });
+  assert.deepEqual(local[key], { reveal: 'always', dim: true, suggestions: true, language: 'uk', autoDetect: true, voiceFollowUp: false, handsFreeTools: true });
   await first.close();
   // The article must be absent at restart, so an ordinary page rescan
   // cannot make the saved search appear to work.
@@ -74,6 +77,7 @@ async function remembered(app) {
   assert.ok(local[key] && permissions.has(pattern));
   assert.equal((await active(app)).savedPrefs.reveal, 'always');
   assert.equal((await active(app)).savedPrefs.voiceFollowUp, false);
+  assert.equal((await active(app)).savedPrefs.handsFreeTools, true);
   assert.equal((await active(app)).savedPrefs.language, 'uk');
   assert.equal((await active(app)).savedPrefs.autoDetect, true);
   assert.notEqual(storage[index].epoch, epoch);

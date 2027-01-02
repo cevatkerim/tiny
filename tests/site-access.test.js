@@ -14,6 +14,7 @@ test('existing and invalid site settings keep speech in manual English', () => {
     assert.equal(preferences(prior).autoDetect, false);
   }
   assert.equal(preferences({ language: 'ru' }).language, 'ru');
+  assert.equal(preferences({ handsFreeTools: 'true' }).handsFreeTools, false);
 });
 
 function area() {
@@ -55,12 +56,13 @@ test('same Chrome pattern, two origins and independent display choices', async (
   chrome.grants.add(hostPattern(a));
   await access.configure(await access.resolve(tab(a)), true, true);
   await access.display(await access.resolve(tab(a)), { reveal: 'manual', dim: false, key: 'secret', linkId: 1,
-    language: 'uk', autoDetect: true, voiceFollowUp: false });
+    language: 'uk', autoDetect: true, voiceFollowUp: false, handsFreeTools: true });
   assert.equal((await access.resolve(tab(b))).enabled, false);
   await access.configure(await access.resolve(tab(b)), true, true);
   assert.deepEqual(chrome.storage.local.values['tiny:site:' + a],
-    { reveal: 'manual', dim: false, suggestions: true, language: 'uk', autoDetect: true, voiceFollowUp: false });
+    { reveal: 'manual', dim: false, suggestions: true, language: 'uk', autoDetect: true, voiceFollowUp: false, handsFreeTools: true });
   assert.equal((await access.resolve(tab(b))).savedPrefs.voiceFollowUp, true);
+  assert.equal((await access.resolve(tab(b))).savedPrefs.handsFreeTools, false);
   assert.equal((await access.resolve(tab(b))).savedPrefs.language, 'en');
   assert.equal((await access.resolve(tab(b))).savedPrefs.autoDetect, false);
   assert.equal((await access.resolve(tab(b))).savedPrefs.reveal, 'hover');

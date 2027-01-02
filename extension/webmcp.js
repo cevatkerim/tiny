@@ -58,6 +58,7 @@ export async function discoverTools(context, source = window) {
     if (fingerprint.length > 16384) { found.set(name, null); continue; }
     const inputs = fields(inputSchema);
     found.set(name, { name, description: clean(description), inputs, fingerprint, handle,
+      readOnly: handle.annotations?.readOnlyHint === true,
       phrases: inputs && Array.isArray(inputSchema['x-tiny-commands']) ? inputSchema['x-tiny-commands'].slice(0, 12) : [] });
   }
   return [...found.values()].filter(Boolean).slice(0, 32);
@@ -91,13 +92,14 @@ const normalize = text => text.trim().toLowerCase().replace(/’/g, "'").replace
 const spoken = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
 const number = word => spoken.includes(word) ? String(spoken.indexOf(word)) : word;
 function evening(time) {
-  const words = time.replace(/\s*p\.?\s*m\.?$/, '').split(' ');
+  const clock = time.replace(/\s*p\.?\s*m\.?$/, '');
+  const words = clock.split(' ');
   const minute = { fifteen: '15', thirty: '30', 'forty five': '45' }[words.slice(1).join(' ')];
   if (words.length > 1 && !minute) return;
   const match = /^(\d{1,2})(?::([0-5]\d))?$/.exec(number(words[0]));
   if (!match || (minute && match[2])) return;
   const hour = Number(match[1]);
-  if (hour < 1 || hour > 23) return;
+  if (hour < 1 || hour > (clock === time ? 23 : 12)) return;
   return (hour < 12 ? hour + 12 : hour) + ':' + (match[2] || minute || '00');
 }
 
@@ -113,7 +115,8 @@ function qualifier(tool, words) {
       for (let i = words.indexOf(name[0]); i !== -1; i = words.indexOf(name[0], i + 1)) {
         if (!name.every((word, j) => word === words[i + j])) continue;
         if (match) return;
-        const start = ['for', 'in', 'on'].includes(words[i - 1]) ? i - 1 : i;
+        const ticketTo = words[i - 1] === 'to' && ['tickets', 'seats'].includes(words[i - 2]);
+        const start = ticketTo || ['for', 'in', 'on'].includes(words[i - 1]) ? i - 1 : i;
         match = { key, choice, words: words.slice(0, start).concat(words.slice(i + name.length)) };
       }
     }
@@ -145,7 +148,7 @@ function prefill(tool, phrase, words, extra) {
         value = evening(words.slice(i, i + n).join(' '));
         if (value) { i += n; break; }
       }
-      if (/^a\.? ?m\.?( |$)/.test(words.slice(i, i + 2).join(' '))) return;
+      if (/^[ap]\.? ?m\.?( |$)/.test(words.slice(i, i + 2).join(' '))) return;
     } else if (rule.enum) {
       let end = i;
       for (const choice of rule.enum) {
@@ -313,6 +316,16 @@ function nearName(request, label) {
   return distance(words[changed], target[changed]) <= Math.min(3, Math.max(label.length, request.length) / 4);
 }
 
+// Normalize only the counted noun for a site's phrase hints. A singular
+// ticket implies one, but an uncounted plural leaves the quantity unknown.
+function countedRequest(text) {
+  const bare = text.replace(/^(?:i(?:'d like| would like| want| need)|(?:can|could) i have|get(?: me)?) /, '');
+  const single = bare.replace(/^(?:(?:a|one|1) )?(ticket|seat)\b/, '1 $1s');
+  if (single !== bare) return single;
+  const count = /^(\w+) (?:tickets|seats)\b/.exec(bare);
+  return count && /^\d+$/.test(number(count[1])) ? bare : text;
+}
+
 export function matchTool(text, tools) {
   if (!text || text.length > 500) return;
   const line = normalize(text);
@@ -326,7 +339,7 @@ export function matchTool(text, tools) {
   const name = wordsOf(polite.replace(/^(?:use|run|open) (?:tool )?/, '').replace(/^add to (?:the|my) /, 'add to '));
   const request = polite.replace(/^(?:can i get |could i get |show me |find me )/, '');
   const schemaRequest = /^(?:show|find) me /.test(polite) ? polite.replace(' me ', ' ') : request;
-  const phraseText = request.replace(/^find /, '');
+  const phraseText = countedRequest(request.replace(/^find /, ''));
   const words = phraseText.split(' ');
   const original = phraseText !== line && line.split(' ');
   const direct = [], incomplete = [], qualified = [], possible = [], similar = [];
