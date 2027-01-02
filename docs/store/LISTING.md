@@ -1,6 +1,6 @@
 # Tiny Assistant · Chrome Web Store listing
 
-Use the Standard package for desktop Chrome 116 or later. This copy is for version 0.9.6.
+Use the Standard package for desktop Chrome 116 or later. This copy is for version 0.9.8.
 
 ## Listing fields
 
@@ -30,6 +30,8 @@ You control what Tiny remembers.
 
 • Choose from 73 languages under Spoken language. English, Russian and Ukrainian are built in. Others download once from Hugging Face after you agree. Optional Auto-detect chooses between the built-in three on your device and uses your chosen fallback if unsure. Pick a fixed language for short commands. For best results, say the words on the page. Semantic search works best in English. Tiny does not translate.
 • Choose Talk to Tiny to start a voice command. You can type instead. Keep sensitive information out of commands because websites may observe keystrokes.
+
+• On sites and browsers that support WebMCP, review a site tool’s inputs before choosing Run tool. If an English voice request needs more details, Tiny can reopen the microphone once for a short reply. This starts on. Turn off Listen for one site tool reply in Tiny’s settings for that site to skip it. Typed requests keep the microphone off.
 
 • Keep index for 7 days saves titles, paths and numeric search vectors in your browser. You can clear the index at any time.
 

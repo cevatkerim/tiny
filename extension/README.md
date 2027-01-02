@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.6
+# Tiny Assistant browser extension 0.9.8
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -8,7 +8,7 @@ Speak or type in a small bar on the page to find a control, highlight a headline
 
 ## Install one Chrome edition
 
-Download one extension ZIP from [GitHub Releases](https://github.com/cevatkerim/tiny/releases/latest) or [build it yourself](#build-and-test). GitHub’s automatically generated **Source code** archives need a build step. There is no Chrome Web Store release. Choose one edition to avoid two overlays.
+Download one edition from the latest [GitHub release](https://github.com/cevatkerim/tiny/releases/latest) or [build it yourself](#build-and-test). GitHub’s automatically generated **Source code** archives need a build step.
 
 | Full build | Included on-device matching |
 | --- | --- |
@@ -54,7 +54,7 @@ The following walkthrough uses Chrome. Firefox and Safari run local search in a 
 
 ### Try Kev in Safari
 
-Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.6 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
+Disable other Tiny editions before testing **Tiny Assistant · Kev**. Use the [Safari Kev ZIP](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Safari-Kev.zip) (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
 
 1. Enable Tiny on [Meridian without the embedded bar](https://tiny-guide-reading-room.k-324.workers.dev/). Leave OpenRouter disconnected and **Search by meaning** off for this test.
 2. Open **Debug → Commands**. With **Use Kev** checked, type **“Search”**. The direct match should highlight Search without loading Kev.
@@ -167,9 +167,27 @@ Tiny rechecks the page and target before acting. If the feed updates while you r
 
 ### Use a site's WebMCP tools
 
-In 0.9.6, a wrench appears when a site you enabled registers tools with a compatible browser. Select it or say **“Site tools”**. Choose a tool, check the host, read the description, edit the arguments and press **Run tool**. You can also type a tool name such as `film_details` or say “Use film details.” A website can optionally supply matching phrases that prefill the review form.
+A wrench appears when a site you enabled registers tools with a compatible browser. Select it or say **“Site tools”**. Choose a tool, check the host, read the description, edit the arguments and press **Run tool**. You can also type a tool name such as `film_details` or say “Use film details.” A website can optionally supply matching phrases that prefill the review form.
 
-[Try the CMC Cinemas demo](../examples/cinema/README.md) with experimental WebMCP enabled. Standard Chrome extension support starts at 116. The tool feature additionally requires the experimental `document.modelContext.getTools()` and `executeTool()` APIs. Without them, page search and navigation continue to work.
+Tiny uses the site’s tool names, required fields and allowed values to prepare a review. Short or ambiguous requests can offer **Review** and **Find on this page**. The second option only highlights a result. Press **Esc** to dismiss the choice.
+
+**Answer one follow-up.** Enable Tiny on [Soundroom](https://cevatkerim.github.io/tiny/soundroom/) and try “I’d like to find headphones.” Tiny asks “What brand and maximum price?” Answer “Apple headphones below $200.” Review all three values before pressing **Run tool**. The sample catalog should show only **Apple Drift** at $179.
+
+- In Chrome Standard and Kev, **Listen for one site tool reply** is on by default for each site. After a clear English voice request, Tiny can ask for up to two missing details and reopen the microphone once. It reads the question aloud if Chrome provides a local English voice. When **Listening** appears, you have about three seconds to start speaking. A normal pause ends the answer, with an eight-second limit overall.
+- Type an answer and press **Enter** or **Apply** at any time. You can also edit the individual fields. Typing a command, opening the wrench or choosing between suggestions leaves the microphone off.
+- To skip the voice reply, click **Cancel** on the bar. Silence leaves the review open. Turn off the switch in **Assistant settings** to skip automatic listening on this site. Soundroom and CMC Cinemas share the same site settings.
+
+| Try saying | What to check |
+| --- | --- |
+| “Two seats after 8 PM for Low Tide” | At [CMC Cinemas](https://cevatkerim.github.io/tiny/), review Low Tide, 2 seats and 20:00. After confirmation, only the 8:15 PM show matches. |
+| “Two seats for Low Tide” | Choose between reviewing the screening search and highlighting the film on the page. |
+| “Can you search for some headphones?” | In the [ecommerce playground](https://trywebmcp.com/playground/ecommerce), answer “Under $200.” Its search tool has no brand field. |
+| “Can you add the travel organizer to my cart?” | Check that the selected product is `organizer`. When Tiny asks “How many?” say “One.” |
+| “Add two backpacks to cart” | Review the product ID and quantity. The playground uses a fictional cart. |
+
+TinyASR transcribes speech on your device. English matching and follow-ups use local rules in both editions. Common searches, quantities, travel details and choices work without Tiny-specific hints. Unknown fields and unclear answers need manual review. Use the wrench if Tiny misses the tool.
+
+The extension supports Chrome 116 and later. Site tools additionally require the experimental `document.modelContext.getTools()` and `executeTool()` APIs. [Check your browser setup](../examples/cinema/README.md#test-in-chrome). Without these APIs, page search and navigation continue to work.
 
 - Tiny uses top-document tools from the active site. It ignores tools in other frames, duplicate names and definitions outside its size limits. Up to 32 tools are listed. The editor supports up to 12 flat string, number, integer, boolean and enum fields. Some schemas, including nested inputs, are unavailable.
 - The site defines its own descriptions, constraints and behavior. Treat tool output as site content. Keep passwords, tokens and sensitive data out of the editor. Only run tools on sites you trust. A tool can send data to a server or change your account.
@@ -207,7 +225,7 @@ The [vocabulary](../engine/form-words.js) has had no review by native speakers. 
 
 ### Browsing commands
 
-Say or type these commands in the 0.9.6 extension test builds. They also work in German, French, Spanish, Italian and Turkish when that is the spoken language. [See the other languages](#browsing-commands-in-other-languages). A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
+Say or type these commands in the extension. They also work in German, French, Spanish, Italian and Turkish when that is the spoken language. [See the other languages](#browsing-commands-in-other-languages). A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
 
 | Command | What happens |
 | --- | --- |
@@ -272,7 +290,7 @@ The Kev edition has a **Use Kev** switch. To try optional paid matching, open **
 
 ## Storage and privacy
 
-- **Saved sites.** A remembered origin and its three display choices live in extension-local storage until you turn off remembering or revoke access. Chrome manages the host grant. The list is local to this browser profile.
+- **Saved sites.** A remembered origin and its display, language and voice reply settings live in extension-local storage until you turn off remembering or revoke access. Chrome manages the host grant. The list is local to this browser profile.
 - **Session.** Restarting Chrome or reloading the extension clears temporary access, temporary display preferences, prefetch permission, maps and session indexes. A map holds up to 20 routes with 32 labels each. Debug keeps the latest 50 commands in memory until cleared or the tab or site changes. Tiny discards audio after recognition.
 - **Screenshots.** Tiny keeps the image in the local preview, out of Debug logs and persistent extension storage. It never sends the image to the website, a model or a provider. Delete any PNG you save from your device separately.
 - **Search.** Tiny keeps up to six site indexes, each with up to 160 pages. Entries include titles, paths, source flags, content fingerprints and compact numeric embeddings. Tiny discards raw passages after encoding. These records can reveal reading interests.
@@ -298,6 +316,9 @@ npm ci
 npm ci --prefix extension/kev --ignore-scripts
 npm test
 npm run release:prepare
+npm run build:cinema
+npm run test:cinema
+npm run test:tool-voice
 npm run test:languages
 npm run test:packs
 npm run test:extension-languages
@@ -306,6 +327,8 @@ npm run test:kev
 ```
 
 Run `release:prepare` in a Git checkout. It creates `dist/extension/`, `dist/extension-kev/`, `dist/extension-firefox/`, `dist/extension-safari/` and `dist/extension-safari-kev/`. All five ZIPs, the Firefox source archive, [store materials](../docs/store/SUBMISSION.md) and `SHA256SUMS.txt` go to `portable/`. The build verifies pinned model files and license notices and caches them under `portable/kev-cache/`. The [release check](../scripts/check-release.js) tests each package and checks its version, models and notices. Publishing is a separate step.
+
+`npm run build:cinema` builds both [WebMCP demos](../examples/cinema/README.md#test-in-chrome). Serve `dist/cinema/` to try CMC Cinemas at `/` and Soundroom at `/soundroom/`.
 
 The [browser fixture](../tests/extension-fixture.js) simulates Chrome grants and a microphone, runs local models and mocks OpenRouter. Also check the native toolbar, permission prompts, tab changes and site changes in desktop Chrome.
 

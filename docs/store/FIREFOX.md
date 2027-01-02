@@ -1,4 +1,4 @@
-# Tiny Assistant for Firefox · 0.9.6
+# Tiny Assistant for Firefox · 0.9.8
 
 ## Listing fields
 

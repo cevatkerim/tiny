@@ -1,4 +1,4 @@
-// Exercise the packaged overlay, controller and broker against the static demo
+// Exercise the packaged overlay, controller and broker against both static demos
 // at a Pages-style subpath. The fixture simulates MV3 grants and messaging.
 // WebMCP registration, discovery and execution are Chromium's own API.
 import assert from 'node:assert/strict';
@@ -22,6 +22,7 @@ async function run(native) {
     }
     await site.route('**/tiny/**', route => {
       const file = new URL(route.request().url()).pathname.slice('/tiny/'.length) || 'index.html';
+      if (file === 'soundroom/') return route.fulfill({ path: resolve('dist/cinema/soundroom/index.html') });
       assert.match(file, /^[\w-]+\.(?:js|html|css|svg)$/);
       return route.fulfill({ path: resolve('dist/cinema', file) });
     });
@@ -47,10 +48,11 @@ async function run(native) {
     const names = () => site.evaluate(async () => (await document.modelContext.getTools()).map(t => t.name).sort());
     const tools = ['film_details', 'find_screenings', 'prepare_visit'];
     assert.deepEqual(await names(), tools);
-    await site.evaluate(() => {
+    const recordCalls = () => site.evaluate(() => {
       window.calls = [];
       document.modelContext.addEventListener('toolactivated', e => window.calls.push(e.toolName));
     });
+    await recordCalls();
     const calls = () => site.evaluate(() => window.calls);
     const run = bar('.run-tool');
     const output = bar('.tool-output');
@@ -108,21 +110,74 @@ async function run(native) {
     await click('Remove Low Tide');
     await click('Close');
     assert.equal(await site.locator('#count').innerText(), '0');
-    assert.deepEqual(await calls(), ['find_screenings', 'film_details', 'prepare_visit']);
+    const expected = ['find_screenings', 'film_details', 'prepare_visit'];
+    assert.deepEqual(await calls(), expected);
 
+    // A specific request goes straight to review, even with a visible film title.
+    await type('two seats after 8pm for low tide');
+    await run.waitFor();
+    assert.equal(await bar('[aria-label=film]').inputValue(), 'Low Tide');
+    assert.equal(await bar('[aria-label=after]').inputValue(), '20:00');
+    assert.equal(await bar('[aria-label=seats]').inputValue(), '2');
+    assert.deepEqual(await calls(), expected);
+    await run.click();
+    await output.filter({ hasText: 'Low Tide' }).waitFor();
+    assert.deepEqual(await site.locator('#answer .hit strong').allTextContents(), ['Low Tide']);
+    expected.push('find_screenings');
+    assert.deepEqual(await calls(), expected);
+    await dismiss();
+
+    // An ambiguous request waits for a trusted decision. Review still requires Run.
+    const ambiguous = 'Two seats for Low Tide';
+    const review = bar('.site-tools .tool-choice').first();
+    const find = bar('.site-tools .page-choice');
+    const ring = site.locator('[data-tiny-guide-highlight]');
+    await type(ambiguous);
+    await review.evaluate(el => el.click());
+    await find.evaluate(el => el.click());
+    assert.ok(await review.isVisible() && await find.isVisible());
+    assert.ok(!await run.count() && !await ring.count());
+    assert.deepEqual(await calls(), expected);
+    await review.click();
+    await run.waitFor();
+    assert.equal(await bar('[aria-label=film]').inputValue(), 'Low Tide');
+    assert.equal(await bar('[aria-label=seats]').inputValue(), '2');
+    assert.deepEqual(await calls(), expected);
+    await dismiss();
+    await type(ambiguous);
+    await review.press('Escape');
+    await bar('.site-tools').waitFor({ state: 'hidden' });
+    assert.ok(!await ring.count());
+
+    for (const text of [ambiguous, 'Low Tide', 'Highlight Low Tide']) {
+      await type(text);
+      if (text === ambiguous) await find.click();
+      await status(/Highlighted “Low Tide”/);
+      assert.equal(await ring.count(), 1);
+      assert.ok(!await run.count() && !await site.locator('dialog[open]').count());
+      await bar('.dismiss').click();
+      await ring.waitFor({ state: 'detached' });
+    }
+    async function resetTools() {
+      await site.evaluate(() => document.getElementById('enable').click());
+      await bar('.webmcp').waitFor({ state: 'hidden' });
+      assert.ok(!await run.count() && !await review.count() && !await find.count());
+      assert.deepEqual(await names(), []);
+      await site.locator('#enable').check();
+      await mode.waitFor();
+      await reveal();
+      await bar('.webmcp').waitFor();
+      assert.deepEqual(await names(), tools);
+    }
+    await type(ambiguous);
+    await review.waitFor();
+    await resetTools();
     await type('Site tools');
     await bar('.tool-row').first().waitFor();
     await bar('.tool-row').filter({ hasText: 'prepare_visit' }).click();
     await run.waitFor();
-    await site.evaluate(() => document.getElementById('enable').click());
-    await bar('.webmcp').waitFor({ state: 'hidden' });
-    assert.ok(!await run.count());
-    assert.deepEqual(await names(), []);
-    await site.locator('#enable').check();
-    await mode.waitFor();
-    await reveal();
-    await bar('.webmcp').waitFor();
-    assert.deepEqual(await names(), tools);
+    await resetTools();
+    assert.deepEqual(await calls(), expected);
 
     // A site unfamiliar to Tiny can use standard WebMCP without custom metadata.
     await site.evaluate(async () => {
@@ -150,8 +205,158 @@ async function run(native) {
       await site.setViewportSize({ width, height: 800 });
       assert.ok(await site.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow at ' + width);
     }
+
+    // Both Pages demos share a site grant. Follow the published links and
+    // check that only the current document's tools are available.
+    const value = key => bar('[aria-label=' + key + ']').inputValue();
+    const question = bar('.tool-question');
+    const answer = bar('.tool-reply');
+    await site.getByRole('link', { name: /Soundroom/ }).click();
+    await site.waitForURL(siteOrigin + '/tiny/soundroom/');
+    await site.locator('#status.ready').waitFor();
+    assert.deepEqual(await names(), ['search_catalog']);
+    await recordCalls();
+    await reveal();
+    await bar('.webmcp').waitFor();
+    await type('I’d like to find headphones.');
+    assert.equal(await question.innerText(), 'What brand and maximum price?');
+    await answer.fill('Apple headphones below $200');
+    await answer.press('Enter');
+    assert.equal(await value('query'), 'headphones');
+    assert.equal(await value('brand'), 'Apple');
+    assert.equal(await value('max_price'), '200');
+    assert.deepEqual(await calls(), []);
+    assert.equal(await site.locator('#results li').count(), 4);
+    await run.click();
+    await output.filter({ hasText: 'Apple Drift · $179' }).waitFor();
+    assert.deepEqual(await calls(), ['search_catalog']);
+    assert.deepEqual(JSON.parse(await site.locator('#args').textContent()), { query: 'headphones', brand: 'Apple', max_price: 200 });
+    assert.deepEqual(await site.locator('#results strong').allTextContents(), ['Apple Drift']);
+    assert.equal(await site.locator('#results .price').textContent(), '$179');
+    await dismiss();
+    await site.getByRole('link', { name: /CMC Cinemas/ }).click();
+    await site.waitForURL(siteOrigin + '/tiny/');
+    await mode.waitFor();
+    assert.deepEqual(await names(), tools);
+
+    // A separate shop supplies ordinary schemas, no Tiny phrases. Its own form
+    // and button must stay untouched while the visitor reviews tool arguments.
+    await site.route('**/shop', route => route.fulfill({ contentType: 'text/html', body:
+      '<main><label>Tool arguments JSON<textarea></textarea></label><button>Add to cart</button></main>' }));
+    await site.goto(siteOrigin + '/shop');
+    await recordCalls();
+    await site.evaluate(async () => {
+      document.querySelector('button').onclick = () => window.calls.push('button');
+      document.querySelector('textarea').oninput = () => window.calls.push('input');
+      const register = (name, description, properties) => document.modelContext.registerTool({
+        name, description, inputSchema: { type: 'object', properties, required: Object.keys(properties) },
+        execute: args => JSON.stringify(args),
+      });
+      await register('search_products', 'Search products by name and price', {
+        query: { type: 'string', maxLength: 120 }, max_price: { type: 'number', minimum: 0, maximum: 10000000 },
+      });
+      await register('add_to_cart', 'Add a product to the cart', {
+        product_id: { type: 'string', enum: ['backpack', 'bottle', 'organizer', 'headphones'] },
+        quantity: { type: 'integer', minimum: 1, maximum: 10 },
+      });
+    });
+    await reveal();
+    await bar('.webmcp').waitFor();
+    await host.evaluate(() => {
+      window.micRequests = 0;
+      navigator.mediaDevices.getUserMedia = () => { window.micRequests++; throw Error('Unexpected microphone request'); };
+    });
+    await type('add to cart');
+    assert.equal(await value('product_id'), '');
+    assert.equal(await value('quantity'), '');
+    await dismiss();
+    await type('add two backpacks to cart');
+    assert.equal(await value('product_id'), 'backpack');
+    assert.equal(await value('quantity'), '2');
+    assert.equal(await question.count(), 0);
+    assert.deepEqual(await calls(), []);
+    assert.equal(await site.locator('textarea').inputValue(), '');
+    await run.click();
+    assert.deepEqual(JSON.parse(await output.textContent()), { product_id: 'backpack', quantity: 2 });
+    await dismiss();
+    await type('search');
+    await find.waitFor();
+    await review.click();
+    await bar('.tool-heading').filter({ hasText: 'search_products' }).waitFor();
+    await dismiss();
+    await type('Can you search for some headphones?');
+    assert.equal(await value('query'), 'headphones');
+    assert.equal(await value('max_price'), '');
+    assert.match(await question.innerText(), /maximum price/i);
+    await run.click();
+    await bar('.tool-note').filter({ hasText: 'Check the value for max_price' }).waitFor();
+    assert.deepEqual(await calls(), ['add_to_cart']);
+    await dismiss();
+    const shopCalls = ['add_to_cart'];
+    await type('Can you add the travel organizer to my cart?');
+    assert.equal(await value('product_id'), 'organizer');
+    assert.equal(await question.innerText(), 'How many?');
+    await answer.fill('eleven');
+    await answer.press('Enter');
+    await bar('.reply-status').filter({ hasText: 'couldn’t match' }).waitFor();
+    assert.equal(await value('quantity'), '');
+    await answer.fill('one');
+    await bar('.apply-reply').click();
+    assert.equal(await value('quantity'), '1');
+    assert.deepEqual(await calls(), shopCalls);
+    await dismiss();
+    for (const [command, query] of [['search for backpack under $100', 'backpack'], ['find products under $100', '']]) {
+      await type(command);
+      assert.equal(await value('query'), query);
+      assert.equal(await value('max_price'), '100');
+      assert.deepEqual(await calls(), shopCalls);
+      await run.click();
+      assert.deepEqual(JSON.parse(await output.textContent()), { query, max_price: 100 });
+      shopCalls.push('search_products');
+      await dismiss();
+    }
+    assert.deepEqual(await calls(), shopCalls);
+    assert.equal(await site.locator('textarea').inputValue(), '');
+    // A different catalog requires both filters. No site hints, mic access,
+    // model, or tool calls are needed to resolve a typed follow-up.
+    await site.reload();
+    await recordCalls();
+    await site.evaluate(async () => {
+      await document.modelContext.registerTool({
+        name: 'searchCatalog', description: 'Filter the catalog', inputSchema: {
+          type: 'object', required: ['query', 'brand', 'maxPrice'], properties: {
+            query: { type: 'string', minLength: 1 }, maxPrice: { type: 'number', minimum: 1 },
+            brand: { type: 'string', enum: ['Sony', 'Apple'] }, color: { type: 'string' },
+          },
+        },
+        execute: args => JSON.stringify(args),
+      });
+    });
+    await reveal();
+    await bar('.webmcp').waitFor();
+    await type('I’d like to find headphones');
+    assert.equal(await question.innerText(), 'What brand and maximum price?');
+    await answer.fill('Apple headphones below $200');
+    await answer.press('Enter');
+    assert.equal(await value('query'), 'headphones');
+    assert.equal(await value('brand'), 'Apple');
+    assert.equal(await value('maxPrice'), '200');
+    assert.equal(await value('color'), '');
+    assert.equal(await question.count(), 0);
+    assert.deepEqual(await calls(), []);
+    await run.click();
+    assert.deepEqual(JSON.parse(await output.textContent()), { query: 'headphones', brand: 'Apple', maxPrice: 200 });
+    await dismiss();
+    await type('I’d like to find headphones');
+    await answer.waitFor();
+    await bar('[aria-label=brand]').press('ArrowDown');
+    assert.equal(await question.count(), 0);
+    assert.equal(await value('brand'), 'Sony');
+    await dismiss();
+    assert.deepEqual(await calls(), ['searchCatalog']);
+    assert.equal(await host.evaluate(() => window.micRequests), 0);
     assert.deepEqual(errors, []);
-    console.log('Native WebMCP with simulated grants passed for all three CMC tools and an unrelated tool.');
+    console.log('Native WebMCP with simulated grants passed for CMC, Soundroom and unhinted shop tools.');
   } finally { await close(); }
 }
 

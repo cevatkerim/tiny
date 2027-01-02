@@ -2,11 +2,11 @@
 
 Three films start after 8 PM. Which ones have room for two? The showtime buttons tell you when the films start. CMC also knows how many seats are left and exposes that information through WebMCP.
 
-[Open CMC Cinemas](https://cevatkerim.github.io/tiny/). This fictional site has no embedded assistant. Use a **Tiny Assistant 0.9.6 test build** and a compatible desktop Chromium browser. Version 0.9.5 predates this feature.
+[Open CMC Cinemas](https://cevatkerim.github.io/tiny/) or try a follow-up question in the [Soundroom headphone catalog](https://cevatkerim.github.io/tiny/soundroom/). Both fictional sites use the **Tiny Assistant 0.9.8** extension in a compatible desktop Chromium browser. Neither has an embedded assistant.
 
 ## Test in Chrome
 
-1. Build Tiny using the [development instructions](../../README.md#development) or extract the Chrome test ZIP. In `chrome://extensions`, turn on **Developer mode**, disable any older Tiny copy and choose **Load unpacked**. Select the directory containing `manifest.json`. To update an existing unpacked test copy, replace its files and choose **Reload**.
+1. [Install Tiny for Chrome](../../extension/README.md#install-one-chrome-edition) (Standard or Kev) or [update your existing installation](../../extension/README.md#update-an-existing-installation).
 2. Use a test profile with the [experimental WebMCP API](https://developer.chrome.com/docs/ai/webmcp/imperative-api). In builds offering `chrome://flags/#enable-webmcp-testing`, enable the flag and relaunch. Tests here use Chromium 156 with `--enable-features=WebMCPTesting`. A regular Chrome installation may lack this API.
 3. Use the [hosted demo](https://cevatkerim.github.io/tiny/) or serve your own copy. From the repository root with Node.js 24 and Python 3, run
 
@@ -26,6 +26,8 @@ Three films start after 8 PM. Which ones have room for two? The showtime buttons
 | Plan Low Tide at 8:15 for two | `prepare_visit` opens a $24 review. Change the group size, cancel or save to the page’s temporary plan. |
 
 Choose **Inspect last call** on the page to compare the inputs, result and schemas. Switch **Site tools** off to unregister all three tools. Try “Find Night Train at 9:30 PM” to highlight the visible showtime. Switch them back on and the wrench returns.
+
+**Try a follow-up.** Open [Soundroom](https://cevatkerim.github.io/tiny/soundroom/) or [your local copy](http://127.0.0.1:4175/soundroom/). Say or type “I’d like to find headphones.” Answer “Apple headphones below $200.” Check the fields, choose **Run tool** and look for Apple Drift at $179. Both demos share an origin, so the same [voice reply settings](../../extension/README.md#use-a-sites-webmcp-tools) apply.
 
 **WebMCP unavailable** means the browser cannot register tools on this page. The cinema still works manually. If it reports three registrations but Tiny has no wrench, check the installed version, site access and whether this browser exposes both `getTools` and `executeTool`. Reload the page after updating Tiny. There is no simulated WebMCP fallback.
 
@@ -64,7 +66,7 @@ Keep the data returned by tools narrow. Validate all arguments, permissions, ava
 
 ## Publish on GitHub Pages
 
-The static build uses relative paths and works at a project subpath. The [manual workflow](../../.github/workflows/cinema-pages.yml) uploads only `dist/cinema/`. It requires the workflow on the default branch and **Settings → Pages → Source → GitHub Actions**. Choose **Actions → Publish CMC Cinemas to GitHub Pages → Run workflow** on the default branch. The deployment job reports the actual URL.
+`npm run build:cinema` writes CMC Cinemas to `dist/cinema/` and Soundroom to `dist/cinema/soundroom/`. Both use relative paths. The [manual workflow](../../.github/workflows/cinema-pages.yml) uploads the entire `dist/cinema/` folder. It requires the workflow on the default branch and **Settings → Pages → Source → GitHub Actions**. Choose **Actions → Publish WebMCP demos to GitHub Pages → Run workflow** on the default branch. The deployment job reports the actual URL.
 
 A project has one Pages site. Running this workflow replaces the project’s Pages contents. It does not publish an extension or change the Meridian Worker.
 

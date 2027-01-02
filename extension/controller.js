@@ -23,7 +23,7 @@ import { loadPack, missingPack } from './speech-pack.js';
 import { defaults, preferences } from './preferences.js';
 import { displayKey } from './site-access.js';
 
-let page, map, voice, operation, landing, syncTimer, results, library, onFollow, outlineKey;
+let page, map, voice, operation, landing, syncTimer, results, library, onFollow, outlineKey, toolReply;
 let mode = 'idle', revision = 0, selected = '', toggling = false;
 let message = '', follow = '', call = '', progress = 0, level = 0, spoken, downloading = '';
 let prefs = defaults, silenceMs = normalizeSilenceMs(), kev = !!import.meta.env.KEV;
@@ -56,7 +56,7 @@ function suggestions() {
 function overlayState() {
   const pager = results?.matches.length > 1 ? (results.index + 1) + ' of ' + results.matches.length : '';
   return { mode, progress, call: mode === 'listening' && spoken ? 'Finish · ' + spoken.split('-')[0].toUpperCase() : call,
-    level, ready: !!page, host: page?.host,
+    level, ready: !!page, host: page?.host, toolReply: toolReply?.id || null,
     message, follow, pager, suggestions: suggestions() };
 }
 function draw(reveal = false, retry = true) {
@@ -122,6 +122,7 @@ function state(next) {
 }
 function cancel() {
   outlineKey = null;
+  if (toolReply) endToolReply();
   operation?.abort();
   operation = null;
   if (mode !== 'idle' && mode !== 'looking') {
@@ -142,6 +143,74 @@ function forgetTab() {
   library?.reset();
   library = null;
   publish();
+}
+
+// Only Tiny's built-in question phrases reach speech synthesis. If no English
+// voice is installed locally, leave a moment to read the visible question.
+async function speakQuestion(question, signal) {
+  const synth = globalThis.speechSynthesis;
+  const english = () => synth?.getVoices().find(v => v.localService && /^en\b/i.test(v.lang));
+  // Chrome can populate the list asynchronously on first use.
+  if (!english()) await new Promise(resolve => {
+    const timer = setTimeout(done, 750);
+    function done() {
+      clearTimeout(timer);
+      synth?.removeEventListener('voiceschanged', changed);
+      signal.removeEventListener('abort', done);
+      resolve();
+    }
+    function changed() { if (english()) done(); }
+    synth?.addEventListener('voiceschanged', changed);
+    signal.addEventListener('abort', done, { once: true });
+  });
+  const local = english();
+  if (!local || signal.aborted) return;
+  await new Promise(resolve => {
+    const utterance = new SpeechSynthesisUtterance(question);
+    utterance.voice = local;
+    utterance.lang = local.lang;
+    const timer = setTimeout(stop, 4500);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
+      resolve();
+    }
+    function stop() {
+      synth.cancel();
+      done();
+    }
+    signal.addEventListener('abort', stop, { once: true });
+    utterance.onend = utterance.onerror = done;
+    try { synth.speak(utterance); } catch { done(); }
+  });
+}
+
+function endToolReply(text = '') {
+  const { current, id, controller } = toolReply;
+  toolReply = null;
+  controller.abort();
+  send(current, 'toolReply', { id, text }).catch(() => {});
+  publish();
+}
+
+async function askTool(current, { id, question }) {
+  const controller = new AbortController();
+  const turn = toolReply = { current, id, controller };
+  state('looking');
+  call = 'One question…';
+  try {
+    await speakQuestion(question, controller.signal);
+    // The original, visible review must still be waiting for this answer.
+    // Never open a permission prompt or download another speech pack here.
+    if (turn !== toolReply) return;
+    const mic = await navigator.permissions.query({ name: 'microphone' });
+    const ready = mic.state === 'granted' && await send(current, 'toolReply', { id });
+    if (turn !== toolReply) return;
+    if (!ready || page !== current || !voice) return cancel();
+    await voice.start(silenceMs, { language: 'en', autoDetect: false }, { reply: true });
+  } catch {
+    if (turn === toolReply) cancel();
+  }
 }
 
 async function listen(download) {
@@ -172,7 +241,7 @@ async function listen(download) {
   }
   downloading = pack ? speechLanguages[language] : '';
   voice ??= createVoice({
-    isLong: text => spokenTarget(text, spoken || prefs.language)?.verb !== 'click' && continuesSpeaking(text, spoken || prefs.language),
+    isLong: text => !toolReply && spokenTarget(text, spoken || prefs.language)?.verb !== 'click' && continuesSpeaking(text, spoken || prefs.language),
     onState(next) {
       if (next === 'loading' && downloading) response('Downloading ' + downloading + '…');
       if (next === 'permission' && downloading) response('');
@@ -181,13 +250,16 @@ async function listen(download) {
     onLanguage: code => { spoken = code; publish(); },
     onLevel: n => { level = n; draw(); },
     onProgress: n => { progress = n; draw(); },
-    onDraft: draft => { if (mode === 'listening') response(draft); },
+    onDraft: draft => { if (!toolReply && mode === 'listening') response(draft); },
     onError(text, name) {
+      if (toolReply) return endToolReply();
       if (name === 'NotAllowedError') {
         response('Allow Tiny Assistant to use your microphone.', 'Set up mic', () => broker('microphone'));
       } else response(text);
     },
-    onText: (text, timing) => run(text, timing),
+    // A reply belongs only to its open review. Never run it as a new
+    // command, include it in the ledger or pass it to a model for matching.
+    onText: (text, timing) => toolReply ? endToolReply(text) : run(text, timing),
   }, { workerUrl: chrome.runtime.getURL('recognizer.js'), workletUrl: chrome.runtime.getURL('capture.js'), loadPack });
   voice.start(silenceMs, prefs, { download: !!pack });
 }
@@ -453,7 +525,8 @@ async function run(value, timing, shortcut) {
     if (current.webmcp || list) {
       state('looking');
       response('');
-      const offered = current.webmcp && await send(current, 'offerTool', { text }).catch(() => null);
+      const ask = !!timing && language === 'en' && !import.meta.env.EVENT_PAGE && prefs.voiceFollowUp;
+      const offered = current.webmcp && await send(current, 'offerTool', { text, voice: ask }).catch(() => null);
       if (signal.aborted) return;
       if (offered || list || offered == null) {
         operation = null;
@@ -461,6 +534,7 @@ async function run(value, timing, shortcut) {
         state('idle');
         if (offered) {
           send(current, 'clear').catch(() => {});
+          if (ask && offered.id && offered.question) return askTool(current, offered);
           return;
         }
         return response(current.webmcp ? 'Refresh this page and try again.' : 'WebMCP is unavailable in this browser or on this page.');
@@ -600,6 +674,7 @@ async function run(value, timing, shortcut) {
 function command(action, value) {
   if (!page) return;
   if (action === 'cancel') return cancel();
+  if (action === 'cancelReply' && toolReply && toolReply.id === value) return cancel();
   if (!import.meta.env.EVENT_PAGE && action === 'talk') return listen();
   if (action === 'rescan') return schedule(900);
   if (action === 'controlsChanged') {
@@ -616,6 +691,15 @@ function command(action, value) {
       response('');
       return send(page, 'clear').catch(() => {});
     case 'type': if (typeof value === 'string') return run(value); break;
+    case 'findOnPage': {
+      // Resolve only against this document. The shortcut path revalidates
+      // the target without replaying the request as a command or model input.
+      if (typeof value !== 'string' || value.length > 500) return;
+      const item = matchControls(value, page.items).matches[0] ||
+        rank(value, page.items.filter(i => !i.caption), prefs.language).local;
+      if (item) return run(item.name, null, item);
+      return response('No clear match on this page. Try a label on the page.');
+    }
     case 'previous': case 'next': if (results) return run(action + ' result'); break;
     case 'suggest': {
       if (!suggestions().some(row => row.id === value)) return;

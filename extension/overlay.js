@@ -102,7 +102,9 @@ export function mountOverlay(send, preferences, authorize) {
     return [value, el];
   });
   const hint = add(options, 'p', 'hint');
-  const switches = [['dim', 'Dim when idle'], ['suggestions', 'Show suggestions']].map(([key, title]) => {
+  const settings = [['dim', 'Dim when idle'], ['suggestions', 'Show suggestions']];
+  if (!import.meta.env.EVENT_PAGE) settings.push(['voiceFollowUp', 'Listen for one site tool reply']);
+  const switches = settings.map(([key, title]) => {
     const el = button(options, 'toggle', title, null, () => change(key, !prefs[key]));
     el.setAttribute('role', 'switch');
     el.append(title);
@@ -118,6 +120,8 @@ export function mountOverlay(send, preferences, authorize) {
 
   let hasTools = false;
   const siteTools = mountSiteTools({ dock, add, button, toggle, authorize, life: life.signal,
+    findOnPage: text => send('findOnPage', text),
+    cancelReply: id => send('cancelReply', id),
     available(value) {
       hasTools = value;
       paint();
@@ -237,8 +241,10 @@ export function mountOverlay(send, preferences, authorize) {
     waveform.style.setProperty('--level', clamp(state.level));
     progress.value = clamp(state.progress);
     // The controller sends complete snapshots even for audio frames.
-    if (!idle && mode === prev.mode && prev.message === state.message && prev.call === state.call) return;
-    if (!idle && !(mode === 'looking' && panel === 'site')) setPanel('');
+    if (!idle && mode === prev.mode && prev.message === state.message && prev.call === state.call &&
+        state.toolReply === prev.toolReply) return;
+    if (!idle && !(panel === 'site' && (mode === 'looking' || state.toolReply))) setPanel('');
+    siteTools.listening(state.toolReply, mode);
     if (prev.mode !== mode || !mic.firstChild) {
       bar.dataset.mode = mode;
       mic.replaceChildren(icon(idle ? Mic : live ? Square : LoaderCircle));
@@ -325,7 +331,10 @@ export function mountOverlay(send, preferences, authorize) {
     on(window, event, e => {
       const shortcut = e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyS';
       if (e.target !== host && !shortcut) return;
-      if (event === 'input') submit.disabled = !input.value.trim();
+      if (event === 'input') {
+        submit.disabled = !input.value.trim();
+        if (panel === 'site') siteTools.edited(root.activeElement);
+      }
       e.stopImmediatePropagation();
       if (event !== 'keydown' || e.isComposing) return;
       if (shortcut) {
@@ -342,6 +351,9 @@ export function mountOverlay(send, preferences, authorize) {
       } else if (e.key === 'Enter' && root.activeElement === input) {
         e.preventDefault();
         submitText();
+      } else if (e.key === 'Enter' && root.activeElement?.classList.contains('tool-reply')) {
+        e.preventDefault();
+        siteTools.applyReply();
       }
     }, true);
   }
@@ -355,6 +367,7 @@ export function mountOverlay(send, preferences, authorize) {
   return {
     update, configure, reveal,
     offerTool: siteTools.offer,
+    toolReply: siteTools.reply,
     resetTools() { if (panel === 'site') { setPanel(''); paint(); } },
     // Show where a form command will land. Doesn't open a minimized bar.
     focus(label) {

@@ -1,3 +1,5 @@
+import { distance } from '../engine/fold.js';
+
 // Treat descriptions, schemas and results as untrusted site data. Nothing in
 // this module can follow a link, submit a form, or evaluate a site pattern.
 const identifier = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
@@ -61,9 +63,24 @@ export async function discoverTools(context, source = window) {
   return [...found.values()].filter(Boolean).slice(0, 32);
 }
 
+export const wordsOf = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_.-]+/g, ' ').toLowerCase();
+export const searchKey = key => /^(?:query|q|search|search term|search query|subject|keywords?)$/.test(wordsOf(key));
+const freeText = rule => rule.type === 'string' && !rule.enum && !rule.format && !rule.pattern;
+const queryField = ({ key, rule }) => /^(?:query|q|search|search term|search query)$/.test(wordsOf(key)) && freeText(rule);
+const numeric = field => ['integer', 'number'].includes(field.rule.type);
+function unique(items, predicate) {
+  const matches = items.filter(predicate);
+  if (matches.length === 1) return matches[0];
+}
+
+// Required means the key must be present. A blank search can be an
+// intentional request for all items matching the other filters.
+export const allowsEmptyQuery = field => queryField(field) && scalarValue(field.rule, '');
+
 export function readInput(field, text) {
   const { rule } = field;
   if (text === '' && !field.required) return;
+  if (text === '' && allowsEmptyQuery(field)) return '';
   const value = rule.type === 'boolean' ? ({ true: true, false: false })[text]
     : rule.type === 'string' ? text : Number(text);
   if (!text.trim() || !scalarValue(rule, value)) throw new Error('Check ' + field.key + '.');
@@ -84,20 +101,43 @@ function evening(time) {
   return (hour < 12 ? hour + 12 : hour) + ':' + (match[2] || minute || '00');
 }
 
-// A phrase hint is an exact sequence of words with bounded typed slots.
-// No arbitrary text capture, executable patterns, defaults or hidden values.
-function prefill(tool, phrase, line) {
+// A site can declare a filter separately from its phrase hints. Only lift a
+// complete, unambiguous enum value out of the request. Never treat arbitrary
+// leftover words, a partial title, or a choice between values as a filter.
+function qualifier(tool, words) {
+  let match;
+  for (const { key, rule } of tool.inputs) {
+    if (rule.type !== 'string' || !rule.enum) continue;
+    for (const choice of rule.enum) {
+      const name = normalize(choice).split(' ');
+      for (let i = words.indexOf(name[0]); i !== -1; i = words.indexOf(name[0], i + 1)) {
+        if (!name.every((word, j) => word === words[i + j])) continue;
+        if (match) return;
+        const start = ['for', 'in', 'on'].includes(words[i - 1]) ? i - 1 : i;
+        match = { key, choice, words: words.slice(0, start).concat(words.slice(i + name.length)) };
+      }
+    }
+  }
+  return match;
+}
+
+// Keep typed values anchored to the site's words. A partial match is only
+// evidence for a suggestion, never enough to go straight to review.
+function prefill(tool, phrase, words, extra) {
   if (typeof phrase !== 'string' || phrase.length > 160) return;
-  const words = line.split(' '), args = {};
-  let i = 0;
+  const args = {};
+  let i = 0, anchored = false, complete = true;
   for (const token of phrase.trim().split(/\s+/)) {
     const slot = /^\{([\w.-]+)(:pm)?\}$/.exec(token);
     if (!slot) {
-      if (token.toLowerCase() !== words[i++]) return;
+      if (token.toLowerCase() !== words[i]) { complete = false; break; }
+      if (!/^(a|an|the|is|what|for|in|on|to|at|of|my|and|with)$/i.test(token)) anchored = true;
+      i++;
       continue;
     }
     const field = tool.inputs.find(f => f.key === slot[1]);
-    if (!field || Object.hasOwn(args, field.key) || i >= words.length) return;
+    if (!field || Object.hasOwn(args, field.key) || field.key === extra?.key) return;
+    if (i >= words.length) { complete = false; break; }
     const { rule } = field;
     let value;
     if (slot[2] && rule.type === 'string') {
@@ -105,14 +145,16 @@ function prefill(tool, phrase, line) {
         value = evening(words.slice(i, i + n).join(' '));
         if (value) { i += n; break; }
       }
+      if (/^a\.? ?m\.?( |$)/.test(words.slice(i, i + 2).join(' '))) return;
     } else if (rule.enum) {
+      let end = i;
       for (const choice of rule.enum) {
         const name = normalize(String(choice)), length = name.split(' ').length;
-        if (words.slice(i, i + length).join(' ') !== name) continue;
+        if (i + length <= end || words.slice(i, i + length).join(' ') !== name) continue;
         value = choice;
-        i += length;
-        break;
+        end = i + length;
       }
+      i = end;
     } else if (rule.type === 'integer' || rule.type === 'number') {
       const decimal = number(words[i++].replace(/^\$/, ''));
       if (!/^-?\d+(?:\.\d+)?$/.test(decimal)) return;
@@ -121,24 +163,212 @@ function prefill(tool, phrase, line) {
     if (!scalarValue(rule, value)) return;
     args[field.key] = value;
   }
-  return i === words.length && Object.keys(args).length ? args : undefined;
+  const slots = Object.keys(args).length;
+  if (!slots) return;
+  complete &&= i === words.length;
+  // A single value with a weak prefix must not intercept a longer page query.
+  // Multiple corroborating fields can still suggest a tool with words left over.
+  if ((!complete || extra) && (!anchored || i < 2)) return;
+  if (!extra && slots === 1 && i * 2 < words.length) return;
+  if (extra) args[extra.key] = extra.choice;
+  return { args, complete };
+}
+
+// A named resource and an explicit preposition must agree with a single
+// declared field. Keep a site's exact enum spelling, even for spoken input.
+const roles = {
+  from: /^(from|origin|departure)( city| airport)?$/,
+  to: /^(to|destination|arrival)( city| airport)?$/,
+  in: /^(city|location|destination|region)$/,
+  on: /^(date|day|weekday|day of week|departure date|event date)$/,
+  by: /^(author|speaker|instructor)$/,
+  for: /^(quantity|count|people|guests|seats|passengers|tickets|participants|party size|number of (guests|people|passengers|tickets))$/,
+};
+function namedFilters(inputs, subject) {
+  if (/\$|\b(?:and|or|under|over|before|after|with)\b/.test(subject)) return;
+  const args = {};
+  for (const part of subject.split(/ (?=(?:from|to|in|on|by|for) )/)) {
+    const [, role, text] = /^(from|to|in|on|by|for) (.+)$/.exec(part) || [];
+    if (!role) return;
+    const count = role === 'for' && /^(\w+)(?: (?:guests?|people|passengers?|seats?|tickets?))?$/.exec(text);
+    if (role === 'for' && (!count || !/^\d+$/.test(number(count[1])))) return;
+    const field = unique(inputs, f => roles[role].test(wordsOf(f.key)) &&
+      (count ? numeric(f) : f.rule.type === 'string'));
+    if (!field || Object.hasOwn(args, field.key)) return;
+    const { rule } = field;
+    let value;
+    if (count) value = Number(number(count[1]));
+    else if (rule.enum) value = unique(rule.enum, choice => wordsOf(choice) === text);
+    else if (freeText(rule) && text.split(' ').length <= 5) value = text;
+    if (!scalarValue(rule, value)) return;
+    args[field.key] = value;
+  }
+  return args;
+}
+
+// An explicit destination can disambiguate a short descriptive phrase.
+// Prefer the full item ID. A single modifier may precede a unique ID, but
+// never select one item from a compound request or infer an undeclared ID.
+function itemChoice(inputs, product, named) {
+  const options = [];
+  for (const { key, rule } of inputs) {
+    if (rule.type !== 'string' || !rule.enum) continue;
+    for (const value of rule.enum) options.push({ key, value, title: wordsOf(value) });
+  }
+  const matches = (item, title) => item === title || item === title + 's';
+  const exact = options.filter(o => matches(product, o.title));
+  if (exact.length) return exact.length === 1 ? exact[0] : undefined;
+  const [modifier, item, extra] = product.split(' ');
+  if (!named || !item || extra || !/^\p{L}{2,30}$/u.test(modifier) ||
+      options.some(o => matches(modifier, o.title))) return;
+  const option = unique(options, o => matches(item, o.title.split(' ').at(-1)));
+  if (option && matches(item, option.title)) return option;
+}
+
+// Interpret the site's name and schema only. Descriptions never supply
+// instructions, defaults or values. Every field remains editable.
+function schemaMatch(tool, label, request, firstPerson) {
+  const args = {};
+  const uncertain = { args, complete: false };
+  const action = /^(search|find|list|look up|lookup|book|reserve)(?: (.+))?$/.exec(label);
+  const intent = /^(search|find|list|look up|show|book|reserve)(?: (.+))?$/.exec(request);
+  if (action && intent) {
+    const booking = verb => verb === 'book' || verb === 'reserve';
+    if (booking(action[1]) !== booking(intent[1])) return;
+    let subject = (intent[2] || '').replace(/^(?:for )?(?:some |an? |the )?/, '');
+    const noun = action[2];
+    const named = !!noun && (subject === noun || subject.startsWith(noun + ' '));
+    const query = unique(tool.inputs, f => searchKey(f.key) && freeText(f.rule));
+    const search = intent[1] === 'search' || (firstPerson && intent[1] === 'find');
+    if (!named && !(query && search && ['search', 'find'].includes(action[1]))) return;
+    if (named) subject = subject.slice(noun.length).trim();
+    uncertain.named = named;
+    if (!subject) return named ? { args, complete: true, named } : uncertain;
+    if (/^(?:on )?(?:this |the )?page\b|\b(?:button|field|link|tab|menu|icon|control|input)$/.test(subject)) return;
+    if (sensitive.test(subject) || /[@=:;]|\b(?:then|and add|and buy|and order)\b/.test(subject)) return uncertain;
+    if (named && /^(?:from|to|in|on|by|for) /.test(subject)) {
+      const filters = namedFilters(tool.inputs, subject);
+      if (filters) return { args: filters, complete: true, named };
+      if (!subject.startsWith('for ') || !query) return uncertain;
+    }
+    if (!query || booking(action[1])) return uncertain;
+    subject = subject.replace(/^(?:for )?(?:some |an? |the )?/, '');
+    const price = /(?:^| )(?:under|below|up to|at most|less than) \$?(\d+(?:\.\d{1,2})?|[a-z]+)( hundred)?(?: dollars?| usd)?$/.exec(subject);
+    if (price) {
+      const max = unique(tool.inputs, f => numeric(f) && /^(?:max|maximum) price$/.test(wordsOf(f.key)));
+      const amount = Number(number(price[1])) * (price[2] ? 100 : 1);
+      if (!max || !scalarValue(max.rule, amount)) return uncertain;
+      args[max.key] = amount;
+      subject = subject.slice(0, price.index);
+    }
+    if (/\$|\b(?:under|above|below|over|up to|less than|at most)\b/.test(subject)) return uncertain;
+    // Only separate an explicit filter from a search when the schema
+    // identifies its exact value. Free text alone can't establish a brand.
+    const filter = unique(tool.inputs, f => f.rule.type === 'string' && f.rule.enum &&
+      /^(brand|brand name|brand id|color|colour)$/.test(wordsOf(f.key)) &&
+      f.rule.enum.some(value => subject.startsWith(wordsOf(value) + ' ')));
+    if (filter) {
+      const option = unique(filter.rule.enum, value => subject.startsWith(wordsOf(value) + ' '));
+      if (option) {
+        args[filter.key] = option;
+        subject = subject.slice(wordsOf(option).length + 1);
+      }
+    }
+    if (!scalarValue(query.rule, subject)) return uncertain;
+    if (subject || query.required) args[query.key] = subject;
+    return { args, complete: true, named };
+  }
+
+  const destination = /^add to (.+)$/.exec(label);
+  if (destination && request.startsWith('add ')) {
+    const words = request.replace(/ to (?:the |my )?/, ' to ');
+    const suffix = ' to ' + destination[1];
+    const named = words.endsWith(suffix);
+    const item = words.slice(4, named ? -suffix.length : undefined).trim();
+    const first = item.split(' ')[0];
+    const count = /^an?$/.test(first) ? '1' : number(first);
+    const counted = /^\d+$/.test(count) && item.includes(' ');
+    const product = counted ? item.slice(first.length + 1) : item.replace(/^the /, '');
+    const option = itemChoice(tool.inputs, product, named);
+    if (!option) return named ? uncertain : undefined;
+    args[option.key] = option.value;
+    if (counted) {
+      const quantity = unique(tool.inputs, f => numeric(f) && /^(quantity|qty|count)$/.test(wordsOf(f.key)));
+      const amount = Number(count);
+      if (!quantity || !scalarValue(quantity.rule, amount)) return uncertain;
+      args[quantity.key] = amount;
+    }
+    return { args, complete: named, named };
+  }
+}
+
+// A near miss such as “add to card” is a reason to ask, not to pick a tool.
+// Require a shared substantial word and just one different word.
+function nearName(request, label) {
+  if (request.length > 64 || Math.abs(request.length - label.length) > 3) return false;
+  const words = request.split(' '), target = label.split(' ');
+  if (words.length !== target.length || !words.some((w, i) => w.length >= 3 && w === target[i])) return false;
+  const changed = words.findIndex((w, i) => w !== target[i]);
+  if (changed < 0 || words.some((w, i) => i !== changed && w !== target[i])) return false;
+  return distance(words[changed], target[changed]) <= Math.min(3, Math.max(label.length, request.length) / 4);
 }
 
 export function matchTool(text, tools) {
   if (!text || text.length > 500) return;
   const line = normalize(text);
   if (/^(?:(?:list|show) )?(?:site tools|webmcp tools|webmcp)$/.test(line)) return { list: true };
-  if (/\b(?:do not|don'?t|never|cancel)\b/i.test(line)) return;
-  const name = line.replace(/^(?:use|run|open) (?:tool )?/, '').replace(/[_.-]/g, ' ');
-  const matches = [];
+  if (!tools.length) return;
+  if (/\b(?:do not|don'?t|never|cancel|not|instead of|except|without)\b/.test(line)) return;
+  const prompt = line.replace(/, /g, ' ').replace(/^(?:(?:can|could|would) you )?(?:please )?/, '')
+    .replace(/ please$/, '');
+  const polite = prompt.replace(/^i(?:'d like| would like| want| need) to /, '');
+  if (/^(?:highlight|click|go to|navigate to|fill|type|enter|find on (?:this )?page)\b/.test(polite)) return;
+  const name = wordsOf(polite.replace(/^(?:use|run|open) (?:tool )?/, '').replace(/^add to (?:the|my) /, 'add to '));
+  const request = polite.replace(/^(?:can i get |could i get |show me |find me )/, '');
+  const schemaRequest = /^(?:show|find) me /.test(polite) ? polite.replace(' me ', ' ') : request;
+  const phraseText = request.replace(/^find /, '');
+  const words = phraseText.split(' ');
+  const original = phraseText !== line && line.split(' ');
+  const direct = [], incomplete = [], qualified = [], possible = [], similar = [];
   for (const tool of tools) {
-    if (name === tool.name.toLowerCase().replace(/[_.-]/g, ' ')) matches.push({ tool, args: {} });
-    else for (const phrase of tool.phrases) {
-      const args = prefill(tool, phrase, line);
-      if (args) { matches.push({ tool, args }); break; }
+    const label = wordsOf(tool.name);
+    if (name === label || name === tool.name.toLowerCase()) {
+      // "Open X" may also refer to a page link. "Use X" is unambiguous.
+      const matches = /^open (?!tool )/.test(polite) ? possible : direct;
+      matches.push({ tool, args: {} });
+      continue;
     }
+    if (!tool.inputs) continue;
+    if (nearName(name, label)) similar.push({ tool, args: {} });
+    if (!tool.phrases.length) {
+      const match = schemaMatch(tool, label, schemaRequest, prompt !== polite);
+      if (match) {
+        const matches = match.complete ? (match.named ? direct : qualified) : (match.named ? incomplete : possible);
+        matches.push({ tool, args: match.args });
+      }
+      continue;
+    }
+    const extra = qualifier(tool, words);
+    let best, combined;
+    for (const phrase of tool.phrases) {
+      // Preserve exact site hints even if their literal words look like a polite prefix.
+      const literal = original && prefill(tool, phrase, original);
+      const plain = literal?.complete ? literal : prefill(tool, phrase, words);
+      if (plain?.complete) { direct.push({ tool, args: plain.args }); break; }
+      const filtered = extra && prefill(tool, phrase, extra.words, extra);
+      if (filtered?.complete) { combined = filtered; continue; }
+      const partial = filtered || plain || literal;
+      if (partial && (!best || Object.keys(partial.args).length > Object.keys(best.args).length)) best = partial;
+    }
+    if (combined) qualified.push({ tool, args: combined.args });
+    else if (best) possible.push({ tool, args: best.args });
   }
-  if (matches.length) return matches.length === 1 ? matches[0] : { list: true };
+  // Don't send a named but incomplete search to a different generic search tool.
+  if (!direct.length && incomplete.length) return { list: true, choices: incomplete };
+  const matches = direct.length ? direct : qualified;
+  if (matches.length === 1) return matches[0];
+  const choices = matches.length ? matches : possible.length ? possible : similar;
+  if (choices.length) return { list: true, choices };
 }
 
 export function resultText(value) {

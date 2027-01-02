@@ -1,4 +1,5 @@
 import page from './index.html?raw';
+import soundroom from '../soundroom/index.html?raw';
 import styles from './style.css?raw';
 import client from './client.js?raw';
 import program from './program.js?raw';
@@ -9,6 +10,7 @@ import nightTrain from './night-train.svg?raw';
 
 export const cinemaFiles = new Map([
   ['/cinema/', ['text/html', page]],
+  ['/cinema/soundroom/', ['text/html', soundroom]],
   ['/cinema/style.css', ['text/css', styles]],
   ['/cinema/client.js', ['text/javascript', client]],
   ['/cinema/program.js', ['text/javascript', program]],

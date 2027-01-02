@@ -46,11 +46,16 @@ Start with the Standard edition for **desktop Chrome 116 or later**. It includes
 
 Prefer typing? Select the keyboard icon in the bar. If you see two bars on the demo, [use this copy without the widget](https://tiny-guide-reading-room.k-324.workers.dev/) and enable the extension there.
 
-### Try WebMCP in the 0.9.6 test build
+### Try site tools with WebMCP
 
-Ask [CMC Cinemas](https://cevatkerim.github.io/tiny/) for **“Two seats after 8 PM.”** Tiny shows the cinema’s tool and the requested time and group size. Choose **Run tool** to check availability. Ask about a film or prepare a visit. Only the visitor can save the plan.
+These demos need Tiny Assistant **0.9.8** for Chrome (Standard or Kev) and a browser with [experimental WebMCP enabled](examples/cinema/README.md#test-in-chrome). Enable Tiny on the site, then try either request.
 
-This example requires a [local extension build](#development) and a Chromium browser with experimental WebMCP enabled. The sample site registers its own tools. [Learn how to expose a tool on your site](examples/cinema/README.md#how-to-expose-a-tool).
+- [CMC Cinemas](https://cevatkerim.github.io/tiny/) — Say or type **“Two seats after 8 PM.”** Check the time and group size, then choose **Run tool** to see which films have room.
+- [Soundroom](https://cevatkerim.github.io/tiny/soundroom/) — Try **“I’d like to find headphones.”** When Tiny asks for a brand and maximum price, answer **“Apple headphones below $200.”** Review the details and choose **Run tool** to filter the sample catalog.
+
+After a clear English voice request with missing details, Tiny can reopen the microphone once for your reply. Turn off **Listen for one site tool reply** in the site’s Tiny settings to skip this. Typing keeps the microphone off.
+
+[How site tools work](extension/README.md#use-a-sites-webmcp-tools) · [Expose a tool on your site](examples/cinema/README.md#how-to-expose-a-tool)
 
 ### What can I say?
 
@@ -69,11 +74,11 @@ Tiny skips password fields and never submits forms. See [browsing commands](exte
 
 ### Firefox and Safari
 
-The [Firefox 140+ and Safari 18.4+ builds](extension/README.md#firefox-and-safari) are unsigned, temporary desktop builds. Safari requires macOS. The 0.9.6 changes are untested in those browsers. For voice, choose **Start speaking** in the separate window.
+The [Firefox 140+ and Safari 18.4+ builds](extension/README.md#firefox-and-safari) are unsigned, temporary desktop builds. Safari requires macOS. For voice, choose **Start speaking** in the separate window. Automatic voice follow-ups are available only in Chrome.
 
 ## Privacy
 
-Tiny processes speech and matches commands on your device by default. The public demo uses local matching only. Websites can observe keystrokes, so keep passwords and other secrets out of the bar.
+Tiny processes speech and matches commands on your device by default. Meridian uses local matching only. **Run tool** shares the reviewed inputs with the website. Websites can observe keystrokes, so keep passwords and other secrets out of the bar.
 
 Optional OpenRouter matching in Chrome, Safari or a configured widget can send your command text and up to 32 short page labels to a provider. Audio stays local. Provider charges may apply.
 

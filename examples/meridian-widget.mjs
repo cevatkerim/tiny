@@ -93,7 +93,9 @@ export default {
       return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
     }
     const { pathname, searchParams } = new URL(request.url);
-    if (pathname === '/cinema') return new Response(null, { status: 308, headers: { Location: '/cinema/' } });
+    if (pathname === '/cinema' || pathname === '/cinema/soundroom') {
+      return new Response(null, { status: 308, headers: { Location: pathname + '/' } });
+    }
     const file = files.get(pathname);
     let status = 200, [type, content] = file || ['text/html'];
     if (!file) {
