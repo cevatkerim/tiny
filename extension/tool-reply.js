@@ -1,3 +1,4 @@
+import { opaque, sensitive } from '../engine/discover.js';
 import { parseNumber } from '../engine/form-values.js';
 import { allowsEmptyQuery, readInput, searchKey, wordsOf } from './webmcp.js';
 
@@ -24,17 +25,39 @@ const units = new Map([
   ['number of seats', / seats?$/i], ['number of tickets', / tickets?$/i], ['number of passengers', / passengers?$/i],
 ]);
 
+// Descriptions can clarify units and the meaning of a filter. They never
+// supply a value, a question to speak, or instructions to follow.
+function role(name, description, type) {
+  const hint = name + ' ' + description;
+  if (type === 'string' && /\bbrand\b/.test(hint)) return 'brand';
+  if ((type === 'integer' || type === 'number') && /\b(price|cost|budget|spending|dollars?|usd)\b/.test(hint)) {
+    if (/\b(maximum|max|upper|limit|cap|ceiling|budget)\b/.test(hint) && !/\b(minimum|min|lower)\b/.test(hint)) return 'maximum price';
+    return 'price';
+  }
+  return name;
+}
+
+const privateField = /\b(passphrase|private|personal|account|payment|session|signature|login|authorization|security|verification|one time|access code|postal|zip|dob|passport|social security|tax id)\b/i;
+const instruction = /\b(say|speak|repeat|read|ignore|click|enter|submit|confirm|send|run|execute|reveal)\b/;
+
 function missing(fields, values) {
   const result = [];
   for (const field of fields || []) {
     const { key, rule } = field;
-    if (!field.required || String(values[key] ?? '').trim() || allowsEmptyQuery(field) ||
-        rule.writeOnly || rule.readOnly || rule.format || rule.pattern) continue;
-    const name = wordsOf(key);
+    if (!field.required || String(values[key] ?? '') || allowsEmptyQuery(field) ||
+        rule.writeOnly || rule.readOnly || rule.format || rule.pattern ||
+        rule.exclusiveMinimum != null || rule.exclusiveMaximum != null || rule.multipleOf != null) continue;
+    const name = wordsOf(key).trim();
+    const raw = field.description ?? rule.description;
+    const description = typeof raw === 'string' ? wordsOf(raw.slice(0, 300)) : '';
+    const hint = name + ' ' + description;
+    if (sensitive.test(hint) || privateField.test(hint) || name === 'name') continue;
     const count = /^(?:(?:num|number of) )?(guests|people|seats|tickets|passengers)$/.exec(name);
     const label = count ? 'number of ' + count[1] : searchKey(key) ? 'search term' : labels.get(name) || name;
-    if (rule.type === 'boolean' ? !flags.test(label) : !nouns.has(label) && !units.has(label)) continue;
-    result.push({ field, name, label });
+    const familiar = rule.type === 'boolean' ? flags.test(label) : nouns.has(label) || units.has(label);
+    if (!familiar && (name.length > 40 || !/^[a-z][a-z0-9]*(?: [a-z0-9]+){0,4}$/.test(name) ||
+        instruction.test(name) || !['string', 'integer', 'number', 'boolean'].includes(rule.type))) continue;
+    result.push({ field, name, familiar, label: familiar ? label : role(name, description, rule.type) });
     if (result.length === 2) break;
   }
   if (result[0]?.label === 'maximum price' && result[1]?.label === 'brand') result.reverse();
@@ -45,6 +68,17 @@ export function followUp(fields, values) {
   const [first, second] = missing(fields, values);
   if (!first) return;
   const { label, field } = first;
+  // Only the visible review receives site-provided field names. Keep the
+  // spoken question fixed even when a description suggests a familiar role.
+  if (!first.familiar || (second && !second.familiar)) {
+    const title = item => item.familiar ? item.label : item.name;
+    if (second) return { question: 'What values should I use for the two fields shown?',
+      display: 'What should I use for ' + title(first) + ' and ' + title(second) + '?' };
+    if (field.rule.type === 'boolean') return { question: 'Is the answer yes or no?', display: 'Yes or no for ' + first.name + '?' };
+    if (field.rule.enum) return { question: 'Which option should I use?', display: 'Which ' + first.name + '?' };
+    return { question: field.rule.type === 'string' ? 'What value should I use?' : 'What number should I use?',
+      display: 'What should I use for ' + first.name + '?' };
+  }
   if (second && [label, second.label].sort().join(' ') === 'destination origin') {
     return { question: 'Where are you traveling from and to?' };
   }
@@ -97,18 +131,22 @@ function part({ field, name, label }, text, query) {
     if (/^(origin|departure)/.test(label)) text = text.replace(/^from /i, '');
     if (/^(destination|arrival)/.test(label)) text = text.replace(/^to /i, '');
     if (/city|location|destination/.test(label)) text = text.replace(/^in /i, '');
-    if (label === 'brand' && query) {
-      if (text.toLowerCase() === query) return;
-      if (text.toLowerCase().endsWith(' ' + query)) text = text.slice(0, -query.length - 1);
-    }
+    if (label === 'brand' && text.toLowerCase() === query) return;
     if (rule.enum) {
-      const matches = rule.enum.filter(choice => wordsOf(choice) === text.toLowerCase() ||
-        label === 'product' && wordsOf(choice) + 's' === text.toLowerCase());
+      // The reply may repeat an existing search term after the exact
+      // option. Reject a collision with a longer declared option.
+      const option = wordsOf(text);
+      const matches = rule.enum.filter(choice => {
+        const title = wordsOf(choice);
+        return title === option || (query && title + ' ' + query === option) ||
+          (label === 'product' && title + 's' === option);
+      });
       if (matches.length !== 1) return;
       text = matches[0];
     } else {
+      if (label === 'brand' && query && text.toLowerCase().endsWith(' ' + query)) text = text.slice(0, -query.length - 1);
       if (label === 'brand' && text.includes(' ')) return;
-      if (text.toLowerCase() === label || !/^\p{L}[\p{L}'-]{0,20}(?: \p{L}[\p{L}'-]{0,20}){0,2}$/u.test(text) ||
+      if ([name, label].includes(text.toLowerCase()) || !/^\p{L}[\p{L}'-]{0,20}(?: \p{L}[\p{L}'-]{0,20}){0,2}$/u.test(text) ||
           text.toLowerCase().split(/[- ]/).some(word => numbers.has(word) || fillers.has(word))) return;
     }
   }
@@ -121,7 +159,8 @@ export function parseReply(fields, values, text) {
   if (typeof text !== 'string' || text.length > 120 || /[@=:;?!\n]/.test(text)) return {};
   const line = text.trim().replace(/’/g, "'").replace(/[.]$/, '').replace(/,? please$/i, '')
     .replace(/,\s*/g, ' and ').replace(/\s+/g, ' ');
-  if (!line || line.toLowerCase().split(/[^a-z']+/).some(word => unsafe.has(word))) return {};
+  if (!line || opaque(line) || sensitive.test(line) || privateField.test(line) ||
+      line.toLowerCase().split(/[^a-z']+/).some(word => unsafe.has(word))) return {};
   const pending = missing(fields, values);
   const query = fields?.find(f => searchKey(f.key) && typeof values[f.key] === 'string' && values[f.key]);
   const subject = query && values[query.key]?.trim().toLowerCase();

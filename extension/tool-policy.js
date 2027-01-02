@@ -21,7 +21,6 @@ export function voicePolicy(tool, args) {
     const what = !amount ? 'this item' : amount === 1 ? 'one item' : amount + ' items';
     return { question: 'Add ' + what + ' to your ' + cart[1] + '? Say confirm or cancel.' };
   }
-  if (name === 'prepare visit') return { question: 'Prepare a visit preview? Say confirm or cancel.' };
   if (tool.readOnly === true && lookup.test(name) && !change.test(name)) return { run: true };
 }
 

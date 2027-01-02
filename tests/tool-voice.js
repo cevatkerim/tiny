@@ -228,6 +228,29 @@ function manualLookup({ name, description, inputSchema }) {
   });
 }
 
+function predictedLookup(tool) {
+  // Even a unanimous high score for a complete read-only request must
+  // never turn a prediction into hands-free authorization.
+  return exercise({ turns: ['Any Apple headphones below $200?'], tools: [tool] }, async ({ host, bar, calls, site }) => {
+    await site.context().route('**/kev-worker.js', async route => route.fulfill({
+      response: await route.fetch(), contentType: 'text/javascript',
+      body: 'onmessage = ({ data }) => { if (data.kind === "webmcp") postMessage(' +
+        JSON.stringify({ index: 0, confidence: 1, args: search, uncertain: false }) + '); };',
+    }));
+    await enableHandsFree(bar);
+    await bar('.talk').click();
+    await bar('.run-tool').waitFor();
+    await bar('.bar[data-mode=idle]').waitFor();
+    assert.match(await bar('.site-tools').innerText(), /Suggested by Kev/);
+    for (const [key, value] of Object.entries(search)) {
+      assert.equal(await bar('[aria-label=' + key + ']').inputValue(), String(value));
+    }
+    assert.deepEqual(await calls(), []);
+    assert.deepEqual(await host.evaluate(() => streams.map(s => s.active)), [false]);
+    console.log('Predicted read-only lookup stayed in manual review.');
+  });
+}
+
 function editDuringConfirmation() {
   return exercise({ turns: [add, null], tools: [cart] }, async ({ host, bar, calls }) => {
     await enableHandsFree(bar);
@@ -256,6 +279,7 @@ try {
   brands.inputSchema.properties.brand.enum = ['Sony', 'Apple'];
   await handsFree('complete search', [brands], [complete], [catalog.name, search]);
   await manualLookup(brands);
+  if (process.env.EXTENSION_DIR?.endsWith('-kev')) await predictedLookup(brands);
   await handsFree('search with a reply', [catalog], [find, answer], [catalog.name, search]);
   const cinema = cinemaTools().map(({ execute, ...tool }) => tool);
   await handsFree('Low Tide', cinema, ['I need ticket to low tide after 8pm'],

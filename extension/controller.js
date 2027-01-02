@@ -18,7 +18,7 @@ import { inspect, activeSite, send, session, broker, overlayKey } from './bridge
 import { updateMap } from './memory.js';
 import { SiteIndex } from './search.js';
 import { planForm, runForm } from './form-control.js';
-import { matchLocally, unload } from './local.js';
+import { interpretTools, matchLocally, unload } from './local.js';
 import { loadPack, missingPack } from './speech-pack.js';
 import { defaults, preferences } from './preferences.js';
 import { displayKey } from './site-access.js';
@@ -539,7 +539,25 @@ async function run(value, timing, shortcut) {
       const spoken = !!timing && timing.stopReason !== 'timeout' && language === 'en' && !import.meta.env.EVENT_PAGE;
       const ask = spoken && prefs.voiceFollowUp;
       const handsFree = spoken && prefs.handsFreeTools;
-      const offered = current.webmcp && await send(current, 'offerTool', { text, voice: ask, handsFree }).catch(() => null);
+      // An unmatched form-like phrase can still name a tool. As with page
+      // labels, it can go to the local worker only. Keep the provider veto.
+      const interpret = kev && current.webmcp && language === 'en' && !pressed &&
+        timing?.stopReason !== 'timeout' && !requestedLink(text, current.items) &&
+        !matchControls(query, current.items).matches.length;
+      let offered = current.webmcp && await send(current, 'offerTool', {
+        text, voice: ask, handsFree, interpret,
+      }).catch(() => null);
+      if (signal.aborted) return;
+      if (offered?.proposalId) {
+        const { tools, proposalId } = offered;
+        const answer = await interpretTools(text, tools, {
+          signal, onModel(name) { call = name === 'Kev' ? 'Matching site tools…' : 'Loading Kev…'; publish(); },
+        }).catch(() => null);
+        if (signal.aborted || current !== page) return;
+        // Only the original document may render the suggestion. No voice
+        // execution flag crosses this boundary, even for read-only tools.
+        offered = await send(current, 'toolDecision', { text, proposalId, answer, voice: ask }).catch(() => null);
+      }
       if (signal.aborted) return;
       if (offered || list || offered == null) {
         operation = null;

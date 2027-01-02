@@ -12,6 +12,8 @@
     "build:cinema": "node scripts/build-cinema.js",
     "test:cinema": "node tests/cinema.js",
     "test:tool-voice": "node tests/tool-voice.js",
+    "test:kev-tools": "node tests/extension-tool-interpret.js",
+    "test:webmcp-live": "node tests/webmcp-live.js",
     "test:native-webmcp": "node tests/extension-native-webmcp.js",
     "test:browsers": "node tests/meridian-browsers.js",
     "build": "node scripts/check-assets.js && vite build && npm run build:widget",

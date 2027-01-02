@@ -25,13 +25,31 @@ function scalarValue(rule, value) {
   return !rule.enum || rule.enum.includes(value);
 }
 
+// Chromium can repeat a form select's string enum as titled alternatives.
+// Drop only that redundant metadata, never a constraint or a distinct choice.
+function fieldRule(rule) {
+  if (!object(rule) || !Object.hasOwn(rule, 'anyOf')) return rule;
+  const { anyOf, ...plain } = rule;
+  const choices = plain.enum;
+  if (plain.type !== 'string' || Object.keys(plain).some(k => !['type', 'enum', 'title', 'description'].includes(k)) ||
+      !Array.isArray(choices) || !choices.length || choices.length > 100 || new Set(choices).size !== choices.length ||
+      !Array.isArray(anyOf) || anyOf.length !== choices.length) return;
+  for (const [i, option] of anyOf.entries()) {
+    if (!object(option) || option.type !== 'string' || option.const !== choices[i] ||
+        typeof option.title !== 'string' || clean(option.title) !== option.title ||
+        Object.keys(option).some(k => !['type', 'const', 'title'].includes(k))) return;
+  }
+  return plain;
+}
+
 function fields(schema) {
   if (!object(schema) || complex(schema) || schema.type !== 'object') return;
   const { properties = {}, required = [] } = schema;
   if (!object(properties) || Object.keys(properties).length > 12 || !Array.isArray(required) ||
       !required.every(key => typeof key === 'string' && Object.hasOwn(properties, key))) return;
   const result = [];
-  for (const [key, rule] of Object.entries(properties)) {
+  for (const [key, property] of Object.entries(properties)) {
+    const rule = fieldRule(property);
     if (!validName(key) || !object(rule) || complex(rule) || !scalar.includes(rule.type) ||
         sensitive.test(key) || sensitive.test(rule.format) || rule.writeOnly || rule.readOnly) return;
     if (rule.enum !== undefined && (!Array.isArray(rule.enum) || !rule.enum.length || rule.enum.length > 100 ||
@@ -58,7 +76,7 @@ export async function discoverTools(context, source = window) {
     if (fingerprint.length > 16384) { found.set(name, null); continue; }
     const inputs = fields(inputSchema);
     found.set(name, { name, description: clean(description), inputs, fingerprint, handle,
-      readOnly: handle.annotations?.readOnlyHint === true,
+      readOnly: handle.annotations?.readOnlyHint === true && [undefined, false].includes(handle.annotations.consequentialHint),
       phrases: inputs && Array.isArray(inputSchema['x-tiny-commands']) ? inputSchema['x-tiny-commands'].slice(0, 12) : [] });
   }
   return [...found.values()].filter(Boolean).slice(0, 32);
@@ -106,7 +124,7 @@ function evening(time) {
 // A site can declare a filter separately from its phrase hints. Only lift a
 // complete, unambiguous enum value out of the request. Never treat arbitrary
 // leftover words, a partial title, or a choice between values as a filter.
-function qualifier(tool, words) {
+function qualifier(tool, words, counted) {
   let match;
   for (const { key, rule } of tool.inputs) {
     if (rule.type !== 'string' || !rule.enum) continue;
@@ -115,8 +133,9 @@ function qualifier(tool, words) {
       for (let i = words.indexOf(name[0]); i !== -1; i = words.indexOf(name[0], i + 1)) {
         if (!name.every((word, j) => word === words[i + j])) continue;
         if (match) return;
-        const ticketTo = words[i - 1] === 'to' && ['tickets', 'seats'].includes(words[i - 2]);
-        const start = ticketTo || ['for', 'in', 'on'].includes(words[i - 1]) ? i - 1 : i;
+        // “to” is a qualifier only immediately after a declared count + noun.
+        const to = counted && i === 3 && words[i - 1] === 'to';
+        const start = to || ['for', 'in', 'on'].includes(words[i - 1]) ? i - 1 : i;
         match = { key, choice, words: words.slice(0, start).concat(words.slice(i + name.length)) };
       }
     }
@@ -127,7 +146,6 @@ function qualifier(tool, words) {
 // Keep typed values anchored to the site's words. A partial match is only
 // evidence for a suggestion, never enough to go straight to review.
 function prefill(tool, phrase, words, extra) {
-  if (typeof phrase !== 'string' || phrase.length > 160) return;
   const args = {};
   let i = 0, anchored = false, complete = true;
   for (const token of phrase.trim().split(/\s+/)) {
@@ -179,7 +197,7 @@ function prefill(tool, phrase, words, extra) {
 
 // A named resource and an explicit preposition must agree with a single
 // declared field. Keep a site's exact enum spelling, even for spoken input.
-const roles = {
+export const roles = {
   from: /^(from|origin|departure)( city| airport)?$/,
   to: /^(to|destination|arrival)( city| airport)?$/,
   in: /^(city|location|destination|region)$/,
@@ -316,14 +334,20 @@ function nearName(request, label) {
   return distance(words[changed], target[changed]) <= Math.min(3, Math.max(label.length, request.length) / 4);
 }
 
-// Normalize only the counted noun for a site's phrase hints. A singular
-// ticket implies one, but an uncounted plural leaves the quantity unknown.
-function countedRequest(text) {
-  const bare = text.replace(/^(?:i(?:'d like| would like| want| need)|(?:can|could) i have|get(?: me)?) /, '');
-  const single = bare.replace(/^(?:(?:a|one|1) )?(ticket|seat)\b/, '1 $1s');
-  if (single !== bare) return single;
-  const count = /^(\w+) (?:tickets|seats)\b/.exec(bare);
-  return count && /^\d+$/.test(number(count[1])) ? bare : text;
+// Infer one only for a regular singular of the noun in this site's numeric
+// hint, e.g. “a copy” for “{n} copies”. Never guess an uncounted plural.
+function countedRequest(tool, phrase, words) {
+  const hint = /^\s*\{([\w.-]+)\}\s+([a-z]{2,}s)(?:\s|$)/i.exec(phrase);
+  if (!hint || !tool.inputs.some(field => field.key === hint[1] && numeric(field))) return;
+  const noun = hint[2].toLowerCase();
+  const count = number(words[0]);
+  if (/^\d+$/.test(count) && words[1] === noun) return [count, ...words.slice(1)];
+  const index = count === '1' || /^an?$/.test(words[0]) ? 1 : 0;
+  const word = words[index];
+  if (!word || words.length < 2 || !/^[a-z]{2,}$/.test(word)) return;
+  const plural = /[^aeiou]y$/.test(word) ? word.slice(0, -1) + 'ies' :
+    word + (/(?:s|x|z|ch|sh)$/.test(word) ? 'es' : 's');
+  if (plural === noun) return ['1', noun, ...words.slice(index + 1)];
 }
 
 export function matchTool(text, tools) {
@@ -339,9 +363,10 @@ export function matchTool(text, tools) {
   const name = wordsOf(polite.replace(/^(?:use|run|open) (?:tool )?/, '').replace(/^add to (?:the|my) /, 'add to '));
   const request = polite.replace(/^(?:can i get |could i get |show me |find me )/, '');
   const schemaRequest = /^(?:show|find) me /.test(polite) ? polite.replace(' me ', ' ') : request;
-  const phraseText = countedRequest(request.replace(/^find /, ''));
-  const words = phraseText.split(' ');
-  const original = phraseText !== line && line.split(' ');
+  const phraseText = request.replace(/^find /, '');
+  const original = line.split(' ');
+  const words = phraseText === line ? original : phraseText.split(' ');
+  const bare = phraseText.replace(/^(?:i(?:'d like| would like| want| need)|(?:can|could) i have|get(?: me)?) /, '').split(' ');
   const direct = [], incomplete = [], qualified = [], possible = [], similar = [];
   for (const tool of tools) {
     const label = wordsOf(tool.name);
@@ -353,28 +378,35 @@ export function matchTool(text, tools) {
     }
     if (!tool.inputs) continue;
     if (nearName(name, label)) similar.push({ tool, args: {} });
-    if (!tool.phrases.length) {
-      const match = schemaMatch(tool, label, schemaRequest, prompt !== polite);
-      if (match) {
-        const matches = match.complete ? (match.named ? direct : qualified) : (match.named ? incomplete : possible);
-        matches.push({ tool, args: match.args });
-      }
-      continue;
-    }
-    const extra = qualifier(tool, words);
-    let best, combined;
+    const filters = new Map();
+    let best, combined, exact;
     for (const phrase of tool.phrases) {
+      if (typeof phrase !== 'string' || phrase.length > 160) continue;
+      const counted = countedRequest(tool, phrase, bare);
+      const normalized = counted || words;
       // Preserve exact site hints even if their literal words look like a polite prefix.
-      const literal = original && prefill(tool, phrase, original);
-      const plain = literal?.complete ? literal : prefill(tool, phrase, words);
-      if (plain?.complete) { direct.push({ tool, args: plain.args }); break; }
+      const literal = normalized !== original && prefill(tool, phrase, original);
+      const plain = literal?.complete ? literal : prefill(tool, phrase, normalized);
+      if (plain?.complete) { exact = plain; break; }
+      // Hints sharing the same noun see the same words. Scan the enums once.
+      const noun = counted?.[1];
+      if (!filters.has(noun)) filters.set(noun, qualifier(tool, normalized, !!counted));
+      const extra = filters.get(noun);
       const filtered = extra && prefill(tool, phrase, extra.words, extra);
       if (filtered?.complete) { combined = filtered; continue; }
       const partial = filtered || plain || literal;
       if (partial && (!best || Object.keys(partial.args).length > Object.keys(best.args).length)) best = partial;
     }
-    if (combined) qualified.push({ tool, args: combined.args });
+    if (exact) direct.push({ tool, args: exact.args });
+    else if (combined) qualified.push({ tool, args: combined.args });
     else if (best) possible.push({ tool, args: best.args });
+    else {
+      const match = schemaMatch(tool, label, schemaRequest, prompt !== polite);
+      if (match) {
+        const matches = match.complete ? (match.named ? direct : qualified) : (match.named ? incomplete : possible);
+        matches.push({ tool, args: match.args });
+      }
+    }
   }
   // Don't send a named but incomplete search to a different generic search tool.
   if (!direct.length && incomplete.length) return { list: true, choices: incomplete };

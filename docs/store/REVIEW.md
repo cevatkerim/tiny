@@ -1,4 +1,4 @@
-# Reviewer instructions · Tiny Assistant 0.9.9
+# Reviewer instructions · Tiny Assistant 0.10.0
 
 ## Short version for the dashboard
 
@@ -29,7 +29,8 @@ Restore **Listen for site tool replies** and turn on **Hands-free site tools** i
 
 1. Select **Reset** on Soundroom and repeat the spoken search and reply. Only Apple Drift should remain, without pressing **Run tool**.
 2. Say “Add one Apple Drift to my cart.” Wait for a separate confirmation prompt. Say “Cancel” and verify the cart is empty. Repeat and say “Confirm” to add exactly one item. Typing the same request should still require **Run tool**.
-3. On CMC, say “I need ticket to Low Tide after 8pm.” The 8:15 PM showing should appear automatically. **My plan** should remain empty. Turn off **Hands-free site tools** after the check.
+3. On CMC, say “I need ticket to Low Tide after 8pm.” The 8:15 PM showing should appear automatically. **My plan** should remain empty.
+4. Say “Plan Low Tide at 8:15 for two.” The preview should open only after you select **Run tool**. Cancel the preview and turn off **Hands-free site tools**.
 
 ## Package notes
 

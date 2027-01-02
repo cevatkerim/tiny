@@ -369,6 +369,7 @@ export function mountOverlay(send, preferences, authorize) {
   return {
     update, configure, reveal,
     offerTool: siteTools.offer,
+    toolDecision: siteTools.decide,
     toolReply: siteTools.reply,
     resetTools() { if (panel === 'site') { setPanel(''); paint(); } },
     // Show where a form command will land. Doesn't open a minimized bar.

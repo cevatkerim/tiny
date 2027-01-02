@@ -6,42 +6,59 @@ export function unload() {
   worker = null;
 }
 
-export async function matchLocally(text, { choices, signal, command, onModel }) {
+async function infer(request, { signal, onModel }) {
   signal.throwIfAborted();
-  const shortlist = choices.slice(0, 10);
-  const labels = shortlist.map(item => item.label);
-  const start = performance.now();
-  let confidence, index = -1, loadMs, timer, fail;
+  let timer, fail, current;
   const cold = !worker;
   try {
     onModel(worker ? 'Kev' : 'Loading Kev');
     worker ??= new Worker(chrome.runtime.getURL('kev-worker.js'), { type: 'module' });
+    current = worker;
     const answer = await new Promise((resolve, reject) => {
-      const current = worker;
       fail = () => reject(new Error('Local inference interrupted'));
       timer = setTimeout(fail, 90000);
       signal.addEventListener('abort', fail, { once: true });
       current.onmessage = ({ data }) => {
         if (data.ready) {
-          if (cold) loadMs = performance.now() - start;
-          onModel('Kev');
+          onModel('Kev', cold);
         } else if (data.failed) fail();
         else resolve(data);
       };
       current.onerror = fail;
       current.onmessageerror = fail;
-      current.postMessage({ text, labels });
+      current.postMessage(request);
     });
     signal.throwIfAborted();
-    ({ index, confidence } = answer);
-    return shortlist[index]?.id || null;
+    return answer;
   } catch (error) {
-    unload();
+    if (worker === current) unload();
     throw error;
   } finally {
     clearTimeout(timer);
     if (fail) signal.removeEventListener('abort', fail);
-    if (worker) worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    if (current) current.onmessage = current.onerror = current.onmessageerror = null;
+  }
+}
+
+// Keep site schemas, input values and the user's tool request out of the
+// page-label resolver, its provider and its debug ledger.
+export function interpretTools(text, tools, options) {
+  return infer({ kind: 'webmcp', text, tools }, options);
+}
+
+export async function matchLocally(text, { choices, signal, command, onModel }) {
+  const shortlist = choices.slice(0, 10);
+  const labels = shortlist.map(item => item.label);
+  const start = performance.now();
+  let confidence, index = -1, loadMs;
+  try {
+    const answer = await infer({ text, labels }, { signal, onModel(name, loaded) {
+      if (loaded) loadMs = performance.now() - start;
+      onModel(name);
+    } });
+    ({ index, confidence } = answer);
+    return shortlist[index]?.id || null;
+  } finally {
     command.recordLocal({
       duration: performance.now() - start, loadMs,
       confidence, labels, index, count: labels.length, matched: index >= 0,
