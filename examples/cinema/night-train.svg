@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" viewBox="0 0 600 900" role="img" aria-labelledby="title">
+  <title id="title">Night Train</title>
+  <defs>
+    <linearGradient id="sky" x2=".15" y2="1">
+      <stop stop-color="#0b123b"/><stop offset=".48" stop-color="#3d4495"/><stop offset=".8" stop-color="#9463a5"/><stop offset="1" stop-color="#ef8270"/>
+    </linearGradient>
+    <linearGradient id="metal" x2=".38" y2=".82">
+      <stop stop-color="#bc709e"/><stop offset=".47" stop-color="#554d9e"/><stop offset="1" stop-color="#141942"/>
+    </linearGradient>
+    <linearGradient id="light" x2=".84" y2=".56"><stop stop-color="#ff9d38"/><stop offset=".42" stop-color="#fff5a2"/><stop offset="1" stop-color="#ff8723"/></linearGradient>
+    <linearGradient id="beam" x1=".03" y1=".1" x2=".94" y2=".84"><stop stop-color="#fff2a1" stop-opacity=".85"/><stop offset="1" stop-color="#ff8422" stop-opacity="0"/></linearGradient>
+    <radialGradient id="halo"><stop stop-color="#ffd977" stop-opacity=".55"/><stop offset="1" stop-color="#ff8e69" stop-opacity="0"/></radialGradient>
+    <filter id="paper"><feTurbulence baseFrequency=".7" numOctaves="3" type="fractalNoise" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+    <path id="star" d="M0-12 2-2 10 0 2 2 0 12-2 2-10 0-2-2Z"/>
+    <path id="fir" d="M0-125l8 34-4-3 10 22-7-4 12 27-9-5 14 29-10-6 15 27L3-12V0h-6v-12L-27-4l14-26-10 6 14-30-10 6 14-29-8 7 11-27-5 6Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h600v504H0z"/>
+  <circle cx="451" cy="254" r="151" fill="url(#halo)"/>
+  <circle cx="451" cy="254" r="70" fill="#ffdb88"/>
+  <path fill="#f3a277" d="M600 248l-158 14 158-4zM600 270l-223 14 158-5-42 6 107-5ZM0 311l234-15-93 11 163-8-304 33Z"/>
+  <g fill="#ffe1a4">
+    <use href="#star" x="121" y="188"/><use href="#star" x="367" y="42"/><use href="#star" x="544" y="192"/><use href="#star" x="306" y="221"/>
+    <path stroke="#fff1ba" stroke-width="3.5" stroke-linecap="round" d="M68 43h.1M171 59h.1M221 31h.1M470 55h.1M539 19h.1M579 134h.1M519 225h.1M387 185h.1M216 188h.1M90 148h.1M33 210h.1M84 220h.1M329 49h.1M265 197h.1M335 159h.1M448 152h.1M149 212h.1M128 19h.1M371 271h.1M343 239h.1M269 262h.1M314 17h.1M530 62h.1"/>
+    <path d="M36 271l108-34-103 37zm154-24 57-20-54 21Z"/>
+  </g>
+  <!-- Hand-drawn locomotive lettering -->
+  <g transform="translate(53 82) skewY(-4) skewX(-10) scale(1.02)" fill="#ffdb8d">
+    <path d="M0 76V0h14l21 49V0h10v76H31L10 28v48ZM56 0h14v76H56ZM129 24h-13q0-15-10-15-13 0-13 30 0 29 13 29 6 0 10-4V44h-11V34h24v36q-9 8-24 8-26 0-26-39 0-41 27-41 23 0 23 26ZM140 0h14v31h17V0h14v76h-14V42h-17v34h-14ZM191 0h46v10h-16v66h-14V10h-16Z"/>
+    <path fill-rule="evenodd" d="M263 0h46v10h-16v66h-14V10h-16ZM315 0h22q23 0 23 22 0 14-12 20l15 34h-15l-12-32h-7v32h-14ZM329 10v24h6q11 0 11-12t-11-12ZM365 76l18-76h16l18 76h-14l-4-17h-18l-4 17Zm18-27h14l-7-35ZM423 0h14v76h-14ZM448 76V0h14l21 49V0h10v76h-14l-21-48v48Z"/>
+    <path d="M2 85h491v4H2zm0-101h491v4H2Z"/>
+  </g>
+  <!-- Alpine ridges -->
+  <path fill="#694c94" d="M0 332l57-27 21 9 63-29 28 9 54-22 52 33 32-16 39 22 34-16 22 4 19-4 35 17 20-7 58-19 31 1 35-27v200H0Z"/>
+  <path fill="#423e85" d="M0 324l33-6 49-36 21-4 52-53 53 62 25 6 21 27 33-5 31 10 68 31 16-10 64 6 58-12 76-43v165H0Z"/>
+  <path fill="#db99ba" d="M155 225l53 62 25 6 21 27-47-21 1 10-35-37 12 26-30-45-28 35 7-25-49 39 18-24Z"/>
+  <path fill="#ab78b0" d="M153 254l-15 58-29 17 29-31ZM67 300l-34 18-33 10 18 2zM235 304l26 33-18-8-18-20ZM171 294l31 33-26-13Z"/>
+  <path fill="#2c286e" d="M0 346l45-7 13-9 5 1 58-15 64 21 14-2 48 30 65-10 46 8 50-8 62-29 17 3 19-8 58-58 36 11v217H0Z"/>
+  <path fill="#a96cab" d="M470 326l36-5 58-58-28 44 14-4-54 36 17-17ZM564 263l-1 35 19-20 18 15v-19Z"/>
+  <path fill="#e18499" d="M40 378h408l-10 70H40Z"/>
+  <path fill="#fdc388" d="M241 381h154l-76 6 66 3-99 4 84 7-81 4 58 9-101 3 47-8-73-12 95-5Z"/>
+  <path fill="#121946" d="M0 324l68 15 36 13 40-2 21 11 74 11 45 13-65 3 134 14 107-31 45-31 65-12 30-28v600H0Z"/>
+  <path fill="#252367" d="M0 410l154 29 202-2 58 12-55 71-156 74L0 601Z"/>
+  <g fill="#111945">
+    <use href="#fir" transform="translate(112 385) scale(.5)"/><use href="#fir" transform="translate(142 381) scale(.37)"/>
+    <use href="#fir" transform="translate(172 381) scale(.26)"/><use href="#fir" transform="translate(164 381) scale(.32)"/>
+    <use href="#fir" transform="translate(523 385) scale(.57)"/><use href="#fir" transform="translate(554 376) scale(.78)"/><use href="#fir" transform="translate(575 393) scale(.59)"/>
+  </g>
+  <!-- The curve -->
+  <path fill="#0d1234" d="M0 395Q445 382 467 453T250 582L0 648Z"/>
+  <path fill="#332967" d="M0 433q475-38 415 23-22 22-239 70L0 557Z"/>
+  <path fill="#0e143d" d="M0 411q406-16 454 20l12 12-270-23-196 8z"/>
+  <path fill="none" stroke="#ffc46c" stroke-width="3" d="M0 388Q504 365 466 442T197 570"/>
+  <path fill="none" stroke="#ff9960" stroke-width="6" stroke-dasharray="8 5" d="M0 400Q493 380 465 442T197 571"/>
+  <path fill="none" stroke="#ffdf93" stroke-width="5" stroke-dasharray="11 4" d="M0 404Q418 386 458 430"/>
+  <path fill="#1d2158" d="M420 401q87 10 68 72-26 82-224 180L194 576l218-97q97-53 8-78Z"/>
+  <path fill="none" stroke="#ffcb64" stroke-width="12" stroke-dasharray="7 4" d="M471 430q58 58-184 135"/>
+  <path fill="#070e2f" d="M0 867q-40-236 197-300 365-69 323-96 30 14-40 73L248 692q-39 34 71 83l281 125H0Z"/>
+  <path fill="#5a4287" d="M0 800q91-3 234 100h-59L0 829ZM292 754l308 102v35z"/>
+  <path fill="#d77d59" d="M40 775q84 5 281 125h-18Q125 790 40 779ZM179 725q47 50 346 175h35Q239 771 179 725Z"/>
+  <path fill="url(#metal)" d="M54 684Q61 575 268 516q174-49 212-72-6 32-143 89L156 702Z"/>
+  <path fill="#f08e65" d="M71 642Q128 540 343 497 114 563 85 642Z"/>
+  <path fill="#101437" d="M142 590q53-38 205-78 102-30 128-67 3 43-57 85L193 726Z"/>
+  <path fill="#da6154" d="M162 626l190-82 57-28-190 133-54 42Z"/>
+  <path fill="#f8a35d" d="M153 598Q202 555 363 518q85-34 106-54-16 24-105 60L157 637Z"/>
+  <path fill="url(#light)" d="M177 593l67-31 110-38 2 18-159 91Z"/>
+  <path fill="#101437" d="M202 578l12 62 11-9-13-59ZM235 560l12 60 8-7-11-56ZM269 545l9 54 7-6-9-51ZM297 533l10 53 6-5-9-51ZM319 526l8 43 4-5-7-40ZM339 517l7 37 4-5-6-34Z"/>
+  <path fill="none" stroke="#ffcc5e" stroke-width="11" stroke-dasharray="10 4" d="M353 528q119-42 132-82"/>
+  <path fill="#13163f" d="M59 747l2-93q0-71 81-71t84 78v78q-75 62-167 8Z"/>
+  <path fill="#935382" d="M57 721q-22-144 86-144 48 0 68 33-101-75-145 34Z"/>
+  <path fill="#f36738" d="M62 680l92 41 74-44v25l-74 39-92-37Z"/>
+  <path fill="#ffae49" d="M62 686l92 41 74-44v6l-74 44-92-41Z"/>
+  <path fill="url(#light)" d="M82 656q-3-43 54-43h3v47Zm72-43q51 0 55 42l-55 5z"/>
+  <path fill="#db6a3d" d="M88 645l10-25 16-3-13 39-14-1zM157 615l21 2-15 41h-6Z"/>
+  <path fill="#ffed96" d="M84 664l61 5 65-5v4l-65 6-61-7z"/>
+  <path fill="url(#beam)" d="M138 695L600 751V900H359L140 708Z"/>
+  <circle fill="url(#halo)" cx="142" cy="700" r="126"/>
+  <circle fill="#ffb745" cx="142" cy="701" r="23"/>
+  <circle fill="#fff3ac" cx="142" cy="701" r="16"/>
+  <path fill="#080d2c" d="M0 420l71 57 71 13 55 4 34 26-91 35-79 84L0 782ZM600 396l-61 112-105 103-36 8-142 74 67-8 277-65Z"/>
+  <g fill="#080d2c">
+    <use href="#fir" transform="translate(26 518) scale(1.87)"/><use href="#fir" transform="translate(68 522) scale(.94)"/>
+    <use href="#fir" transform="translate(111 537) scale(1.07)"/><use href="#fir" transform="translate(144 506) scale(.48)"/>
+    <use href="#fir" transform="translate(189 516) scale(.39)"/><use href="#fir" transform="translate(165 519) scale(.52)"/>
+    <use href="#fir" transform="translate(550 592) scale(1.54)"/><use href="#fir" transform="translate(509 622) scale(1.07)"/>
+    <use href="#fir" transform="translate(458 641) scale(.83)"/><use href="#fir" transform="translate(587 611) scale(2.16)"/>
+    <use href="#fir" transform="translate(420 641) scale(.39)"/><use href="#fir" transform="translate(27 894) scale(1.52)"/>
+    <use href="#fir" transform="translate(68 907) scale(.81)"/><use href="#fir" transform="translate(112 932) scale(.89)"/>
+  </g>
+  <path filter="url(#paper)" opacity=".31" style="mix-blend-mode:overlay" d="M0 0h600v900H0z"/>
+</svg>

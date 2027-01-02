@@ -1,8 +1,8 @@
 # Tiny Assistant privacy policy
 
-Last updated January 1, 2027
+Last updated January 2, 2027
 
-Tiny Assistant helps you find controls and content on websites by speaking or typing. This policy covers the Chrome, Firefox and Safari extensions. The last sections describe the separate project website, Meridian demo and recorder.
+Tiny Assistant helps you find controls and content on websites by speaking or typing. This policy covers the Chrome, Firefox and Safari extensions. The last sections describe the separate project website, embedded demos and recorder.
 
 **Speech recognition runs on your device.** The extensions work without an account or API key. They have no analytics or advertising service. Their developers do not receive your recordings, commands, browsing history or search index through the extensions.
 
@@ -44,6 +44,8 @@ Extension session records last for the browser session. To delete both copies of
 
 **Websites you use.** Opening links makes normal browser requests. Separately, **Prefetch linked pages** lets Tiny read eligible direct links on the current site for search, in batches of up to 20. This starts off. The site receives the requested path and ordinary connection information such as your IP address. Tiny requests same-origin HTML without credentials, cookies, referrers or redirects. It checks for likely actions, but a server can change data even on a read request. Only use prefetch on trusted sites.
 
+**WebMCP site tools.** On sites you enable, Tiny can read tool names, descriptions and input schemas from the active document when the browser supports WebMCP. Selecting **Run tool** gives the displayed arguments to that website’s tool. The site can make network requests, change data or retain the information under its own policies. Only run tools you trust. Tiny displays the response as text. It does not save tool arguments or responses in its Debug log or send them to OpenRouter. Results the site itself puts on the page are ordinary page content and may appear in page search. Closing a tool cannot undo work the site has already performed.
+
 **Language downloads.** English, Russian and Ukrainian speech is built in. If you choose another spoken language, Tiny asks before downloading its model from [Hugging Face](https://huggingface.co/privacy). Hugging Face and its content network receive ordinary connection information such as your IP address, and the file requested shows which group of languages you chose. Tiny sends no recordings, commands, page information, cookies or referrer with it. The file stays in the extension’s storage until you choose **Delete downloaded languages** in the toolbar popup, or the browser removes it.
 
 Turning prefetch off stops pending reads and removes entries collected only by prefetch. Prefetch stays off after a restart. Previously saved results can still be present in a saved index.
@@ -54,13 +56,15 @@ Tiny does not send audio, full page HTML, form field contents, the control map o
 
 The extensions use this information only for the features described above. Tiny does not sell extension user data or use it for advertising, credit decisions or training models.
 
-## Project website and embedded Meridian demo
+## Project website and embedded demos
 
 Visiting a hosted page or downloading a release sends ordinary web request information, such as your IP address, requested URL, browser information and time, to the host. The project website uses [Cloudflare](https://www.cloudflare.com/privacypolicy/) and the repository and releases use [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Their policies and the host’s configuration govern request logs. You do not need to visit these sites to use the installed extension.
 
-The Meridian widget runs as part of the web page. The host site can access its own widget, including commands and page data. The demo widget keeps recent commands, responses and highlight state in the site’s tab storage, up to 16 messages. It checks for expiration 30 minutes after the last save when reading that state. Settings such as the silence delay and selected models can last for the tab. Clear site data in your browser to remove local records.
+On Meridian, the widget runs as part of the web page. The host site can access its own widget, including commands and page data. The demo widget keeps recent commands, responses and highlight state in the site’s tab storage, up to 16 messages. It checks for expiration 30 minutes after the last save when reading that state. Settings such as the silence delay and selected models can last for the tab. Clear site data in your browser to remove local records.
 
 Speech, MiniLM and Kev are optional on Meridian. You can type without downloading any of them. Choosing **Download & talk** downloads missing speech files from GitHub Pages and starts microphone setup. Choosing **Download** for MiniLM or Kev requests the missing files from [Hugging Face](https://huggingface.co/privacy) and [jsDelivr](https://www.jsdelivr.com/terms/privacy-policy). These hosts receive the requested file URLs and connection metadata. The widget verifies the files and may keep them in browser cache storage. Use **On-device models → Clear model downloads** to erase the saved speech and model files. Browser extensions bundle their models instead.
+
+CMC Cinemas is a separate static sample site with fictional listings. It registers cinema tools with WebMCP on supported browsers. It displays the latest tool inputs and result on the page. The example uses page memory for the call and plan, and clears both on reload. Saving a visit never makes a reservation or payment.
 
 The hosted Meridian demo matches locally. Sites that embed their own copies may configure different servers, actions, retention or optional OpenRouter matching. Check the host site’s privacy policy.
 

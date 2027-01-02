@@ -1,17 +1,17 @@
-# Chrome Web Store privacy fields · Standard 0.9.5
+# Chrome Web Store privacy fields · Standard 0.9.6
 
 These are draft responses for the publisher. Review the current dashboard wording, the final ZIP, provider terms and actual operational practices before certifying. The store item is the Chrome extension. The separately hosted widget and recorder have different network behavior.
 
 ## Single purpose
 
-Help people browse websites they enable by voice or keyboard. They can find and activate eligible controls, go back or forward, reload, zoom, scroll, review a local screenshot of the current view, fill in form fields they name and search eligible pages indexed from the site.
+Help people browse websites they enable by voice or keyboard. They can find and activate eligible controls, go back or forward, reload, zoom, scroll, review a local screenshot of the current view, fill in form fields they name and search eligible pages indexed from the site. On sites that provide WebMCP tools, people can review inputs and choose to run a site tool.
 
 ## Why each permission is needed
 
 | Manifest entry | Justification for the dashboard |
 | --- | --- |
 | `activeTab` | On a toolbar click, identify the active site and allow the user to enable Tiny in just this tab. Use the temporary grant to capture the visible tab for a local preview only on an explicit screenshot command. |
-| `scripting` | Inject the packaged bar and page reader in the active, enabled document. Read eligible labels, highlight a result, follow an eligible link or extract text for search when enabled. On explicit commands, read form fields and fill in the ones the user names, scroll or send a click or context menu event to a revalidated highlight. |
+| `scripting` | Inject the packaged bar and page reader in the active, enabled document. Discover same-document WebMCP tools and invoke a selected tool on explicit confirmation. Read eligible labels, highlight a result, follow an eligible link or extract text for search when enabled. On explicit commands, read form fields and fill in the ones the user names, scroll or send a click or context menu event to a revalidated highlight. |
 | `sidePanel` | Let the user inspect matches, commands, indexed pages and skipped links, manage the map and index, adjust the speech delay and choose optional AI matching while viewing the page. |
 | `storage` | Keep temporary access, maps, search indexes and settings in extension session storage. Store the exact origins and display choices users ask Tiny to remember in extension-local storage. The optional seven-day index uses local IndexedDB. |
 | `offscreen` | Keep the user-started microphone session and bundled speech and search workers running while the popup and Debug panel are closed. Tiny uses the USER_MEDIA and WORKERS reasons. It stops capture when the turn ends or the active tab changes. |

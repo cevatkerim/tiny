@@ -17,6 +17,9 @@ server.listen(port, '127.0.0.1', () => {
   const address = 'http://127.0.0.1:' + server.address().port;
   console.log('Meridian news   ' + address + '/');
   console.log('Studio Help     ' + address + '/help');
-  if (embedded) console.log('Tiny timing     ' + address + '/?debug=1');
+  if (embedded) {
+    console.log('CMC Cinemas     ' + address + '/cinema/');
+    console.log('Tiny timing     ' + address + '/?debug=1');
+  }
   else console.log('Action checks   ' + address + '/checks');
 });

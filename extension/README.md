@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.5
+# Tiny Assistant browser extension 0.9.6
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -54,7 +54,7 @@ The following walkthrough uses Chrome. Firefox and Safari run local search in a 
 
 ### Try Kev in Safari
 
-Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.5 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
+Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.6 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
 
 1. Enable Tiny on [Meridian without the embedded bar](https://tiny-guide-reading-room.k-324.workers.dev/). Leave OpenRouter disconnected and **Search by meaning** off for this test.
 2. Open **Debug → Commands**. With **Use Kev** checked, type **“Search”**. The direct match should highlight Search without loading Kev.
@@ -165,6 +165,17 @@ The service worker follows the active tab in the focused window. Switching tabs 
 
 Tiny rechecks the page and target before acting. If the feed updates while you review a link, Tiny can still open the original, unchanged link. If the site replaces the target, ask again. Chrome internal pages, restricted viewers, frames, shadow roots and some scripted controls may be unavailable.
 
+### Use a site's WebMCP tools
+
+In 0.9.6, a wrench appears when a site you enabled registers tools with a compatible browser. Select it or say **“Site tools”**. Choose a tool, check the host, read the description, edit the arguments and press **Run tool**. You can also type a tool name such as `film_details` or say “Use film details.” A website can optionally supply matching phrases that prefill the review form.
+
+[Try the CMC Cinemas demo](../examples/cinema/README.md) with experimental WebMCP enabled. Standard Chrome extension support starts at 116. The tool feature additionally requires the experimental `document.modelContext.getTools()` and `executeTool()` APIs. Without them, page search and navigation continue to work.
+
+- Tiny uses top-document tools from the active site. It ignores tools in other frames, duplicate names and definitions outside its size limits. Up to 32 tools are listed. The editor supports up to 12 flat string, number, integer, boolean and enum fields. Some schemas, including nested inputs, are unavailable.
+- The site defines its own descriptions, constraints and behavior. Treat tool output as site content. Keep passwords, tokens and sensitive data out of the editor. Only run tools on sites you trust. A tool can send data to a server or change your account.
+- Only a deliberate press of **Run tool** invokes a tool. Tiny checks active-site access and the definition again first. Closing the panel cancels waiting. An action the site already started may still complete. Check the site before retrying.
+- The panel keeps tool inputs and results out of Tiny’s provider requests, Debug log and saved indexes. Text the site displays on its own page can be discovered like other visible content. Unmatched commands follow the normal matching settings.
+
 ### Fill in a form
 
 Say or type these in English, or in your [spoken language](#form-commands-in-other-languages). Tiny names the focused field above the bar and adds a faint yellow glow to each field it fills.
@@ -196,7 +207,7 @@ The [vocabulary](../engine/form-words.js) has had no review by native speakers. 
 
 ### Browsing commands
 
-Say or type these commands in the 0.9.5 extension test builds. They also work in German, French, Spanish, Italian and Turkish when that is the spoken language. [See the other languages](#browsing-commands-in-other-languages). A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
+Say or type these commands in the 0.9.6 extension test builds. They also work in German, French, Spanish, Italian and Turkish when that is the spoken language. [See the other languages](#browsing-commands-in-other-languages). A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
 
 | Command | What happens |
 | --- | --- |

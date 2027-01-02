@@ -46,6 +46,12 @@ Start with the Standard edition for **desktop Chrome 116 or later**. It includes
 
 Prefer typing? Select the keyboard icon in the bar. If you see two bars on the demo, [use this copy without the widget](https://tiny-guide-reading-room.k-324.workers.dev/) and enable the extension there.
 
+### Try WebMCP in the 0.9.6 test build
+
+Ask [CMC Cinemas](https://cevatkerim.github.io/tiny/) for **“Two seats after 8 PM.”** Tiny shows the cinema’s tool and the requested time and group size. Choose **Run tool** to check availability. Ask about a film or prepare a visit. Only the visitor can save the plan.
+
+This example requires a [local extension build](#development) and a Chromium browser with experimental WebMCP enabled. The sample site registers its own tools. [Learn how to expose a tool on your site](examples/cinema/README.md#how-to-expose-a-tool).
+
 ### What can I say?
 
 Try these in the extension. The sample news widget focuses on finding articles and controls.
@@ -63,7 +69,7 @@ Tiny skips password fields and never submits forms. See [browsing commands](exte
 
 ### Firefox and Safari
 
-The [Firefox 140+ and Safari 18.4+ builds](extension/README.md#firefox-and-safari) are unsigned, temporary desktop builds. Safari requires macOS. The v0.9.5 changes are untested in those browsers. For voice, choose **Start speaking** in the separate window.
+The [Firefox 140+ and Safari 18.4+ builds](extension/README.md#firefox-and-safari) are unsigned, temporary desktop builds. Safari requires macOS. The 0.9.6 changes are untested in those browsers. For voice, choose **Start speaking** in the separate window.
 
 ## Privacy
 
