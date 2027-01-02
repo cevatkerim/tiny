@@ -1,6 +1,6 @@
 # Tiny Assistant · Chrome Web Store listing
 
-Use the Standard package for desktop Chrome 116 or later. This copy is for version 0.9.2.
+Use the Standard package for desktop Chrome 116 or later. This copy is for version 0.9.5.
 
 ## Listing fields
 
@@ -28,14 +28,16 @@ You control what Tiny remembers.
 
 • Enable Tiny from the toolbar on a site you trust. Uncheck Remember this site first for a single tab, or approve site access to bring the bar back on future visits.
 
-• Choose English, Russian or Ukrainian under Spoken language. Optional Auto-detect checks each command locally and uses your chosen fallback if unsure. Pick a fixed language for short commands. For best results, say the words on the page. Semantic search works best in English. Tiny does not translate.
+• Choose from 73 languages under Spoken language. English, Russian and Ukrainian are built in. Others download once from Hugging Face after you agree. Optional Auto-detect chooses between the built-in three on your device and uses your chosen fallback if unsure. Pick a fixed language for short commands. For best results, say the words on the page. Semantic search works best in English. Tiny does not translate.
 • Choose Talk to Tiny to start a voice command. You can type instead. Keep sensitive information out of commands because websites may observe keystrokes.
 
 • Keep index for 7 days saves titles, paths and numeric search vectors in your browser. You can clear the index at any time.
 
 • Prefetch linked pages is optional and starts off. It requests eligible pages from the same site without cookies so you can search inside them before opening them. Sites see these requests. Checks can miss action links, so use this only on trusted sites.
 
-Tiny highlights matches for you to review. An explicit command such as “Open Products” can go directly to a unique matching navigation link. Tiny does not fill in forms or press arbitrary buttons.
+Tiny highlights matches for you to review. “Open Products” can go directly to a unique, eligible same-site navigation link. After checking a highlight, say or type “Click it” within 20 seconds to activate an eligible target once. “Right click” requests a custom site menu. Sites can ignore these commands or respond by changing data.
+
+Try “Go back”, “Go forward”, “Reload”, “Zoom in”, “Reset zoom” or “Scroll down” in English, or the same commands in German, French, Spanish, Italian or Turkish. “Take a screenshot” shows the visible part of the tab and can include private details. Review the image locally and choose Save PNG or Close. Tiny never uploads or automatically saves the image.
 
 Optional AI matching uses your own OpenRouter key. When connected, OpenRouter can receive your command text and up to 32 short visible labels per request. Provider charges may apply. Audio stays on your device.
 

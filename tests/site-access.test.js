@@ -8,7 +8,7 @@ const b = a + ':8443';
 const tab = (url, id = 1) => ({ id, windowId: 1, url });
 
 test('existing and invalid site settings keep speech in manual English', () => {
-  for (const prior of [{}, { language: 'tr', autoDetect: 'false' }, { language: 'constructor' },
+  for (const prior of [{}, { language: 'xx', autoDetect: 'false' }, { language: 'constructor' },
     { language: ['ru'], autoDetect: 1 }, { language: 'auto' }]) {
     assert.equal(preferences(prior).language, 'en');
     assert.equal(preferences(prior).autoDetect, false);

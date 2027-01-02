@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Screenshot preview · Tiny Assistant</title>
+  <link rel="stylesheet" href="screenshot.css">
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icon128.png" width="40" height="40" alt="Tiny Assistant">
+      <div>
+        <h1>Screenshot preview</h1>
+        <p id="status" role="status">Preparing preview…</p>
+      </div>
+      <div class="actions">
+        <button id="close" type="button">Close</button>
+        <a id="save" download="Tiny-screenshot.png" hidden>Save PNG</a>
+      </div>
+    </header>
+    <canvas hidden role="img" aria-label="Screenshot of the visible area of the tab"></canvas>
+    <p id="privacy" hidden>This preview stays on your device. Close the tab to discard it.</p>
+  </main>
+  <script src="screenshot.js"></script>
+</body>
+</html>

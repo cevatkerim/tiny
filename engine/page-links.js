@@ -59,7 +59,7 @@ function normalized(value) {
   return words(value.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu, '')).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-function actionLabel(value) {
+export function actionLabel(value) {
   return value.split(/[|·:;!?–—\n]/).some(part => {
     const text = normalized(part);
     if (/^(?:how (?:to|do|can|should)|what|why|when|learn how|a guide to|guide to|understanding)\b/.test(text)) return false;

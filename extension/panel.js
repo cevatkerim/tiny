@@ -88,7 +88,7 @@ function browse(s) {
     items.forEach(({ item, linked, body, kind }, index) => {
       const type = linked ? 'Linked page' : body ? (kind === 'page' ? 'Page text' : 'Article text') : 'Headline & preview';
       const subtitle = indexed ? type + (item.savedPath ? ' · Saved' : ' · On this page') :
-        item.caption ? (item.toolbar ? 'Toolbar' : 'Control') + ' · highlight only' :
+        item.caption ? (item.toolbar ? 'Toolbar' : 'Control') + (item.native ? ' · local label' : ' · highlight only') :
         item.kind + (item.current ? ' · Here' : '');
       row(kind || item.kind, item.name, subtitle, () => send('inspect', { index, indexed, name: item.name }));
       if (s.selected && s.selected === item.id) list.lastChild.classList.add('active');
@@ -222,6 +222,7 @@ function render(s) {
   $('.model').textContent = s.model || 'Local mode';
   $('.kev').hidden = !s.active || !import.meta.env.KEV || s.online;
   $('.kev input').checked = !!s.kev;
+  $('.kev input').disabled = s.mode !== 'idle';
   $('#now span').textContent = s.items?.length ?? '';
   $('#map span').textContent = s.map?.pages.length ?? '';
   $('#index span').textContent = s.count ?? '';

@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.2
+# Tiny Assistant browser extension 0.9.5
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -37,13 +37,13 @@ Download and extract the full ZIP for the same edition. Close Debug and the popu
 
 ## Firefox and Safari
 
-These are unsigned desktop test builds. Both include TinyASR and MiniLM. The Kev edition is Chrome-only. Use an ordinary browsing window. Both builds disable private browsing.
+These unsigned desktop test builds include TinyASR and MiniLM. Safari also offers an experimental [Kev edition](#try-kev-in-safari). Use an ordinary browsing window. Private browsing is disabled.
 
 - **Firefox 140 or later** — Extract `Tiny-Assistant-Firefox.zip` or run `npm run build:firefox`. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, then select `manifest.json` in the extracted folder or `dist/extension-firefox/`. [Firefox removes temporary add-ons on restart](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). This build has local matching only, with no OpenRouter connection or API key setting.
 - **Safari 18.4 or later on macOS** — [Download the Safari ZIP](https://github.com/cevatkerim/tiny/releases/latest/download/Tiny-Assistant-Safari.zip). Temporary testing needs no Xcode or Apple Developer Program membership.
   1. In **Safari → Settings → Advanced**, enable **Show features for web developers**.
   2. In **Settings → Developer**, choose **Add Temporary Extension…** and authenticate if prompted.
-  3. Select `Tiny-Assistant-Safari.zip`. If Safari already unzipped it, select the folder containing `manifest.json`. For a local build, run `npm run build:safari` and select `dist/extension-safari/`.
+  3. Select `Tiny-Assistant-Safari.zip` or `Tiny-Assistant-Safari-Kev.zip`. If Safari already unzipped it, select the folder containing `manifest.json`. For a local build, select `dist/extension-safari/` or `dist/extension-safari-kev/`.
   4. Check **Settings → Extensions → Temporary** to enable or reload Tiny. [Safari removes the extension after 24 hours or when you quit Safari](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension#Temporarily-install-a-web-extension-folder-in-macOS-Safari), whichever comes first.
 
 Open a website and select the Tiny Assistant toolbar icon. Turn on **Enable on this site**. Uncheck **Remember this site** for one-tab access. Site permissions and saved indexes can expire when the browser removes a temporary extension.
@@ -51,6 +51,18 @@ Open a website and select the Tiny Assistant toolbar icon. Turn on **Enable on t
 **Open debug panel** opens a separate window. **Talk to Tiny** opens a voice window showing the target host. Choose **Start speaking**, allow the microphone, then pause or choose **Finish**. The command applies only to the same active document. Cancel or close the voice window to stop recording. Browser or system microphone restrictions can prevent voice capture. The keyboard button works without microphone access.
 
 The following walkthrough uses Chrome. Firefox and Safari run local search in a nonpersistent event page, so the browser can suspend it between commands. Reopen Debug to reconnect after suspension.
+
+### Try Kev in Safari
+
+Disable other Tiny editions before testing **Tiny Assistant · Kev**. Build the v0.9.5 test package with `npm run package:safari-kev` and select `portable/Tiny-Assistant-Safari-Kev.zip` (about 370 MiB) in the temporary installation steps above. The standard Safari ZIP excludes Kev.
+
+1. Enable Tiny on [Meridian without the embedded bar](https://tiny-guide-reading-room.k-324.workers.dev/). Leave OpenRouter disconnected and **Search by meaning** off for this test.
+2. Open **Debug → Commands**. With **Use Kev** checked, type **“Search”**. The direct match should highlight Search without loading Kev.
+3. Type **“I want to look up keywords”** twice. Both should highlight Search without opening it. Look for **Kev evaluated** and the **Kev shortlist**. Check for zero provider calls. Use **Talk to Tiny → Start speaking** to repeat the test by voice.
+4. Record the Mac model, macOS and Safari versions. Compare **Load Kev**, **Kev · on device** and total latency between the first and second requests. For voice, also record the silence delay and ASR finish time. Check microphone prompts, cancellation and memory use.
+5. Close Debug and retry after idle. Turn off **Use Kev**, close Debug and verify it stays off after background suspension in the same browser session. Try the [web app toolbar checks](#test-a-web-app-toolbar) by voice and keyboard without refreshing. Share timings and outcomes only, omitting private labels and screenshots.
+
+The bundled Kev 0.6B model runs in a local WebAssembly worker. Without cross-origin isolation it uses one thread. The first decision can take tens of seconds, including after Safari suspends the background page. Turn off **Use Kev** to release the worker. [WebKit measurements](../engine/jev-options.md#what-we-measured) use simulated extension APIs. Native macOS testing is pending.
 
 ## Web app navigation
 
@@ -61,10 +73,14 @@ Tiny checks the current page again on each command. A matching control name take
 | “Notifications” or “Show me the Notifications tab” | Tiny highlights the control. Choose **Open link** to follow an eligible destination. For repeated matches, use the arrows to check the other controls. |
 | “Where can I see my messages?” | Tiny looks for **Messages**, **Messaging** or **Inbox**. A toolbar takes priority over a floating chat launcher with the same label. |
 | “Where can I see my notifications?” | Tiny checks the toolbar for **Notifications** or **Alerts**, including captions below icons and unread badges. |
-| “Open Notifications” | Tiny follows a unique, eligible same-site navigation link with that name. Buttons and tabs implemented with JavaScript alone require a click from you. |
+| “Open Notifications” | Tiny follows a unique, eligible same-site navigation link with that name. For a highlighted button or tab, review it first, then try “Click it.” |
 | “My posts” or “Where can I see my posts?” | Tiny looks for the whole label, including **My**, on the current page. It can outline a visible filter without applying it. |
 | “Where can I find my invoices?” | Tiny highlights the **Invoices** control on the current page, even with no pages in the search index. |
 | “Find an article about notifications” | Tiny searches headlines and, if enabled, indexed content. |
+| “Politics” | On a news page, Tiny prefers a single visible, verified Politics navigation link over stories from that section. Check for **Open link** before saying “Click it”. |
+| “Highlight the Politics link” or “Find an article about politics” | Ask for the link to target the menu, or for an article to browse stories. **Open article** identifies a story result. |
+
+If Tiny hears only a hesitation or an unfinished phrase such as “Um, let me…” and finds no matching control, it clears the highlight and asks you to repeat the label. Check **Debug → Commands** for the transcript or type the label in the bar.
 
 ### Test a web app toolbar
 
@@ -81,7 +97,7 @@ To test a route change, ask for **Messages**, click the highlighted **Messaging*
   <img src="../docs/images/controls-skipped.png" width="300" alt="Skipped controls showing disabled, external and private entries">
 </p>
 
-Tiny checks short captions, explicitly associated static labels, icon descriptions and common unread counters. When an app has both a primary **Messaging** link and a floating **Messages** button, a destination query prefers the visible toolbar. The **Page** tab marks controls recovered only by this scan as **highlight only**. Click the control yourself to continue. Only an explicit navigation command naming a unique, eligible destination can open it directly.
+Tiny checks short captions, explicitly associated static labels, icon descriptions and common unread counters. When an app has both a primary **Messaging** link and a floating **Messages** button, a destination query prefers the visible toolbar. In **Debug → Page**, **local label** means Tiny found the visible name inside a native link or button. Check the outline, then try “Click it”. For **highlight only**, use the site control yourself. Only an explicit navigation command naming a unique, eligible destination can open it directly.
 
 The control index lives in memory for the active document. It covers the main page, open shadow roots and accessible same-origin frames. Cross-origin frames, closed shadow roots, protected regions, covered controls and unmounted items can be unavailable. A bounded scan prioritizes navigation and reports when it reaches its limit. The scan time in **Controls** covers the control pass alone. Tiny refreshes on each new command and watches for changes while the Controls view is idle. Choose **Rescan page** after a layout change or to replace a snapshot you are inspecting.
 
@@ -95,9 +111,28 @@ The bar shares the page's document. A site can remove or cover it, move focus or
 
 ## Spoken language
 
-Enable the site, then open the toolbar popup or the gear on the bar. Under **Spoken language**, choose **English** (default), **Russian**, **Ukrainian** or **Auto-detect**. The choice applies to your next voice command. **Remember this site** keeps it for future visits to that origin.
+Enable the site, then open the toolbar popup or the gear on the bar. Under **Spoken language**, choose a language. **English** (default), **Russian**, **Ukrainian** and **Auto-detect** are built in. Everything under **Download on first use** comes from [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR): 73 languages in total, some with a choice of script or dialect. The choice applies to your next voice command. **Remember this site** keeps it for future visits to that origin.
 
 <img src="../docs/images/spoken-language.png" width="328" alt="Tiny Assistant with Auto-detect selected and English as the fallback language">
+
+### Download a language
+
+The first time you choose **Talk to Tiny** in a new language, Tiny shows the size (30 to 40 MB) and waits for you to choose **Download**, or **Download & speak** in the Firefox and Safari voice window. Related languages share a file, so Spanish also brings Italian and Portuguese. Tiny fetches a [pinned version from Hugging Face](../engine/languages.js), checks its SHA-256 digest and keeps it in the extension’s storage. Your speech is still processed on your device. To remove the files, open the toolbar popup and choose **Delete downloaded languages**. If the browser clears them, Tiny asks again.
+
+### What works in each language
+
+| Feature | Support |
+| --- | --- |
+| Say a label or words from a headline | Every language, including scripts without spaces such as Chinese, Japanese and Thai. Words must match the page. Small differences in word endings are accepted. |
+| Requests such as “Busca el artículo sobre…” or “Ayarlar'ı aç” | Common phrases in [about 40 languages](../engine/phrases.js). They highlight a match. In other languages, say the label or topic alone. |
+| [Filling in a form](#fill-in-a-form) | English and 41 more languages, listed below. |
+| Opening links, clicking, scrolling and other [browsing commands](#browsing-commands) | English, German, French, Spanish, Italian and Turkish. |
+| Search by meaning, Kev and intent matching | Work best in English. |
+| Auto-detect | English, Russian and Ukrainian only. |
+
+Recognition quality varies. See the [TinyASR benchmark](https://dkaraush.github.io/tinyasr/benchmark.html) for your language.
+
+### Auto-detect
 
 For short commands like “Search”, pick a fixed language. For **Auto-detect**, set **If unsure, use** to the language you speak most often. Tiny starts with that language and checks the speech on your device. If the detector picks another language, Tiny transcribes the audio again and replaces the draft. It uses one language per command. Short or noisy speech can lead to a wrong guess.
 
@@ -128,7 +163,74 @@ The service worker follows the active tab in the focused window. Switching tabs 
 - **Type.** Use this on trusted sites. The host page may observe keystrokes, so keep secrets out of typed commands. Select the keyboard icon, enter a command and press **Enter**. Try “Highlight search” or “Where is pricing?” With the bar focused, **Esc** closes the current view, cancels a command, dismisses a result or minimizes the bar.
 - **Navigate.** Try “Find an article about cars.” Use the arrows or say “Next article” to review matches. Confirm with **Open article**, **Open page** or **Open link**. An explicit command such as “Open Products” can go directly to a unique, eligible same-site navigation link with that exact name. Model choices alone only highlight results.
 
-Tiny rechecks the page and target before acting. It never submits forms, types into the site or clicks arbitrary buttons. Chrome internal pages, restricted viewers, frames, shadow roots and some scripted controls may be unavailable.
+Tiny rechecks the page and target before acting. If the feed updates while you review a link, Tiny can still open the original, unchanged link. If the site replaces the target, ask again. Chrome internal pages, restricted viewers, frames, shadow roots and some scripted controls may be unavailable.
+
+### Fill in a form
+
+Say or type these in English, or in your [spoken language](#form-commands-in-other-languages). Tiny names the focused field above the bar and adds a faint yellow glow to each field it fills.
+
+| What you say | What happens |
+| --- | --- |
+| “Text input should be Jack” or “Enter Jack as first name” | Tiny fills the field with that label. “Surname” also finds **Last name**. For other wording, it compares meanings with the bundled MiniLM model. |
+| “Next field should be …”, “Next one is New York” | Tiny continues from the focused field. Clicking a field yourself moves the starting point. |
+| “From the first dropdown, select two” | “First”, “next”, “previous” and “last” work with field, dropdown, checkbox, date field and other types. |
+| “Pick January 31, 2027 from the next date field” | Tiny uses the date format the field asks for. |
+| “Let’s fill the form. First name is Kerim. Last name is Ryan. My phone number 456 55 00 and I’m a male” | Tiny fills every part it can place and tells you about the rest. |
+| “Focus on Message field. Dictate …” | Everything after **Dictate** is added to the field. |
+| “Check …”, “Uncheck …”, “Clear first name” | Change a checkbox or empty a text field. |
+
+After “let’s fill the form”, “focus on” or “dictate”, Tiny waits 2.4 seconds before it ends the turn. Select **Finish now** to end it sooner.
+
+Tiny never fills in or reads a password field, never chooses a file and never submits the form. It can read what other fields already contain to work out what they are for. That happens on your device. The command log shows field names only for recognized form commands. Custom dropdowns without a native field, closed shadow roots and cross-origin frames aren’t supported. Check the values before you submit.
+
+#### Form commands in other languages
+
+Choose the language under **Spoken language**, then say the same things in it: “Vorname ist Jörg”, “Sonraki alan İzmir olsun” or “次の日付フィールドで2027年1月31日を選択して”. English form commands keep working too. Tiny’s own messages stay in English.
+
+- **Supported:** Arabic, Azerbaijani, Bengali, Belarusian, Bosnian, Bulgarian, Cantonese, Chinese, Croatian, Czech, Danish, Dutch, Finnish, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Macedonian, Malay, Norwegian, Persian, Polish, Portuguese, Romanian, Russian, Serbian, Slovak, Slovenian, Spanish, Swedish, Thai, Turkish, Ukrainian, Urdu and Vietnamese.
+- **Not yet:** every other spoken language. For those, type the command in English or switch **Spoken language** to English.
+- **Labels:** Tiny matches the words on the page and about 20 common labels, such as first name or city, between your language and English. Matching other labels by meaning works best in English.
+- **Auto-detect** uses the language it detected.
+
+The [vocabulary](../engine/form-words.js) has had no review by native speakers. Corrections are welcome.
+
+### Browsing commands
+
+Say or type these commands in the 0.9.5 extension test builds. They also work in German, French, Spanish, Italian and Turkish when that is the spoken language. [See the other languages](#browsing-commands-in-other-languages). A page label or model prediction alone cannot trigger them. The embedded widget does not offer these commands.
+
+| Command | What happens |
+| --- | --- |
+| “Click” or “Click it” | Tiny follows an eligible same-site link or sends a synthetic click to an eligible button, tab or menu item. |
+| “Right click” | Tiny sends a `contextmenu` event to the highlighted control. This can open a custom site menu. It cannot open the browser’s native menu. |
+| “Scroll down”, “Scroll up”, “Scroll to top” or “Scroll to bottom” | Tiny scrolls the page or a scrollable panel. |
+| “Back”, “Go back”, “Forward” or “Go forward” | Request one step in the active tab’s history. At either end the browser can leave the page unchanged. |
+| “Reload” or “Refresh the page” | Reload the active tab. Save any edits first. |
+| “Zoom in” or “Zoom out” | Move one step on the browser’s zoom scale. |
+| “Zoom to 150%” or “Zoom to 150 percent” | Request a specific zoom from 30% to 500%. Tiny reports the browser’s actual zoom. |
+| “Reset zoom” or “Zoom back to normal” | Ask for the browser default. Use “Zoom to 100%” to request exactly 100%. |
+| “Take a screenshot” | A local extension preview shows the visible part of the active tab. Choose **Save PNG** or **Close**. Nothing saves automatically. |
+
+These commands skip Kev and cloud matching. Speak one command at a time. If Tiny misses a short word, try “Please go back” or “Please zoom in”. If the site has a button named **Back**, use “Highlight Back” to find that button. To try browser navigation, visit two pages on the same enabled site, then try “Go back” and “Go forward”. Leaving the site can end the temporary grant. Tiny does not read the tab’s history or enable itself on other sites.
+
+Chrome uses [per-tab zoom](https://developer.chrome.com/docs/extensions/reference/api/tabs#type-ZoomSettingsScope). Firefox and Safari apply their own zoom preferences, which may affect other tabs on the same site. If a browser or another extension controls zoom, use the browser’s zoom menu.
+
+**Check the highlight before clicking.** Try “Highlight Search” on Meridian, then “Click it” while the gold outline is visible. Each highlight allows one click or right click within 20 seconds. Tiny checks the original element, its label and any destination again. A changed, covered or hidden target needs a new highlight. For plain text, conflicting labels, fields, forms, unverified links or controls that could change data, the bar explains why Tiny stopped. Sites can ignore synthetic events or use them to change data. Use these commands only on sites you trust.
+
+#### Browsing commands in other languages
+
+Choose the language under **Spoken language** first. Everyday phrasings work, including polite questions and text typed without accents. English commands keep working too.
+
+| | Scroll | Find a control, then click it | Open a link |
+| --- | --- | --- | --- |
+| German | “Scrolle nach unten” | “Klicke auf Messaging”, then “Klick” | “Öffne Messaging” |
+| French | “Fais défiler vers le bas” | “Clique sur Messaging”, then “Clique” | “Ouvre Messaging” |
+| Spanish | “Desplázate hacia abajo” | “Haz clic en Messaging”, then “Haz clic” | “Abre Messaging” |
+| Italian | “Scorri verso il basso” | “Clicca su Messaging”, then “Clicca” | “Apri Messaging” |
+| Turkish | “Sayfayı aşağı kaydır” | “Messaging'e tıkla”, then “Tıkla” | “Messaging'i aç” |
+
+As in English, naming a control only highlights it. Say “Klick”, “Tıkla” and so on to click the highlight. TinyASR can misspell a name from another language, such as “Mesai” for **Messaging** in Turkish. If exactly one visible label is close, Tiny highlights it as a **Possible match**. Check it before you click. Recognition of single short words is less reliable, so try “Geh bitte zurück” if “Zurück” is missed. The words are in [browsing-languages.js](../engine/browsing-languages.js). No native speaker has reviewed them yet.
+
+**Screenshots can include private details**, even in areas excluded from search. Tiny uses its existing temporary tab access (`activeTab`). If the browser denies capture, click Tiny’s toolbar icon on that tab and retry. No extra permissions are requested.
 
 ## Search inside unopened pages
 
@@ -161,6 +263,7 @@ The Kev edition has a **Use Kev** switch. To try optional paid matching, open **
 
 - **Saved sites.** A remembered origin and its three display choices live in extension-local storage until you turn off remembering or revoke access. Chrome manages the host grant. The list is local to this browser profile.
 - **Session.** Restarting Chrome or reloading the extension clears temporary access, temporary display preferences, prefetch permission, maps and session indexes. A map holds up to 20 routes with 32 labels each. Debug keeps the latest 50 commands in memory until cleared or the tab or site changes. Tiny discards audio after recognition.
+- **Screenshots.** Tiny keeps the image in the local preview, out of Debug logs and persistent extension storage. It never sends the image to the website, a model or a provider. Delete any PNG you save from your device separately.
 - **Search.** Tiny keeps up to six site indexes, each with up to 160 pages. Entries include titles, paths, source flags, content fingerprints and compact numeric embeddings. Tiny discards raw passages after encoding. These records can reveal reading interests.
 - **Optional saved copy.** Turn on **Keep index for 7 days** in the popup or **Debug → Index**. Tiny saves this site’s index in the extension’s local IndexedDB. It expires seven days after the last write and is pruned on the next cache access. After a restart, activating the site restores search from an unexpired copy. **Prefetch stays off** until you enable it again. Persistent caching is unavailable in Incognito.
 - **Erase data.** Switching off **Keep index for 7 days** deletes the saved copy while keeping session search active. **Turn off & clear** removes both copies. Disabling the bar alone leaves saved data in place. Clear the index and map before changing accounts on a shared device.
@@ -185,23 +288,34 @@ npm ci --prefix extension/kev --ignore-scripts
 npm test
 npm run release:prepare
 npm run test:languages
+npm run test:packs
+npm run test:extension-languages
 npm run test:extension
 npm run test:kev
 ```
 
-Run `release:prepare` in a Git checkout. It creates `dist/extension/`, `dist/extension-kev/`, `dist/extension-firefox/` and `dist/extension-safari/`. All four ZIPs, the Firefox source archive, [store materials](../docs/store/SUBMISSION.md) and `SHA256SUMS.txt` go to `portable/`. The build verifies pinned model files and license notices and caches them under `portable/kev-cache/`. The [release check](../scripts/check-release.js) tests each package and checks its version, models and notices. Publishing is a separate step.
+Run `release:prepare` in a Git checkout. It creates `dist/extension/`, `dist/extension-kev/`, `dist/extension-firefox/`, `dist/extension-safari/` and `dist/extension-safari-kev/`. All five ZIPs, the Firefox source archive, [store materials](../docs/store/SUBMISSION.md) and `SHA256SUMS.txt` go to `portable/`. The build verifies pinned model files and license notices and caches them under `portable/kev-cache/`. The [release check](../scripts/check-release.js) tests each package and checks its version, models and notices. Publishing is a separate step.
 
 The [browser fixture](../tests/extension-fixture.js) simulates Chrome grants and a microphone, runs local models and mocks OpenRouter. Also check the native toolbar, permission prompts, tab changes and site changes in desktop Chrome.
 
+`npm run test:packs` downloads every language pack (about 1.3 GB) and short [FLEURS](https://huggingface.co/datasets/google/fleurs) recordings to `portable/language-packs/`, then transcribes them with the packaged recognizer. Name a pack to check only that one, such as `npm run test:packs en-es-it-pt`. That pack is enough for `npm run test:extension-languages`, which covers consent, a damaged download, a Spanish voice command, reuse and removal.
+
+Run `npm run test:actions` for the browsing command checks [in English](../tests/extension-actions.js) and [other languages](../tests/extension-commands.js). With `CHROME_BIN` pointing to a full Chromium build supporting `Extensions.triggerAction`, `npm run test:native-actions` loads the extension in a disposable profile. The test checks the actual toolbar grant, keyboard input, in-app history, reload, per-tab zoom, click and menu events, scrolling, screenshot pixels and PNG download on a synthetic page. Only the test browser enables extension debugging.
+
+Use `EXTENSION_DIR=dist/extension-kev npm run test:native-actions` for the Kev edition. This also runs “I want to look up keywords” on a local copy of Meridian and checks that Search opens only after “Click it”.
+
 ### Test Firefox and Safari builds
 
-After installing the dependencies above, run these commands to create the two archives in `portable/` and test their contents.
+After installing the dependencies above, run these commands to create the three archives in `portable/` and test their contents.
 
 ```sh
 npm run package:firefox
 npm run package:safari
+npm run package:safari-kev
 npx playwright-core install firefox webkit
 npm run test:portable-extension
+npm run test:actions -- firefox
+npm run test:safari-kev
 ```
 
 The [portable extension tests](../tests/portable-extension.js) run packaged scripts and workers in Playwright’s Firefox and WebKit engines. They simulate WebExtension APIs and feed recorded audio to the AudioWorklet. Firefox needs a working audio backend. Also test the native browser toolbar, permission prompts, extension windows and microphone using the temporary installation steps above. WebKit on Linux does not validate the macOS Safari extension host.

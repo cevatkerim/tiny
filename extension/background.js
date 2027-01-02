@@ -1,6 +1,8 @@
 import { displayKey, siteAccess, sessionStorageFor } from './site-access.js';
 import { speechSettings } from '../engine/languages.js';
 import { bindBroker } from './bridge.js';
+import { captureTab, takePreview } from './capture-tab.js';
+import { tabAction } from './tab-actions.js';
 
 // No blanket site access. A temporary grant or a saved site plus Chrome's
 // matching optional host permission is required for the active document.
@@ -24,13 +26,13 @@ async function toolWindow(windowId) {
   const key = toolKey(windowId);
   return (await store.get(key))[key];
 }
-async function openTool(name, site, documentId) {
+async function openTool(name, site, documentId, voiceKey) {
   if (!site || opening) return;
   opening = (async () => {
     const popup = await chrome.windows.create({ type: 'popup', url: url(name),
       width: 430, height: documentId ? 440 : 760 });
     const tool = { windowId: site.windowId };
-    if (documentId) Object.assign(tool, { tabId: site.tabId, documentId, until: Date.now() + 180000 });
+    if (documentId) Object.assign(tool, { tabId: site.tabId, documentId, voiceKey, until: Date.now() + 180000 });
     await store.set({ [toolKey(popup.id)]: tool });
   })();
   try { await opening; } finally { opening = null; }
@@ -135,11 +137,22 @@ async function fromController(msg) {
     // script to tear down without requiring permission for a fresh injection.
     return draw(tabId, documentId, { release: true, token: request.token });
   }
-  if (msg.op === 'page' && ['cancelRead','pauseIndex','clear'].includes(request.op)) {
+  if (msg.op === 'page' && ['cancelRead','pauseIndex','clear','unmask'].includes(request.op)) {
     // Cleanup must work even after the tab is no longer active.
   } else {
     const site = await active();
     if (!site || site.tabId !== tabId || site.href !== (request?.href ?? msg.href)) return;
+    if (msg.windowId !== undefined && msg.windowId !== site.windowId) return;
+    if (msg.op === 'tabAction') {
+      const { token, href, windowId, action } = msg;
+      return tabAction(chrome.tabs, tabId, action, () => fromController({ op: 'page', tabId, documentId, windowId,
+        request: { op: 'tabReady', token, href } }).catch(() => false), !import.meta.env.EVENT_PAGE);
+    }
+    if (msg.op === 'capture') {
+      const { token, href, key, windowId } = msg;
+      return captureTab(site, () => fromController({ op: 'page', tabId, documentId, windowId,
+        request: { op: 'captureReady', token, href, key } }).catch(() => false));
+    }
   }
   if (msg.op === 'inject') {
     const [frame] = await chrome.scripting.executeScript({
@@ -177,12 +190,13 @@ async function configure(msg, debug = false) {
 
 async function route(msg, sender) {
   if (sender.id !== chrome.runtime.id) return;
+  if (msg.op === 'preview') return takePreview(sender, msg.key);
   if (!import.meta.env.EVENT_PAGE && sender.url === url('controller.html')) return fromController(msg);
   if (import.meta.env.EVENT_PAGE && sender.url === url('voice.html') && sender.tab) {
     const tool = await toolWindow(sender.tab.windowId);
     const site = await active();
-    if (!tool?.documentId || tool.until < Date.now() || tool.tabId !== site?.tabId ||
-        tool.documentId !== await topFrame(tool.tabId, { identify: true })) return;
+    if (!tool?.documentId || !tool.voiceKey || tool.until < Date.now() || tool.tabId !== site?.tabId ||
+        tool.documentId !== await topFrame(tool.tabId, { identify: true, voiceKey: tool.voiceKey })) return;
     if (msg.op === 'voice') {
       await pending;
       const key = displayKey(site.origin);
@@ -220,7 +234,7 @@ async function route(msg, sender) {
     if (!documentId || documentId !== await topFrame(site.tabId, { identify: true })) return;
     if (msg.op === 'debug') return openTool('panel.html', site);
     if (msg.op === 'overlay' && msg.action === 'talk') {
-      await openTool('voice.html', site, documentId);
+      await openTool('voice.html', site, documentId, msg.value);
       return true;
     }
     if (msg.action === 'speech') return;

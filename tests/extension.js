@@ -175,7 +175,7 @@ try {
   await settings.locator('#language').selectOption('ru');
   await reveal();
   await bar('.gear').click();
-  await bar('#language').press('End');
+  await bar('#language').press('a');
   await settings.locator('#fallback').waitFor();
   assert.equal(await settings.locator('#fallback').inputValue(), 'ru');
   await bar('.options .close').click();

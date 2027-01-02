@@ -16,7 +16,7 @@ async function checksum(file) {
   hashes.push(digest.digest('hex') + '  ' + file.slice('portable/'.length));
 }
 
-for (const edition of ['Chrome', 'Kev', 'Firefox', 'Safari']) {
+for (const edition of ['Chrome', 'Kev', 'Firefox', 'Safari', 'Safari-Kev']) {
   const file = archive(edition);
   unzip('-tqq', file);
   const files = unzip('-Z1', file).toString().trimEnd().split('\n');
@@ -28,28 +28,34 @@ for (const edition of ['Chrome', 'Kev', 'Firefox', 'Safari']) {
   }
   const read = path => unzip('-p', file, path);
   const manifest = JSON.parse(read('manifest.json'));
-  const kev = edition === 'Kev';
+  const kev = edition === 'Kev' || edition === 'Safari-Kev';
   assert.equal(manifest.version, source.version);
   assert.equal(manifest.name, source.name + (kev ? ' · Kev' : ''));
   assert.equal(manifest.host_permissions, undefined);
-  const portable = edition === 'Firefox' || edition === 'Safari';
+  const portable = edition === 'Firefox' || edition.startsWith('Safari');
   if (portable) {
     assert.deepEqual(manifest.background.scripts, ['background.js']);
     assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'scripting', 'storage']);
     assert.equal(manifest.side_panel, undefined);
+    assert.equal(manifest.cross_origin_opener_policy, undefined);
+    assert.equal(manifest.cross_origin_embedder_policy, undefined);
     assert.equal(manifest.incognito, 'not_allowed');
     if (edition === 'Firefox') {
       assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions.required, ['none']);
       for (const path of ['manifest.json', 'panel.js', 'background.js']) {
         assert.doesNotMatch(read(path).toString(), /openrouter\.ai/i);
       }
-    } else assert.deepEqual(manifest.background.preferred_environment, ['document']);
+    } else {
+      assert.deepEqual(manifest.background.preferred_environment, ['document']);
+      assert.equal(manifest.background.persistent, false);
+    }
   } else assert.equal(manifest.background.service_worker, 'background.js');
   assert.equal(members.has('controller.js'), !portable);
   assert.equal(members.has('voice.js'), portable);
   assert.deepEqual(read('icon128.png'), readFileSync('docs/store/assets/icon-128.png'));
   for (const path of ['background.js', 'panel.js', portable ? 'voice.html' : 'controller.html', 'popup.js', 'page.js',
-    'recognizer.js', 'capture.js', 'tinyasr.wasm', 'tinyasr-relaxed.wasm', 'models/en-ru-uk.tzf.gz',
+    'screenshot.html', 'screenshot.css', 'screenshot.js', 'recognizer.js', 'capture.js',
+    'tinyasr.wasm', 'tinyasr-relaxed.wasm', 'models/en-ru-uk.tzf.gz',
     'models/silero_vad.onnx.gz', 'models/tinylid.bin.gz', 'embed-worker.js', 'ort-wasm-simd-threaded.wasm',
     'licenses/minilm.txt', 'licenses/onnxruntime.txt', 'licenses/onnxruntime-third-party.txt',
     'licenses/tinyasr.txt', 'licenses/whisper.txt', 'licenses/silero.txt', 'licenses/lucide.txt', 'licenses/albert-sans.txt',

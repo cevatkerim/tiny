@@ -1,5 +1,5 @@
 import { ArrowUp, ArrowUpRight, AudioLines, Bug, ChevronDown, ChevronLeft, ChevronRight, FileText,
-  Keyboard, Link2, LoaderCircle, Mic, MousePointer2, Power, Settings, Square, X, createElement } from 'lucide';
+  Keyboard, Link2, LoaderCircle, Mic, MousePointer2, Power, Settings, Square, TextCursorInput, X, createElement } from 'lucide';
 import font from '@fontsource-variable/albert-sans/files/albert-sans-latin-wght-normal.woff2?inline';
 import css from './overlay.css?inline';
 import { preferences as normalize } from './preferences.js';
@@ -73,6 +73,13 @@ export function mountOverlay(send, preferences) {
   const follow = button(actions, 'follow', 'Open', null, () => send('follow'));
   const followText = add(follow, 'span');
   follow.append(icon(ArrowUpRight));
+
+  const field = add(dock, 'div', 'field');
+  field.hidden = true;
+  field.setAttribute('role', 'note');
+  field.append(icon(TextCursorInput));
+  add(field, 'small', '', 'Focused');
+  const fieldName = add(field, 'span');
 
   const options = add(dock, 'div', 'panel options');
   const brand = add(options, 'div', 'brand');
@@ -327,6 +334,14 @@ export function mountOverlay(send, preferences) {
   else reveal();
   return {
     update, configure, reveal,
+    // Show where a form command will land. Doesn't open a minimized bar.
+    focus(label) {
+      field.hidden = !label;
+      field.title = fieldName.textContent = label;
+    },
+    mask(value) {
+      for (const el of [dock, handle]) el.style.display = value ? 'none' : '';
+    },
     get connected() { return host.isConnected && host.parentElement === document.documentElement; },
     destroy() {
       life.abort();
