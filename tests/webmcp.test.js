@@ -16,6 +16,12 @@ test('only unique registrations from the current origin and window are offered',
   assert.deepEqual(await discoverTools(undefined, source), []);
 });
 
+test('schema-less tools support the newer source and null fields', async () => {
+  const [tool] = await discover({ source, window: undefined, name: 'hours', inputSchema: null, annotations: null });
+  assert.deepEqual(tool.inputs, []);
+  assert.equal(matchTool('Use hours', [tool]).tool, tool);
+});
+
 test('generic tool names and editable scalar values work without phrase metadata', async () => {
   const [tool] = await discover({ name: 'find_classes', description: 'Find fitness classes',
     inputSchema: { type: 'object', properties: {

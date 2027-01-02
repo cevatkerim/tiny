@@ -10,6 +10,8 @@ test('screenings combine availability, time, price and captions in chronological
   const { screenings, limited } = await find({ seats: 2, after: '20:00' });
   assert.deepEqual(screenings.map(s => s.time), ['20:15', '21:30']);
   assert.deepEqual(limited, [{ film: 'Afterglow', time: '20:30', seats: 1 }]);
+  const standard = await find({ captions: false });
+  assert.deepEqual(standard.screenings.map(s => s.time), ['17:45', '20:30', '21:30']);
   const filtered = await find({ seats: 4, captions: true, maxPrice: 12, after: '18:15' });
   assert.deepEqual(filtered.screenings.map(s => s.film), ['Low Tide']);
   assert.deepEqual(await find({ film: 'Night Train', maxPrice: 14 }), { screenings: [], limited: [] });

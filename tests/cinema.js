@@ -63,6 +63,15 @@ async function run(native) {
     await run.waitFor();
     assert.equal(await bar('[aria-label=after]').inputValue(), '20:00');
     assert.equal(await bar('[aria-label=seats]').inputValue(), '2');
+    for (const [width, height] of [[1280, 720], [1024, 640], [390, 600], [1280, 900]]) {
+      await site.setViewportSize({ width, height });
+      const visible = await run.evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        const root = el.getRootNode();
+        return [y + 3, y + height - 3].every(py => root.elementFromPoint(x + width / 2, py) === el);
+      });
+      assert.ok(visible, 'Run tool must be reachable at ' + width + '×' + height);
+    }
     await run.evaluate(el => el.click());
     assert.deepEqual(await calls(), []);
     assert.ok(await site.locator('#answer').isHidden());

@@ -53,10 +53,10 @@ function tool(name, description, properties, required, run) {
 export function cinemaTools(review) {
   return [
     tool('find_screenings', 'Find available screenings tonight. Prices are per seat in USD. Times are local.',
-      { film: title, after: clock, seats, captions: { type: 'boolean' }, maxPrice: { type: 'integer', description: 'USD per seat', minimum: 0, maximum: 999 } }, [],
+      { film: title, after: clock, seats, captions: { type: 'boolean', description: 'Filter by caption availability' }, maxPrice: { type: 'integer', description: 'USD per seat', minimum: 0, maximum: 999 } }, [],
       ({ film, after, seats = 1, captions, maxPrice = Infinity }) => {
         const times = shows.filter(show => (!film || show.film === film) && (!after || show.time > after) &&
-          show.seats > 0 && (!captions || show.captions) && show.price <= maxPrice)
+          show.seats > 0 && (captions === undefined || captions === show.captions) && show.price <= maxPrice)
           .sort((a, b) => a.time.localeCompare(b.time));
         return {
           screenings: times.filter(show => show.seats >= seats).map(show => ({ ...show })),

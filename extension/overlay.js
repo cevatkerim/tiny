@@ -215,6 +215,7 @@ export function mountOverlay(send, preferences, authorize) {
     keyboard.disabled = !state.ready;
     talk.hidden = type;
     gear.hidden = keyboard.hidden = !idle || type;
+    bar.classList.toggle('has-tools', hasTools);
     wrench.hidden = !hasTools || !idle || type;
     wrench.setAttribute('aria-expanded', String(panel === 'site'));
     minimize.hidden = !idle;

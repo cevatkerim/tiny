@@ -43,10 +43,13 @@ function fields(schema) {
 export async function discoverTools(context, source = window) {
   if (!context) return [];
   const handles = await context.getTools();
+  if (handles.length > 100) return [];
   const found = new Map();
-  for (const handle of handles.slice(0, 100)) {
+  for (const handle of handles) {
     if ((handle.source ?? handle.window) !== source || handle.origin !== source.location.origin || !validName(handle.name)) continue;
-    const { name, description, inputSchema = { type: 'object' } } = handle;
+    const { name, description } = handle;
+    // Chromium 160+ uses null for an omitted input schema.
+    const inputSchema = handle.inputSchema ?? { type: 'object' };
     // Ambiguous names must stay unusable even if a third registration follows.
     if (found.has(name)) { found.set(name, null); continue; }
     const fingerprint = JSON.stringify([name, description, inputSchema, handle.annotations, handle.title]);

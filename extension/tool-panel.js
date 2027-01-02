@@ -108,7 +108,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
       controller.signal.throwIfAborted();
       if (route !== location.href || document.hidden) return;
       frame(tool.name);
-      note('Response from ' + location.host);
+      note('Site response');
       add(panel, 'pre', 'tool-output', resultText(result));
       button(panel, 'other-tools', 'All tools', null, list).append('All tools');
     } catch {
@@ -133,7 +133,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     }).catch(() => {});
   }
   if (context) {
-    context.addEventListener('toolchange', reload, { signal: life });
+    context.addEventListener?.('toolchange', reload, { signal: life });
     reload();
   }
   life.addEventListener('abort', clear, { once: true });
