@@ -19,6 +19,7 @@ server.listen(port, '127.0.0.1', () => {
   console.log('Studio Help     ' + address + '/help');
   if (embedded) {
     console.log('CMC Cinemas     ' + address + '/cinema/');
+    console.log('Soundroom       ' + address + '/cinema/soundroom/');
     console.log('Tiny timing     ' + address + '/?debug=1');
   }
   else console.log('Action checks   ' + address + '/checks');

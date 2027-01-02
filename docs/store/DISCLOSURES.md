@@ -1,4 +1,4 @@
-# Chrome Web Store privacy fields · Standard 0.9.6
+# Chrome Web Store privacy fields · Standard 0.9.8
 
 These are draft responses for the publisher. Review the current dashboard wording, the final ZIP, provider terms and actual operational practices before certifying. The store item is the Chrome extension. The separately hosted widget and recorder have different network behavior.
 
@@ -14,10 +14,10 @@ Help people browse websites they enable by voice or keyboard. They can find and 
 | `scripting` | Inject the packaged bar and page reader in the active, enabled document. Discover same-document WebMCP tools and invoke a selected tool on explicit confirmation. Read eligible labels, highlight a result, follow an eligible link or extract text for search when enabled. On explicit commands, read form fields and fill in the ones the user names, scroll or send a click or context menu event to a revalidated highlight. |
 | `sidePanel` | Let the user inspect matches, commands, indexed pages and skipped links, manage the map and index, adjust the speech delay and choose optional AI matching while viewing the page. |
 | `storage` | Keep temporary access, maps, search indexes and settings in extension session storage. Store the exact origins and display choices users ask Tiny to remember in extension-local storage. The optional seven-day index uses local IndexedDB. |
-| `offscreen` | Keep the user-started microphone session and bundled speech and search workers running while the popup and Debug panel are closed. Tiny uses the USER_MEDIA and WORKERS reasons. It stops capture when the turn ends or the active tab changes. |
+| `offscreen` | Run microphone capture for a voice command and an optional site tool reply, plus the bundled speech and search workers, while the popup and Debug panel are closed. Tiny uses the USER_MEDIA and WORKERS reasons. It stops capture when the turn ends or the active tab changes. |
 | Optional `https://*/*` and `http://*/*` | Users may choose sites on either scheme. When they enable a remembered site, Tiny requests only the current scheme and hostname. It checks the exact origin, including port, before restoring the bar. Chrome’s activeTab grant provides the temporary alternative. No installation-time access to all sites is requested. |
 
-**Microphone.** Chrome prompts separately through getUserMedia when the user requests voice input. The setup tab stops its test stream immediately. Keyboard commands work without microphone permission. There is no manifest permission for browsing history, tabs, downloads or broad required host access.
+**Microphone.** Chrome prompts separately through getUserMedia when the user requests voice input. The setup tab stops its test stream immediately. After a clear English voice request for a site tool with missing inputs, Tiny can reopen the microphone once for up to eight seconds with existing permission. **Listen for one site tool reply** starts on and can be disabled per site. Typed requests and manual tool selection leave the microphone off. There is no manifest permission for browsing history, tabs, downloads or broad required host access.
 
 **Remote code.** Suggested answer **No**. All executable code, workers, WebAssembly runtimes, speech files and MiniLM weights are packaged in the Standard ZIP. The CSP allows the local WASM runtime. Optional speech language packs are model weights that Tiny downloads from Hugging Face only after the user chooses **Download**. They are verified against pinned SHA-256 digests and read as data by the packaged runtime. Optional linked-page reads parse HTML as data. Optional OpenRouter requests return a constrained choice token or no match. None of these sources supplies executable code, selectors or navigation instructions. The separately hosted Meridian demo has its own downloads.
 
@@ -37,13 +37,14 @@ Disclose local handling as well as optional transfers. Use the dashboard definit
 | Health information | No dedicated health data feature. Assess whether incidental health content in commands, article titles or passages meets the dashboard definition before answering. |
 | Financial and payment information | No checkout, card collection or bank integration. A user can dictate a payment detail into a form field on a website. Tiny handles it on the device and does not store it. Debug can display provider token usage and reported request costs. Check the current definition against those costs and incidental website text. |
 
-If the form separately lists audio, disclose voice commands in the user’s chosen language, optional local language identification and temporary on-device microphone processing. A score or vector derived from user data remains subject to the same use restrictions as its source.
+If the form separately lists audio, disclose voice commands in the user’s chosen language, English site tool replies, optional local language identification and temporary on-device microphone processing. A score or vector derived from user data remains subject to the same use restrictions as its source.
 
 **Screenshot handling.** The image stays in the extension preview unless the user chooses **Save PNG**. Tiny excludes images from logs and persistent extension storage and never sends them to the website, a model or a provider.
 
 ## Optional transfers
 
 - **Site interactions.** Sites can respond to scrolling, clicks and custom menu requests with network activity or changes to account data.
+- **Site tools.** Choosing **Run tool** sends the reviewed arguments to the website’s WebMCP tool. The site can transmit them to a server. Tiny excludes follow-up replies, tool arguments and results from provider requests and Debug logs.
 - **Prefetch.** The current website receives requests for direct same-origin HTML. No cookies, credentials, referrer or redirect following. Server logs can contain IP addresses and requested paths. The user chooses this separately from search.
 - **Language packs.** If the user picks a language that isn’t built in and agrees to the download, Hugging Face and its content network receive an ordinary file request. It reveals the IP address and the language group. No audio, page data, cookies or referrer are sent.
 - **AI matching.** The extension checks a personal key at `https://openrouter.ai/api/v1/key`. Matching uses `/api/v1/decisions` or `/api/v1/chat/completions`. The user’s request text and short visible labels can reach OpenRouter and its selected inference provider. Combined mode may try Mistral after Jev. Raw audio and the site index stay local.

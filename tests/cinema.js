@@ -1,4 +1,4 @@
-// Exercise the packaged overlay, controller and broker against the static demo
+// Exercise the packaged overlay, controller and broker against both static demos
 // at a Pages-style subpath. The fixture simulates MV3 grants and messaging.
 // WebMCP registration, discovery and execution are Chromium's own API.
 import assert from 'node:assert/strict';
@@ -22,6 +22,7 @@ async function run(native) {
     }
     await site.route('**/tiny/**', route => {
       const file = new URL(route.request().url()).pathname.slice('/tiny/'.length) || 'index.html';
+      if (file === 'soundroom/') return route.fulfill({ path: resolve('dist/cinema/soundroom/index.html') });
       assert.match(file, /^[\w-]+\.(?:js|html|css|svg)$/);
       return route.fulfill({ path: resolve('dist/cinema', file) });
     });
@@ -47,10 +48,11 @@ async function run(native) {
     const names = () => site.evaluate(async () => (await document.modelContext.getTools()).map(t => t.name).sort());
     const tools = ['film_details', 'find_screenings', 'prepare_visit'];
     assert.deepEqual(await names(), tools);
-    await site.evaluate(() => {
+    const recordCalls = () => site.evaluate(() => {
       window.calls = [];
       document.modelContext.addEventListener('toolactivated', e => window.calls.push(e.toolName));
     });
+    await recordCalls();
     const calls = () => site.evaluate(() => window.calls);
     const run = bar('.run-tool');
     const output = bar('.tool-output');
@@ -204,14 +206,46 @@ async function run(native) {
       assert.ok(await site.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow at ' + width);
     }
 
+    // Both Pages demos share a site grant. Follow the published links and
+    // check that only the current document's tools are available.
+    const value = key => bar('[aria-label=' + key + ']').inputValue();
+    const question = bar('.tool-question');
+    const answer = bar('.tool-reply');
+    await site.getByRole('link', { name: /Soundroom/ }).click();
+    await site.waitForURL(siteOrigin + '/tiny/soundroom/');
+    await site.locator('#status.ready').waitFor();
+    assert.deepEqual(await names(), ['search_catalog']);
+    await recordCalls();
+    await reveal();
+    await bar('.webmcp').waitFor();
+    await type('I’d like to find headphones.');
+    assert.equal(await question.innerText(), 'What brand and maximum price?');
+    await answer.fill('Apple headphones below $200');
+    await answer.press('Enter');
+    assert.equal(await value('query'), 'headphones');
+    assert.equal(await value('brand'), 'Apple');
+    assert.equal(await value('max_price'), '200');
+    assert.deepEqual(await calls(), []);
+    assert.equal(await site.locator('#results li').count(), 4);
+    await run.click();
+    await output.filter({ hasText: 'Apple Drift · $179' }).waitFor();
+    assert.deepEqual(await calls(), ['search_catalog']);
+    assert.deepEqual(JSON.parse(await site.locator('#args').textContent()), { query: 'headphones', brand: 'Apple', max_price: 200 });
+    assert.deepEqual(await site.locator('#results strong').allTextContents(), ['Apple Drift']);
+    assert.equal(await site.locator('#results .price').textContent(), '$179');
+    await dismiss();
+    await site.getByRole('link', { name: /CMC Cinemas/ }).click();
+    await site.waitForURL(siteOrigin + '/tiny/');
+    await mode.waitFor();
+    assert.deepEqual(await names(), tools);
+
     // A separate shop supplies ordinary schemas, no Tiny phrases. Its own form
     // and button must stay untouched while the visitor reviews tool arguments.
     await site.route('**/shop', route => route.fulfill({ contentType: 'text/html', body:
       '<main><label>Tool arguments JSON<textarea></textarea></label><button>Add to cart</button></main>' }));
     await site.goto(siteOrigin + '/shop');
+    await recordCalls();
     await site.evaluate(async () => {
-      window.calls = [];
-      document.modelContext.addEventListener('toolactivated', e => window.calls.push(e.toolName));
       document.querySelector('button').onclick = () => window.calls.push('button');
       document.querySelector('textarea').oninput = () => window.calls.push('input');
       const register = (name, description, properties) => document.modelContext.registerTool({
@@ -228,9 +262,6 @@ async function run(native) {
     });
     await reveal();
     await bar('.webmcp').waitFor();
-    const value = key => bar('[aria-label=' + key + ']').inputValue();
-    const question = bar('.tool-question');
-    const answer = bar('.tool-reply');
     await host.evaluate(() => {
       window.micRequests = 0;
       navigator.mediaDevices.getUserMedia = () => { window.micRequests++; throw Error('Unexpected microphone request'); };
@@ -289,9 +320,8 @@ async function run(native) {
     // A different catalog requires both filters. No site hints, mic access,
     // model, or tool calls are needed to resolve a typed follow-up.
     await site.reload();
+    await recordCalls();
     await site.evaluate(async () => {
-      window.calls = [];
-      document.modelContext.addEventListener('toolactivated', e => window.calls.push(e.toolName));
       await document.modelContext.registerTool({
         name: 'searchCatalog', description: 'Filter the catalog', inputSchema: {
           type: 'object', required: ['query', 'brand', 'maxPrice'], properties: {
@@ -326,7 +356,7 @@ async function run(native) {
     assert.deepEqual(await calls(), ['searchCatalog']);
     assert.equal(await host.evaluate(() => window.micRequests), 0);
     assert.deepEqual(errors, []);
-    console.log('Native WebMCP with simulated grants passed for CMC and unhinted shop tools.');
+    console.log('Native WebMCP with simulated grants passed for CMC, Soundroom and unhinted shop tools.');
   } finally { await close(); }
 }
 
