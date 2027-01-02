@@ -229,6 +229,12 @@ async function run(native) {
     await reveal();
     await bar('.webmcp').waitFor();
     const value = key => bar('[aria-label=' + key + ']').inputValue();
+    const question = bar('.tool-question');
+    const answer = bar('.tool-reply');
+    await host.evaluate(() => {
+      window.micRequests = 0;
+      navigator.mediaDevices.getUserMedia = () => { window.micRequests++; throw Error('Unexpected microphone request'); };
+    });
     await type('add to cart');
     assert.equal(await value('product_id'), '');
     assert.equal(await value('quantity'), '');
@@ -236,6 +242,7 @@ async function run(native) {
     await type('add two backpacks to cart');
     assert.equal(await value('product_id'), 'backpack');
     assert.equal(await value('quantity'), '2');
+    assert.equal(await question.count(), 0);
     assert.deepEqual(await calls(), []);
     assert.equal(await site.locator('textarea').inputValue(), '');
     await run.click();
@@ -249,11 +256,24 @@ async function run(native) {
     await type('Can you search for some headphones?');
     assert.equal(await value('query'), 'headphones');
     assert.equal(await value('max_price'), '');
+    assert.match(await question.innerText(), /maximum price/i);
     await run.click();
     await bar('.tool-note').filter({ hasText: 'Check the value for max_price' }).waitFor();
     assert.deepEqual(await calls(), ['add_to_cart']);
     await dismiss();
     const shopCalls = ['add_to_cart'];
+    await type('Can you add the travel organizer to my cart?');
+    assert.equal(await value('product_id'), 'organizer');
+    assert.equal(await question.innerText(), 'How many?');
+    await answer.fill('eleven');
+    await answer.press('Enter');
+    await bar('.reply-status').filter({ hasText: 'couldn’t match' }).waitFor();
+    assert.equal(await value('quantity'), '');
+    await answer.fill('one');
+    await bar('.apply-reply').click();
+    assert.equal(await value('quantity'), '1');
+    assert.deepEqual(await calls(), shopCalls);
+    await dismiss();
     for (const [command, query] of [['search for backpack under $100', 'backpack'], ['find products under $100', '']]) {
       await type(command);
       assert.equal(await value('query'), query);
@@ -266,6 +286,45 @@ async function run(native) {
     }
     assert.deepEqual(await calls(), shopCalls);
     assert.equal(await site.locator('textarea').inputValue(), '');
+    // A different catalog requires both filters. No site hints, mic access,
+    // model, or tool calls are needed to resolve a typed follow-up.
+    await site.reload();
+    await site.evaluate(async () => {
+      window.calls = [];
+      document.modelContext.addEventListener('toolactivated', e => window.calls.push(e.toolName));
+      await document.modelContext.registerTool({
+        name: 'searchCatalog', description: 'Filter the catalog', inputSchema: {
+          type: 'object', required: ['query', 'brand', 'maxPrice'], properties: {
+            query: { type: 'string', minLength: 1 }, maxPrice: { type: 'number', minimum: 1 },
+            brand: { type: 'string', enum: ['Sony', 'Apple'] }, color: { type: 'string' },
+          },
+        },
+        execute: args => JSON.stringify(args),
+      });
+    });
+    await reveal();
+    await bar('.webmcp').waitFor();
+    await type('I’d like to find headphones');
+    assert.equal(await question.innerText(), 'What brand and maximum price?');
+    await answer.fill('Apple headphones below $200');
+    await answer.press('Enter');
+    assert.equal(await value('query'), 'headphones');
+    assert.equal(await value('brand'), 'Apple');
+    assert.equal(await value('maxPrice'), '200');
+    assert.equal(await value('color'), '');
+    assert.equal(await question.count(), 0);
+    assert.deepEqual(await calls(), []);
+    await run.click();
+    assert.deepEqual(JSON.parse(await output.textContent()), { query: 'headphones', brand: 'Apple', maxPrice: 200 });
+    await dismiss();
+    await type('I’d like to find headphones');
+    await answer.waitFor();
+    await bar('[aria-label=brand]').press('ArrowDown');
+    assert.equal(await question.count(), 0);
+    assert.equal(await value('brand'), 'Sony');
+    await dismiss();
+    assert.deepEqual(await calls(), ['searchCatalog']);
+    assert.equal(await host.evaluate(() => window.micRequests), 0);
     assert.deepEqual(errors, []);
     console.log('Native WebMCP with simulated grants passed for CMC and unhinted shop tools.');
   } finally { await close(); }

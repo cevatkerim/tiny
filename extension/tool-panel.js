@@ -1,21 +1,32 @@
 import { allowsEmptyQuery, discoverTools, matchTool, modelContext, readInput, resultText } from './webmcp.js';
+import { followUp, parseReply } from './tool-reply.js';
 
 // Lives in Tiny's closed overlay in the authorized top document. Only the
 // trusted Run button can invoke a handler. Results stay in this panel.
-export function mountSiteTools({ dock, add, button, toggle, available, authorize, findOnPage, life }) {
+export function mountSiteTools({ dock, add, button, toggle, available, authorize, findOnPage, cancelReply, life }) {
   const context = modelContext();
   const panel = add(dock, 'section', 'panel site-tools');
   panel.setAttribute('aria-label', 'WebMCP site tools');
   panel.hidden = true;
   let revision = 0, pending, route, refresh;
-  let tools = [];
+  let tools = [], prompt;
+  function stopReply() {
+    if (!prompt?.id) return;
+    cancelReply(prompt.id);
+    prompt.id = null;
+    prompt.status.textContent = '';
+  }
   function clear() {
+    stopReply();
+    prompt = null;
     pending?.abort();
     pending = null;
     panel.replaceChildren();
     panel.hidden = true;
   }
   function frame(title) {
+    stopReply();
+    prompt = null;
     panel.replaceChildren();
     panel.hidden = false;
     panel.scrollTop = 0;
@@ -61,11 +72,50 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     add(find, 'span', '', 'Highlight a match without opening it.');
     panel.querySelector('.tool-row:enabled').focus({ preventScroll: true });
   }
-  function review(tool, args, uncertain = false) {
+  function ask(tool, entries, container, voice) {
+    const values = () => Object.fromEntries(entries.map(({ field, input }) => [field.key, input.value]));
+    const question = followUp(tool.inputs, values())?.question;
+    if (!question) return container.remove();
+    const heading = add(container, 'strong', 'tool-question', question);
+    heading.setAttribute('role', 'status');
+    const row = add(container, 'div', 'reply-row');
+    const input = add(row, 'input', 'tool-reply');
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.maxLength = 120;
+    input.placeholder = 'Type a short answer…';
+    input.setAttribute('aria-label', question);
+    const apply = button(row, 'apply-reply', 'Apply answer', null, () => answer(input.value));
+    apply.append('Apply');
+    apply.disabled = true;
+    const status = add(container, 'div', 'reply-status');
+    status.setAttribute('role', 'status');
+    if (voice) status.textContent = 'Get ready to answer…';
+    function answer(text) {
+      if (!text.trim() || !container.isConnected || panel.hidden || route !== location.href || document.hidden) return;
+      stopReply();
+      const updates = parseReply(tool.inputs, values(), text);
+      if (!Object.keys(updates).length) {
+        status.textContent = 'I couldn’t match that. Check the fields below.';
+        return;
+      }
+      for (const { field, input } of entries) {
+        if (!input.value && Object.hasOwn(updates, field.key)) input.value = String(updates[field.key]);
+      }
+      const next = entries.find(({ input }) => input.required && !input.value);
+      container.remove();
+      prompt = null;
+      const changed = entries.find(({ field }) => Object.hasOwn(updates, field.key));
+      (next || changed)?.input.focus({ preventScroll: true });
+    }
+    prompt = { id: voice ? crypto.randomUUID() : null, question, status, input, apply, answer, container };
+  }
+  function review(tool, args, uncertain = false, voice = false) {
     frame(tool.name);
     if (!tool.inputs) return note('Tiny cannot review this tool’s inputs. Use the site directly.');
     note(tool.description);
     if (uncertain) note('Check the fields below. Tiny may have matched only part of your request.');
+    const container = add(panel, 'div', 'tool-prompt');
     const entries = tool.inputs.map(field => {
       const { rule, key } = field;
       const label = add(panel, 'label', 'tool-field');
@@ -92,13 +142,15 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
       if (field.description) add(label, 'small', 'tool-info', field.description);
       return { input, field };
     });
-    const missing = Object.keys(args).length && entries.find(({ input }) => input.required && !input.value);
-    if (missing) note('This site requires a value for ' + missing.field.key + '.');
+    const missing = entries.find(({ input }) => input.required && !input.value);
+    if (missing) ask(tool, entries, container, voice);
+    else container.remove();
     const warning = note('Run sends these values to this site and may change its data. Keep secrets out.');
     const actions = add(panel, 'div', 'tool-actions');
     button(actions, 'other-tools', 'All tools', null, list).append('All tools');
     const run = button(actions, 'run-tool', 'Run tool', null, () => {
       if (pending || panel.hidden || route !== location.href || document.hidden) return;
+      stopReply();
       const values = {};
       for (const { field, input } of entries) {
         try {
@@ -114,7 +166,7 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
       execute(tool, values);
     });
     run.append('Run tool');
-    (missing?.input || entries[0]?.input || panel.querySelector('.close')).focus({ preventScroll: true });
+    (prompt?.input || missing?.input || entries[0]?.input || panel.querySelector('.close')).focus({ preventScroll: true });
   }
 
   async function execute(tool, args) {
@@ -162,22 +214,51 @@ export function mountSiteTools({ dock, add, button, toggle, available, authorize
     reload();
   }
   life.addEventListener('abort', clear, { once: true });
-  function open(match = {}, text) {
+  function open(match = {}, text, voice = false) {
     route = location.href;
     if (match.choices) choose(match.choices, text);
-    else if (match.tool) review(match.tool, match.args);
+    else if (match.tool) review(match.tool, match.args, false, voice);
     else list();
   }
   return {
     clear, open,
-    async offer(text) {
+    edited(target) {
+      if (!prompt || !panel.contains(target)) return;
+      stopReply();
+      if (target === prompt.input) {
+        prompt.apply.disabled = !target.value.trim();
+        prompt.status.textContent = '';
+      } else {
+        prompt.container.remove();
+        prompt = null;
+      }
+    },
+    applyReply() {
+      if (prompt) prompt.answer(prompt.input.value);
+    },
+    listening(id, mode) {
+      if (!id || id !== prompt?.id) return;
+      if (mode === 'listening') prompt.status.textContent = 'Listening · Start speaking within 3 seconds';
+      if (mode === 'finishing') prompt.status.textContent = 'Checking your answer…';
+    },
+    reply({ id, text }) {
+      if (!id || id !== prompt?.id || !panel.isConnected || panel.hidden || document.hidden ||
+          route !== location.href || !prompt.container.getClientRects().length) return false;
+      if (text === undefined) return true;
+      prompt.id = null;
+      if (text) prompt.answer(text);
+      else prompt.status.textContent = 'Mic off. Type an answer or edit the fields below.';
+      return true;
+    },
+    async offer(text, voice) {
       const href = location.href;
       await refresh;
       const match = matchTool(text, tools);
       if (!match || life.aborted || href !== location.href || document.hidden) return false;
       if (!panel.hidden) clear();
-      open(match, text);
+      open(match, text, voice);
       toggle('site', true);
+      if (prompt?.id) return { id: prompt.id, question: prompt.question };
       return true;
     },
   };

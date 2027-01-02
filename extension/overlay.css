@@ -183,8 +183,16 @@ kbd { font:550 12px TinyAlbert,system-ui,sans-serif; color:#706d62 }
 .tool-row span { color:#52525b; font-size:13px }
 .tool-row:disabled { opacity:.65 }
 .tool-field { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.35fr); gap:3px 8px; align-items:center; font-weight:620; margin:9px 0 }
-.tool-field input,.tool-field select { width:100%; height:36px; border:1px solid #d5d5da; border-radius:7px; background:white; padding:6px 9px; font:500 14px TinyAlbert,system-ui,sans-serif; color:#18181b }
-.tool-field input:focus,.tool-field select:focus { outline:2px solid #52525b; outline-offset:1px }
+.tool-prompt { display:grid; gap:8px; padding:12px; margin:12px 0; background:#f6f6f7; border-radius:10px }
+.tool-question { font-size:15px; font-weight:680 }
+.reply-row { display:flex; gap:6px }
+.reply-status { color:#52525b; font-size:13px }
+.reply-status:empty { display:none }
+.site-tools .apply-reply { flex:none; white-space:nowrap; background:#fff; font-weight:640; padding:0 12px; border-radius:7px; border:1px solid #d5d5da }
+.site-tools .apply-reply:disabled { color:#71717a }
+.site-tools .apply-reply:enabled:hover { background:#e4e4e7; color:#18181b }
+.tool-field input,.tool-field select,.tool-reply { min-width:0; width:100%; height:36px; border:1px solid #d5d5da; border-radius:7px; background:white; padding:6px 9px; font:500 14px TinyAlbert,system-ui,sans-serif; color:#18181b }
+.tool-field input:focus,.tool-field select:focus,.tool-reply:focus { outline:2px solid #52525b; outline-offset:1px }
 .tool-info { grid-column:2 }
 .tool-actions { display:flex; justify-content:space-between; gap:8px; position:sticky; bottom:-16px; padding:10px 0 16px; margin-bottom:-16px; background:white }
 .site-tools .run-tool,.site-tools .other-tools { padding:8px 14px; border-radius:8px; font-weight:650; border:1px solid #e4e4e7 }

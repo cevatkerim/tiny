@@ -1,4 +1,4 @@
-# Tiny Assistant browser extension 0.9.7 (local test)
+# Tiny Assistant browser extension 0.9.8 (local test)
 
 Speak or type in a small bar on the page to find a control, highlight a headline or search guides by topic. The site needs no widget. Install the Manifest V3 extension in desktop Chrome 116 or later or [try Firefox or Safari](#firefox-and-safari).
 
@@ -8,7 +8,7 @@ Speak or type in a small bar on the page to find a control, highlight a headline
 
 ## Install one Chrome edition
 
-Download one extension ZIP from [GitHub Releases](https://github.com/cevatkerim/tiny/releases/latest) or [build it yourself](#build-and-test). GitHub’s automatically generated **Source code** archives need a build step. There is no Chrome Web Store release. Choose one edition to avoid two overlays.
+For the local 0.9.8 follow-up test, use a test ZIP or [build it yourself](#build-and-test). The links below point to the latest public [GitHub release](https://github.com/cevatkerim/tiny/releases/latest). GitHub’s automatically generated **Source code** archives need a build step. Choose one edition to avoid two overlays.
 
 | Full build | Included on-device matching |
 | --- | --- |
@@ -169,16 +169,23 @@ Tiny rechecks the page and target before acting. If the feed updates while you r
 
 A wrench appears when a site you enabled registers tools with a compatible browser. Select it or say **“Site tools”**. Choose a tool, check the host, read the description, edit the arguments and press **Run tool**. You can also type a tool name such as `film_details` or say “Use film details.” A website can optionally supply matching phrases that prefill the review form.
 
-The local 0.9.7 test build recognizes a site's phrase with an extra filter when the filter has one clear match among the allowed values. Short or ambiguous requests can offer **Review** and **Find on this page**. The second option looks for a local highlight. It never follows a link or calls a tool. Press **Esc** to dismiss the choice.
+Tiny uses the site’s tool names, required fields and allowed values to prepare a review. Short or ambiguous requests can offer **Review** and **Find on this page**. The second option only highlights a result. Press **Esc** to dismiss the choice.
+
+**Answer one follow-up.** In both Chrome test editions, try “I’d like to find headphones” on a site whose search tool requires a brand and a maximum price. Tiny asks “What brand and maximum price?” Answer “Apple headphones below $200.” Review all three values before pressing **Run tool**. A site that only requires a price gets a shorter question.
+
+- After a clear English voice request, Tiny shows one question for up to two missing details it recognizes. It reads the question aloud if Chrome provides a local English voice. When **Listening** appears, you have about three seconds to start speaking. A normal pause ends the answer, with an eight-second limit overall.
+- Type an answer and press **Enter** or **Apply** at any time. You can also edit the individual fields. Typing a command, opening the wrench or choosing between suggestions leaves the microphone off.
+- To skip the voice reply, click **Cancel** on the bar. Silence leaves the review open. To turn off automatic listening for this site, switch off **Listen for one site tool reply** in Tiny’s settings.
 
 | Try saying | What to check |
 | --- | --- |
 | “Two seats after 8 PM for Low Tide” | At [CMC Cinemas](https://cevatkerim.github.io/tiny/), review Low Tide, 2 seats and 20:00. After confirmation, only the 8:15 PM show matches. |
 | “Two seats for Low Tide” | Choose between reviewing the screening search and highlighting the film on the page. |
-| “Can you search for some headphones?” | In the [ecommerce playground](https://trywebmcp.com/playground/ecommerce), check that the query is headphones. Enter a maximum price such as 150 before running. The headphones are listed at $129 and are out of stock. |
+| “Can you search for some headphones?” | In the [ecommerce playground](https://trywebmcp.com/playground/ecommerce), answer “Under $200.” Its search tool has no brand field. |
+| “Can you add the travel organizer to my cart?” | Check that the selected product is `organizer`. When Tiny asks “How many?” say “One.” |
 | “Add two backpacks to cart” | Review the product ID and quantity. The playground uses a fictional cart. |
 
-These English examples use local rules. Tiny can also recognize some search and add requests from standard tool names and input schemas. A site with different names or inputs may need the wrench. Check the fields, particularly when Tiny recognized only part of your request.
+TinyASR transcribes speech on your device. English matching and follow-ups use local rules in both editions. Common searches, quantities, travel details and choices work without Tiny-specific hints. Unknown fields and unclear answers need manual review. Use the wrench if Tiny misses the tool.
 
 [Try the CMC Cinemas demo](../examples/cinema/README.md) with experimental WebMCP enabled. Standard Chrome extension support starts at 116. The tool feature additionally requires the experimental `document.modelContext.getTools()` and `executeTool()` APIs. Without them, page search and navigation continue to work.
 
@@ -309,6 +316,9 @@ npm ci
 npm ci --prefix extension/kev --ignore-scripts
 npm test
 npm run release:prepare
+npm run build:cinema
+npm run test:cinema
+npm run test:tool-voice
 npm run test:languages
 npm run test:packs
 npm run test:extension-languages

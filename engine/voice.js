@@ -19,6 +19,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
 
   function release() {
     clearTimeout(timer);
+    clearTimeout(turn?.limit);
     turn?.capture?.close();
     turn?.download?.abort();
     turn = undefined;
@@ -83,6 +84,19 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
         try {
           turn.capture.start();
           watch(turn);
+          if (turn.reply) {
+            // Give a short follow-up three seconds to START speaking. Speech
+            // can precede the first decoded word. Bound the total even in noise.
+            const current = turn;
+            const stop = () => {
+              if (turn === current && state === 'listening') finish('timeout');
+            };
+            current.limit = setTimeout(() => {
+              if (turn !== current || state !== 'listening') return;
+              if (current.endpoint.lastSpeech === null && !current.endpoint.text) stop();
+              else current.limit = setTimeout(stop, 5000);
+            }, 3000);
+          }
           setState('listening');
         } catch { cancel('Could not start recording.'); }
         break;
@@ -107,6 +121,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
       }
       case 'stopped': {
         clearTimeout(timer);
+        clearTimeout(turn.limit);
         const { stoppedAt, stopReason, endpoint, language, autoDetect } = turn;
         const speechEndAt = endpoint.speechEndAt(stoppedAt);
         const text = wordsToText(turn.words).trim();
@@ -129,13 +144,13 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
     }
   }
 
-  async function start(silenceMs, settings, { download = false } = {}) {
+  async function start(silenceMs, settings, { download = false, reply = false } = {}) {
     if (destroyed || turn) return;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       onError('Voice input requires HTTPS or localhost in a supported browser.');
       return;
     }
-    const current = turn = { ...speechSettings(settings), words: [], draft: [], endpoint: new Endpoint(silenceMs) };
+    const current = turn = { ...speechSettings(settings), reply, words: [], draft: [], endpoint: new Endpoint(silenceMs) };
     onLanguage?.(current.language);
     try {
       current.capture = new Capture({
@@ -193,6 +208,7 @@ export function createVoice({ onState, onDraft, onText, onError, onProgress, onL
     if (!turn || state === 'finishing') return;
     if (state !== 'listening') return cancel();
     const current = turn;
+    clearTimeout(current.limit);
     current.stoppedAt = performance.now();
     current.stopReason = stopReason;
     watch(current, 30000);

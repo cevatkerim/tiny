@@ -22,6 +22,7 @@ root.innerHTML = `<style>${css}</style><main class="popup">
         <option value="hover">On hover</option><option value="always">Always</option><option value="manual">Manually</option></select></label>
       <label class="line">Dim when idle<input type="checkbox" id="dim" role="switch"></label>
       <label class="line">Suggestions<input type="checkbox" id="suggestions" role="switch"></label>
+      <label class="line" id="replySetting">Listen for one site tool reply<input type="checkbox" id="voiceFollowUp" role="switch"></label>
       <p id="hint"></p>
     </div>
     <div class="group">
@@ -38,6 +39,8 @@ root.innerHTML = `<style>${css}</style><main class="popup">
   <button id="debug" class="primary" disabled>Open debug panel</button>
 </main>`;
 const $ = sel => root.querySelector(sel);
+$('#replySetting').hidden = !!import.meta.env.EVENT_PAGE;
+const switches = ['dim', 'suggestions', 'voiceFollowUp'];
 const icon = glyph => createElement(glyph, { 'aria-hidden': 'true', 'stroke-width': 1.8 });
 $('#debug').prepend(icon(Bug));
 $('#debug').append(icon(ArrowUpRight));
@@ -78,7 +81,7 @@ function show(state, site) {
   $('#note').textContent = state.error || 'Connecting to the page…';
   if (!ready) return;
   showLanguage(state.prefs, state.mode !== 'idle');
-  for (const id of ['dim','suggestions']) $('#' + id).checked = state.prefs[id];
+  for (const id of switches) $('#' + id).checked = state.prefs[id];
   $('#reveal').value = state.prefs.reveal;
   $('#hint').textContent = state.prefs.reveal === 'hover' ? 'Move to the bottom center or press Alt + Shift + S.' :
     'Press Alt + Shift + S to bring the bar into focus.';
@@ -123,7 +126,7 @@ $('#remember').onchange = () => {
 };
 $('#debug').onclick = () => (import.meta.env.EVENT_PAGE ? broker('debug') :
   chrome.sidePanel.open({ windowId: view.site.windowId })).then(() => window.close()).catch(error);
-for (const id of ['reveal','dim','suggestions']) {
+for (const id of ['reveal', ...switches]) {
   $('#' + id).onchange = e => view.send('preferences', { [id]: id === 'reveal' ? e.target.value : e.target.checked });
 }
 for (const id of ['semantic','linked','cache']) $('#' + id).onchange = e => view.send(id, e.target.checked);
